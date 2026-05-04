@@ -1,0 +1,70 @@
+Here's a detailed plan for adding a **Library** module to your **School Management System (SMS)**. This fits naturally as a sub-section or dedicated feature under **Logistics** (or as its own top-level item if libraries are a high priority for your schools). It supports Rwanda's **Competence-Based Curriculum (CBC)** by ensuring easy access to resources that promote reading culture, research skills, information literacy, and learner-centered activities (e.g., projects, self-study, and cross-cutting competences like critical thinking and lifelong learning).
+
+Rwanda's **REB School Library Guidelines** emphasize well-organized, curriculum-aligned collections, inclusive access, promotion of reading at school and home, and proper management of textbooks and supplementary materials. Libraries must meet infrastructure norms (dedicated space, inclusive furniture, ICT facilities, librarian area) and support both general education and technical schools. Your module stays **admin-focused**: it helps librarians, admins, and heads of department track, allocate, and report on resources without providing student/parent self-service portals or e-learning content delivery.
+
+### Key Features for the Library Module (Admin Side)
+Focus on inventory control, curriculum linkage, circulation tracking, and compliance reporting. These features reduce manual work, prevent loss of REB-supplied textbooks, and ensure resources support unit-based learning outcomes.
+
+#### 1. **Catalog & Resource Management**
+- **Book/Resource Catalog**: Add, edit, and search books, textbooks, teacher's guides, reference materials, periodicals, and non-book items (e.g., maps, charts, AV aids if any). Include fields like title, author, ISBN, publisher, edition, subject/topic, class/level/year, language (Kinyarwanda/English/French), quantity, location (shelf/section), and status (available, issued, damaged, lost).
+- **Curriculum Alignment**: Tag resources to specific CBC subjects, units, competences, or cross-cutting issues (e.g., link a book to "Environmental Awareness" or a particular unit in Science). This helps admins/HoDs quickly see if resources match planned lessons or assessments.
+- **Bulk Import**: Support CSV/Excel uploads for REB textbook distributions or donations. Allow categorization (fiction, non-fiction, textbooks, supplementary).
+- **Digital/Resource Links**: Record metadata for any physical or reference digital resources (e.g., links to REB e-materials) without hosting files.
+
+#### 2. **Circulation & Borrowing Management**
+- **Member Management**: Register library users (students by class/section, teachers, staff). Link to the main student/teacher database for easy sync. Track membership status and borrowing limits (e.g., by class level).
+- **Issue/Return Workflow**: Simple check-out/check-in process with due dates, renewal options, and overdue alerts. Support barcode/RFID scanning if hardware is available (or manual entry for low-resource schools).
+- **Reservations & Holds**: Allow librarians or teachers to reserve books for specific classes/units.
+- **Fine/Loss Management**: Optional tracking of overdue fines or replacement costs (integrate with Finance if needed). Log lost/damaged items with replacement workflows.
+
+#### 3. **Inventory & Asset Control**
+- **Stock Taking & Auditing**: Schedule and record periodic physical inventories. Generate discrepancy reports (e.g., missing books).
+- **Acquisition & Weeding**: Manage new purchases, donations, or REB supplies. Track procurement requests and remove outdated/weeded items.
+- **Location Tracking**: Assign books to shelves, classrooms (for class libraries), or temporary loans. Support multiple locations (main library + classroom corners).
+- **Condition Monitoring**: Record book conditions and maintenance needs (repairs, rebinding).
+
+#### 4. **Integration with Other Modules**
+- **Academics Link**: When setting up units/lessons or assessments, show available library resources. Flag gaps (e.g., "No supplementary reading for this competence").
+- **Logistics Synergy**: Treat the library as a facility with its own space allocation, maintenance requests, and inventory overlap (e.g., furniture, shelves).
+- **Timetable & Teacher Assignments**: Show library usage in schedules (e.g., reading periods or research sessions).
+- **Reports for Compliance**: Generate data for REB/MINEDUC submissions (e.g., book-per-student ratios, utilization rates, reading promotion activities).
+
+#### 5. **Reporting & Analytics**
+- Dashboards: Book availability, circulation statistics (most borrowed titles, by subject/class), utilization trends, and overdue summaries.
+- Compliance Reports: Alignment with REB guidelines (curriculum coverage, inclusive access, reading promotion metrics).
+- Usage Insights: Which classes/teachers borrow most, popular resources for CBC topics, and gaps affecting learning.
+
+Additional helpful touches:
+- **Role-Based Access**: Full control for librarian/admin; view/requests for teachers/HoDs; read-only for basic staff.
+- **Notifications**: Internal alerts for due dates, low stock, or pending returns.
+- **Templates**: Borrowing cards, shelf labels, or inventory checklists (inspired by visual tools like Canva for quick printable resources).
+
+This keeps the module lightweight and focused on admin workflows — data entry, tracking, and oversight to facilitate library activities rather than online browsing or e-lending.
+
+### Suggested Sidenav Sections for the Library Module
+Place **Library** under **Logistics** (as a sub-menu) or as a standalone top-level item next to **Academics** and **Logistics**. Use this hierarchical structure for easy navigation:
+
+- **Dashboard** — Overview of key metrics: total books, circulation today/this term, overdue items, curriculum coverage, and low-stock alerts.
+- **Catalog Management** — Add/edit resources, search/browse catalog, bulk import, curriculum tagging.
+- **Circulation** — Issue/return books, reservations, member borrowing history, overdue management.
+- **Inventory & Stock** — Stock taking, acquisitions/weeding, location management, condition tracking.
+- **Members & Users** — Manage library members (students/teachers), borrowing limits, reports on usage by group.
+- **Reports & Analytics** — Circulation statistics, compliance/export reports, resource utilization, and gap analysis.
+- **Settings** — Library policies (borrowing rules, fines), integration preferences, and REB guideline references.
+
+Deeper sub-items can appear as tabs or expandable sections (e.g., under Catalog: Textbooks | Supplementary Materials | Non-Book Resources).
+
+### Rwanda-Specific Considerations & Best Practices
+- Align with **REB School Library Guidelines**: Emphasize curriculum-aligned collections, promotion of reading culture, and management of both school and classroom libraries.
+- Support **infrastructure norms** (NESA): Track library space usage, inclusive features, and basic ICT (if present).
+- Handle common realities: Textbook distribution from REB, high student numbers, double shifts (e.g., staggered library access), and limited resources.
+- Promote CBC goals: Easy tagging helps integrate library use into formative assessments, projects, and skill-building (research, reading for comprehension).
+
+### Integration Tips with Existing Modules
+- **Academics**: Direct links from units/competences to recommended resources; support lesson planning with "attach library materials."
+- **Logistics**: Shared inventory views (e.g., library as one asset category); maintenance requests for library facilities/furniture.
+- **Overall SMS**: Single sign-on for staff; audit logs for accountability (important for public schools).
+
+This Library module will make your SMS even more comprehensive, helping schools maintain organized, effective libraries that directly support CBC implementation and national goals for literacy and lifelong learning.
+
+If you want database schema ideas, prioritization (e.g., start with catalog + circulation), sample user flows/wireframes, or how to handle classroom libraries separately, let me know! I can also suggest how it fits into the full sidenav structure across Academics + Logistics.

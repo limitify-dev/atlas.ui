@@ -1,0 +1,72 @@
+The **Rwanda Competence-Based Curriculum (CBC)**, introduced around 2015-2016 by the Rwanda Education Board (REB) under the Ministry of Education, shifts from a knowledge-based to a learner-centered approach. It emphasizes developing **competences** — the ability to apply a combination of **knowledge**, **skills**, **attitudes**, **values**, and **behaviors** to real-life tasks and challenges.
+
+### Key Features of Rwanda's CBC
+- **Focus on learning outcomes**: Clear standards at cycle, year, and unit levels for each subject. Competences include generic (cross-cutting) ones like critical thinking, problem-solving, creativity, communication, research, and digital/ICT skills, plus subject-specific key competences.
+- **Structure**: Organized by levels (pre-primary, primary, lower/upper secondary). Each subject syllabus includes rationale, broad competences, pedagogical approaches, specific objectives, unit learning outcomes (broken into knowledge/skills/attitudes), and assessment criteria. There are around 24 subject syllabi overall.
+- **Learner-centered and inclusive**: Promotes active participation, constructivist methods, differentiation for individual needs (including special needs), and integration of cross-cutting issues (e.g., entrepreneurship, environment, peace values, gender, ICT).
+- **Assessment**: Strong emphasis on **formative assessment** (ongoing, classroom-based) alongside summative. Methods include observation, portfolios, self/peer assessment, projects, practical tasks, and criterion-referenced evaluation against competence standards (not just numerical grading or rote recall). School-based, district, and national assessments (e.g., LARS) support this. Assessment confronts learners with real-life challenges to demonstrate application.
+- **Pedagogy**: Teacher facilitates; learners engage in activities that build transferable skills for employability, civic competence, and lifelong learning. Flexible and integrated where possible.
+- **Implementation notes**: Schools must align timetables, lesson planning, resources, and teacher assignments to units/competences. Recent reviews (e.g., around 2025) address overload, double shifts, and subject combinations, with potential updates to pathways in upper secondary.
+
+Your **School Management System (SMS)** should facilitate admin-side management of curriculum setup, course/subject handling, teacher assignments, and assessments — without becoming a full e-learning platform (no student-facing online content delivery or virtual classrooms for now). Focus on data entry, tracking, reporting, and workflow support for school staff (admins, heads of department, teachers) to ensure compliance with REB guidelines.
+
+Draw inspiration from platforms like **Canvas** (often confused with Canva in education contexts; Canvas is a robust LMS with strong course and assessment tools). Canvas supports modular course structures, outcome/competence mapping, teacher rosters, and varied assessments — adapt the admin configuration aspects for your non-e-learning SMS. Canva for Education itself focuses more on visual content creation (lesson plans, infographics) with LMS integrations, which could inspire optional template features for syllabus documents or assessment rubrics in your system.
+
+### Suggested Features for the Academics Module (Admin Side)
+These features center on **curriculum setting**, **courses/subjects**, **teacher assignments**, and **assessments**. They support user flows like bulk imports from REB syllabi, approval workflows, and reporting for compliance.
+
+#### 1. Curriculum Management
+- **Curriculum Framework Setup**: Define school-wide structures by level (e.g., Primary 1-6, Lower Secondary S1-S3, Upper Secondary S4-S6). Map to REB cycles/years. Include generic competences and cross-cutting themes.
+- **Syllabus/Subject Library**: Import or manually create subject syllabi with sections for rationale, broad/key competences, unit breakdowns (learning outcomes: knowledge + skills + attitudes/values), and suggested pedagogical approaches. Support versioning for REB updates.
+- **Unit and Lesson Planning Templates**: Admin/HoD tools to break subjects into units with assessment criteria. Optional: Generate or attach templates for lesson plans (inspired by Canva's educational templates for visual planning).
+- **Timetable Integration**: Link to academic calendar for allocating periods per subject/unit, respecting double-shift or overload considerations.
+
+#### 2. Courses/Subjects and Class Management
+- **Subject/Course Configuration**: Create and manage courses per class/year/group. Assign subject codes, credits/hours (aligned to REB), and prerequisites/pathways (especially useful in upper secondary).
+- **Class/Section Setup**: Define classes, streams, and groups. Support subject combinations or electives.
+- **Enrollment and Promotion**: Track student placement in courses, with rules for progression based on competence achievement.
+
+#### 3. Teacher Assignment and Workload
+- **Teacher-Subject-Class Assignment**: Drag-and-drop or bulk assign teachers to specific courses/units/classes. Include workload balancing (periods per week, multiple classes).
+- **Teacher Profiles and Qualifications**: Link to teacher database with subjects they are qualified for (to enforce REB compliance). Track training on CBC methods.
+- **HoD/Department Management**: Assign heads of department for oversight of subject groups. Permissions for reviewing teacher assignments and unit plans.
+
+#### 4. Assessments and Grading
+- **Assessment Types Configuration**: Support diverse CBC methods — formative (observations, portfolios, projects, self/peer), summative (tests, exams), and practical tasks. Define rubrics or criteria linked to unit competences (e.g., "Demonstrates problem-solving in real-life scenario").
+- **Assessment Creation and Scheduling**: Admins/HoDs set up termly assessment plans, with templates for rubrics, observation checklists, or portfolio requirements. Link assessments directly to specific units/competences.
+- **Grading and Reporting**: Criterion-referenced scoring (e.g., achieved/not achieved, descriptive feedback, or scaled with weights for knowledge/skills/attitudes). Generate reports on competence mastery per student/class/subject. Support aggregation for promotion decisions.
+- **Portfolio and Evidence Tracking**: Simple module to log/upload evidence of student work (for admin review or teacher input), without full student portals.
+- **Analytics and Compliance Reports**: Dashboards showing assessment coverage, formative vs. summative balance, class performance against competence standards, and gaps for intervention.
+
+Additional helpful features:
+- **Resource/Link Management**: Attach or reference teaching/learning materials, textbooks, or REB resources per unit (admin approval).
+- **Workflows and Approvals**: Approval chains for curriculum changes, teacher assignments, or assessment plans.
+- **Import/Export**: Bulk import from REB formats (e.g., Excel/CSV for subjects, syllabi outlines). Export reports for MINEDUC/REB submissions.
+- **Audit and History**: Track changes to curriculum settings for accountability.
+
+These keep the system administrative — staff enter/track data to facilitate activities like planning, assigning, and assessing, rather than delivering content online.
+
+### Suggested Sidenav Sections for the Academics Feature (Admin View)
+Organize the sidenav hierarchically for intuitive flow. Top-level: **Academics** (or **Curriculum & Academics**). Sub-sections could expand as a tree or tabs.
+
+- **Dashboard** — Overview of academic year status, pending assignments, assessment summaries, and competence coverage metrics.
+- **Curriculum Setup** — Framework, syllabi library, units/competences, cross-cutting themes.
+- **Subjects & Courses** — Manage subjects, create/edit courses, class configurations, timetables.
+- **Teacher Assignments** — Assign teachers, workload management, department oversight.
+- **Assessments** — Assessment types/templates, plans/schedules, rubrics, grading scales, portfolio tracking.
+- **Reports & Analytics** — Performance reports, competence mastery, compliance/export tools.
+- **Academic Calendar & Settings** — Terms, promotion rules, REB alignment parameters.
+
+Optional deeper sub-items (under dropdowns):
+- Under Curriculum Setup: Levels & Cycles | Generic Competences | Syllabus Import.
+- Under Assessments: Formative Tools | Summative Exams | Rubric Builder | Student Progress (aggregated).
+
+This structure supports efficient admin workflows: start with high-level curriculum definition, move to operational setup (courses/teachers), then ongoing management (assessments/reports).
+
+### Implementation Tips
+- Make it **configurable** so schools can adapt to primary vs. secondary differences or future REB updates (e.g., new pathways).
+- Use role-based access: Admin full control; HoD limited to their subjects; Teachers view-only or input for their classes (if expanding later).
+- Prioritize **usability** with search/filter, bulk actions, and visualizations (e.g., competence heatmaps).
+- Ensure alignment with REB documents (e.g., Curriculum Framework summaries) by allowing custom fields for "Unit Assessment Criteria" or "Key Competences."
+
+This setup will help schools effectively manage CBC compliance, teacher efficiency, and student progression tracking on the admin side. If you share more details on specific levels (e.g., primary focus) or tech stack, I can refine these suggestions further.

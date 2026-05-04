@@ -1,0 +1,70 @@
+Here's a clear breakdown of **School Logistics** features to add to your **School Management System (SMS)**. This complements the Academics module (curriculum, courses, teachers, and assessments) by handling the operational backbone that supports CBC implementation in Rwanda.
+
+Rwanda's schools often face constraints like **double-shift systems**, limited resources, infrastructure norms (e.g., child-friendly standards, gender-sensitive facilities, inclusive access), and the need to distribute teaching/learning materials efficiently. Logistics ensures smooth day-to-day operations, compliance with MINEDUC/REB/NESA guidelines, cost control, and support for learner-centered activities (e.g., practical sessions, projects, or school feeding that tie into competences like entrepreneurship or environmental awareness).
+
+Your system stays **admin-focused** — it facilitates planning, tracking, allocation, and reporting for staff (admins, bursars, facility managers, transport officers), without turning into a full operational app for parents/students or e-learning.
+
+### Key Features for the Logistics Module (Admin Side)
+Focus on these core areas, with strong integration to Academics (e.g., link resources to units/competences, timetable to transport/facilities).
+
+#### 1. **Infrastructure & Facilities Management**
+- **Campus/Facility Registry**: Record all buildings, classrooms, labs, libraries, playgrounds, latrines, water points, etc. Include details like capacity, condition, accessibility (for special needs/inclusive education per REB standards), and photos or floor plans.
+- **Maintenance & Work Requests**: Create, assign, and track maintenance tickets (repairs, cleaning, upgrades). Schedule preventive maintenance for buildings, furniture, and equipment. Link to REB infrastructure norms (ventilation, safety, greening).
+- **Resource Allocation**: Assign rooms/spaces to classes, subjects (e.g., science labs for practical competences), or activities. Support double-shift scheduling to avoid conflicts.
+- **Compliance Tracking**: Dashboard for infrastructure standards (e.g., gender-sensitive toilets, disability access, fire safety, water/sanitation).
+
+#### 2. **Inventory & Asset Management**
+- **Stock & Inventory Tracking**: Manage consumables (stationery, cleaning supplies, lab chemicals, sports equipment, textbooks, teaching aids). Support categories, quantities, locations (stores, classrooms), low-stock alerts, and issuance/return logs.
+- **Asset Register**: Track fixed assets (furniture, computers, projectors, generators, vehicles) with depreciation, serial numbers, assignment history, and maintenance schedules.
+- **Distribution & Requisition**: Workflow for requesting/approving items (e.g., HoD requests materials for a CBC unit). Link to REB-supplied textbooks or school feeding supplies.
+- **Procurement Support**: Simple vendor/supplier database, purchase requests, and order tracking (integrate with finance for budgeting).
+
+#### 3. **Transportation Management**
+- **Fleet & Vehicle Registry**: Record school buses/vans — details like registration, capacity, insurance, driver info, and maintenance history.
+- **Route & Schedule Management**: Define routes, stops, and timetables (especially important with double shifts or boarding elements). Assign drivers and vehicles.
+- **Transport Assignment**: Link students/teachers to routes (for admin tracking; optional parent notification later). Track fuel usage, mileage, and costs.
+- **Safety & Compliance**: Log vehicle inspections, driver qualifications, and incident reports.
+
+#### 4. **Other Support Services**
+- **School Feeding / Canteen / Nutrition**: Track kitchen inventory, meal planning, supplier deliveries, and distribution (aligns with school health policies). Monitor stock for gardens or feeding programs that support CBC competences.
+- **Library & Resource Center**: Catalog books/materials, track borrowing/returns, and link resources to curriculum units.
+- **Utilities & Consumables**: Track water, electricity, fuel — usage logs and budgeting.
+- **Security & Access**: Manage gates, visitors, or basic security logs if needed.
+
+#### 5. **General Logistics Tools**
+- **Budget & Cost Tracking**: Allocate and monitor expenses per category (maintenance, transport, inventory). Generate reports for MINEDUC/SDMS submissions.
+- **Analytics & Reports**: Dashboards showing utilization rates (e.g., classroom occupancy in double shifts), stock levels, maintenance backlog, transport efficiency, and resource gaps affecting CBC delivery.
+- **Workflows & Approvals**: Approval chains for requisitions, maintenance, or allocations. Audit logs for accountability.
+- **Import/Export & Integration**: Bulk import from Excel (e.g., asset lists), export reports, and links to Academics (e.g., flag when lab resources are insufficient for a practical assessment).
+
+These features help admins ensure resources support **competence-based activities** (projects, practicals, group work) while addressing Rwanda-specific realities like resource scarcity and double shifts.
+
+### Suggested Sidenav Sections for Logistics (Admin View)
+Add this as a top-level menu item **Logistics** (or **School Operations & Logistics**) alongside **Academics**. Use a clean, hierarchical structure with expandable sub-menus.
+
+- **Dashboard** — Overview of key metrics: facility utilization, stock alerts, maintenance pending, transport schedules, and cost summaries.
+- **Facilities & Infrastructure** — Campus map/registry, room allocation, maintenance requests, compliance checks.
+- **Inventory & Assets** — Stock management, asset register, requisitions, distribution logs.
+- **Transportation** — Fleet details, routes & schedules, driver management, fuel/maintenance tracking.
+- **Support Services** — Library, school feeding/canteen, utilities tracking.
+- **Procurement & Suppliers** — Vendor database, purchase orders, requisitions.
+- **Reports & Analytics** — Utilization reports, inventory trends, cost analysis, compliance exports.
+
+This mirrors the flow of Academics: high-level setup → daily operations → monitoring/reporting.
+
+### Integration Tips with Academics
+- **Timetable Link**: Automatically check facility/vehicle availability when building the academic timetable (critical for double shifts).
+- **Curriculum Support**: Flag required resources per unit (e.g., "This competence needs lab equipment — check inventory").
+- **Teacher/Staff Assignment**: Link transport or facility access to assigned teachers.
+- **Reporting**: Combined views, e.g., "Academic performance vs. resource availability" for REB compliance.
+
+### Additional Considerations for Rwanda Context
+- Support **double-shift** specifics (e.g., morning/afternoon resource conflicts, shared classroom cleaning).
+- Align with national standards (child-friendly infrastructure, inclusive features, school health/nutrition).
+- Keep it simple and mobile-friendly for admins in resource-limited settings.
+- Role-based access: Full for school admin/bursar; limited (view/requests) for HoDs or facility staff.
+- Future-proof: Easy to add parent/teacher views later (e.g., transport alerts) without changing the admin core.
+
+This Logistics module will make your SMS a complete tool for schools — handling both the "what we teach" (Academics) and "how we enable it" (Logistics). It draws from common practices in African/Rwandan SMS platforms while staying focused on admin workflows.
+
+If you'd like detailed database schema ideas, wireframe suggestions for specific screens, prioritization (e.g., start with inventory + facilities), or how to integrate with existing Academics features, just let me know!

@@ -1,4 +1,12 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=DM+Sans:wght@300;400;500&display=swap");
 @import "tailwindcss";
+
+.atlas-font {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+.body-font {
+  font-family: "DM Sans", system-ui, sans-serif;
+}
 
 :root {
   --background: #ffffff;
@@ -12,15 +20,111 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* ── Primary button ── */
+.btn-primary {
+  color: white;
+  border: none;
+  outline: none;
+  background: none;
+  position: relative;
+  z-index: 0;
+  cursor: pointer;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0px 14px 20px rgba(66, 122, 181, 0.45));
+  transition: filter 0.3s;
+}
+.btn-primary:hover {
+  filter: drop-shadow(0px 18px 26px rgba(66, 122, 181, 0.6));
+}
+
+.btn-primary::after,
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 14px 10px 13px 11px / 11px 13px 10px 14px;
+  transition:
+    border-radius 0.4s ease,
+    transform 0.4s ease;
+}
+
+.btn-primary::before {
+  background: linear-gradient(135deg, #5b9bd5, #3a5f9f);
+  transform: skewX(-5deg) skewY(-2deg) scale(1.05, 1.1);
+}
+
+.btn-primary:hover::after,
+.btn-primary:hover::before {
+  border-radius: 10px 14px 11px 13px / 13px 10px 14px 11px;
+}
+
+.btn-primary span {
+  position: relative;
+  z-index: 1;
+}
+
+.btn-primary-sm {
+  padding: 9px 28px;
+  font-size: 13px;
+}
+.btn-primary-md {
+  padding: 12px 36px;
+  font-size: 15px;
+}
+.btn-primary-lg {
+  padding: 15px 48px;
+  font-size: 16px;
+}
+
+/* ── Outline button ── */
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #427ab5;
+  border: 1.5px solid #427ab5;
+  border-radius: 50px;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    transform 0.18s;
+}
+.btn-outline:hover {
+  background: #427ab5;
+  color: white;
+  transform: translateY(-2px);
+}
+
+.btn-outline-sm {
+  padding: 8px 22px;
+  font-size: 13px;
+}
+.btn-outline-md {
+  padding: 11px 28px;
+  font-size: 15px;
+}
+.btn-outline-lg {
+  padding: 14px 36px;
+  font-size: 16px;
 }
