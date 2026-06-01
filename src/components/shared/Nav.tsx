@@ -6,8 +6,9 @@ import { Menu, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Logo from "@/assets/common/atlas-icon.png";
 import Image from "next/image";
+import Link from "next/link";
 
-const navLinks = ["Home", "Features", "Use Cases", "About"];
+const navLinks = ["Product", "Solutions", "How It Works", "About"];
 
 export default function Nav() {
   const [scrolled, setScrolled] = useState(false);
@@ -37,6 +38,16 @@ export default function Nav() {
 
   const handleLinkClick = (link: string) => {
     setMobileMenuOpen(false);
+    if (link === "Product") {
+      const footer = document.querySelector("footer");
+      if (footer) footer.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (link === "How It Works") {
+      const works = document.getElementById("how-it-works");
+      if (works) works.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
     const element = document.getElementById(
       link.toLowerCase().replace(" ", "-"),
     );
@@ -64,19 +75,18 @@ export default function Nav() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          background: scrolled ? "rgba(248,250,253,0.92)" : "transparent",
-          backdropFilter: scrolled ? "blur(12px)" : "none",
+          background: scrolled ? "rgba(16,12,8,0.92)" : "transparent",
+          backdropFilter: scrolled ? "blur(14px)" : "none",
           transition: "all 0.3s ease",
-          boxShadow: scrolled ? "0 1px 20px rgba(0,0,0,0.05)" : "none",
+          boxShadow: scrolled ? "0 1px 20px rgba(0,0,0,0.35)" : "none",
         }}
       >
         {/* Logo */}
+
         <div
-          className="flex items-center gap-2 sm:gap-3 md:gap-4"
+          className="flex items-center gap-3 justify-center"
           style={{
             fontSize: "clamp(20px, 5vw, 26px)",
-            fontWeight: 900,
-            letterSpacing: "-0.5px",
           }}
         >
           <Image
@@ -84,9 +94,14 @@ export default function Nav() {
             alt="Atlas Logo"
             width={36}
             height={36}
-            className="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10"
+            className="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-xl p-1.5 bg-white/90 shadow-[0_6px_20px_rgba(20,34,50,0.18)] ring-1 ring-white/70"
           />
-          <span className="atlas-font">Atlas</span>
+          <span
+            className="atlas-brand transition-colors"
+            style={{ color: "#FFFFFF" }}
+          >
+            Atlas
+          </span>
         </div>
 
         {/* Desktop Navigation */}
@@ -99,7 +114,12 @@ export default function Nav() {
               key={l}
               onClick={() => handleLinkClick(l)}
               className="nav-link cursor-pointer text-sm md:text-base transition-colors hover:opacity-70"
-              style={{ background: "none", border: "none", padding: 0 }}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                color: "#FFFFFF",
+              }}
             >
               {l}
             </button>
@@ -116,7 +136,11 @@ export default function Nav() {
         {/* Mobile Menu Button */}
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="block md:hidden p-2 rounded-lg hover:bg-black/5 transition-colors"
+          className="block md:hidden p-2 rounded-lg transition-colors"
+          style={{
+            color: "#FFFFFF",
+            background: "transparent",
+          }}
           aria-label="Toggle menu"
         >
           {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -132,7 +156,7 @@ export default function Nav() {
             left: 0,
             right: 0,
             bottom: 0,
-            background: "rgba(248,250,253,0.98)",
+            background: "rgba(16,12,8,0.97)",
             backdropFilter: "blur(20px)",
           }}
         >
@@ -143,7 +167,7 @@ export default function Nav() {
                 <button
                   key={l}
                   onClick={() => handleLinkClick(l)}
-                  className="text-lg font-thin transition-all hover:scale-105"
+                  className="text-lg font-thin text-white/80 transition-all hover:scale-105 hover:text-white"
                   style={{
                     animation: `fadeInUp 0.3s ease ${idx * 0.05}s both`,
                   }}

@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  FileText,
+  CalendarCheck,
+  Shield,
+  School2,
+  Users,
   BookCopy,
   BookOpen,
   UserCheck,
@@ -12,6 +18,9 @@ import {
   CalendarCog,
   Settings2,
   Search,
+  Crown,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -25,56 +34,122 @@ type AcademicsNavItem = {
   href: string;
   icon: LucideIcon;
   description: string;
+  premium?: boolean;
 };
 
-const academicsNavItems: AcademicsNavItem[] = [
+type AcademicsNavGroup = {
+  label?: string;
+  items: AcademicsNavItem[];
+};
+
+const academicsNavGroups: AcademicsNavGroup[] = [
   {
-    label: "Overview",
-    href: "/academics",
-    icon: LayoutDashboard,
-    description: "KPIs, alerts, and term health overview",
+    items: [
+      {
+        label: "Overview",
+        href: "/academics",
+        icon: LayoutDashboard,
+        description: "KPIs, alerts, and term health overview",
+      },
+      {
+        label: "Report Cards",
+        href: "/academics/report-cards",
+        icon: FileText,
+        description: "Generate and track student report card PDFs",
+      },
+    ],
   },
   {
-    label: "Compliance Tracker",
-    href: "/academics/curriculum",
-    icon: BookCopy,
-    description: "Term planning, M&E tracking, and interventions",
+    label: "Student Ops",
+    items: [
+      {
+        label: "Students",
+        href: "/academics/students",
+        icon: Users,
+        description: "Student directory and profile operations",
+      },
+      {
+        label: "Classrooms",
+        href: "/academics/classrooms",
+        icon: School2,
+        description: "Class stream setup and mappings",
+      },
+      {
+        label: "Attendance",
+        href: "/academics/attendance",
+        icon: CalendarCheck,
+        description: "Daily attendance trends and class logs",
+      },
+      {
+        label: "Discipline",
+        href: "/academics/discipline",
+        icon: Shield,
+        description: "Behavior incidents, interventions, and follow-up",
+      },
+    ],
   },
   {
-    label: "Subjects & Courses",
-    href: "/academics/subjects",
-    icon: BookOpen,
-    description: "Subject catalog and class-course structure",
+    label: "Planning",
+    items: [
+      {
+        label: "Compliance",
+        href: "/academics/curriculum",
+        icon: BookCopy,
+        description: "Term planning, M&E tracking, and interventions",
+        premium: true,
+      },
+      {
+        label: "Timeline",
+        href: "/academics/timeline",
+        icon: CalendarCog,
+        description: "Term windows, milestones, and lock calendar board",
+        premium: true,
+      },
+    ],
   },
   {
-    label: "Teacher Assignments",
-    href: "/academics/teacher-assignments",
-    icon: UserCheck,
-    description: "Workload, subject fit, and timetable assignments",
+    label: "Instruction",
+    items: [
+      {
+        label: "Teachers",
+        href: "/academics/teacher-assignments",
+        icon: UserCheck,
+        description: "Workload, subject fit, and timetable assignments",
+        premium: true,
+      },
+      {
+        label: "Subjects",
+        href: "/academics/subjects",
+        icon: BookOpen,
+        description: "Subject catalog and class-course structure",
+        premium: true,
+      },
+      {
+        label: "Assessments",
+        href: "/academics/assessments",
+        icon: FileCheck2,
+        description: "Exams, rubrics, moderation, and grading",
+        premium: true,
+      },
+    ],
   },
+
   {
-    label: "Assessments",
-    href: "/academics/assessments",
-    icon: FileCheck2,
-    description: "Exams, rubrics, moderation, and grading",
-  },
-  {
-    label: "Reports & Analytics",
-    href: "/academics/reports",
-    icon: BarChart3,
-    description: "Performance trends and mastery analytics",
-  },
-  {
-    label: "Academic Timeline",
-    href: "/academics/timeline",
-    icon: CalendarCog,
-    description: "Term windows, milestones, and lock calendar board",
-  },
-  {
-    label: "Settings",
-    href: "/academics/settings",
-    icon: Settings2,
-    description: "Policies, lock rules, and notification controls",
+    items: [
+      {
+        label: "Reports",
+        href: "/academics/reports",
+        icon: BarChart3,
+        description: "Performance trends and mastery analytics",
+        premium: true,
+      },
+      {
+        label: "Settings",
+        href: "/academics/settings",
+        icon: Settings2,
+        description: "Policies, lock rules, and notification controls",
+      },
+    ],
   },
 ];
 
@@ -123,6 +198,14 @@ function AcademicsNavLink({
       >
         {item.label}
       </span>
+      {item.premium ? (
+        <span
+          title="Premium feature"
+          className="ml-auto inline-flex items-center rounded-full border border-[#E7D08A] bg-[#FFF6D8] p-1 text-[#7E5B00]"
+        >
+          <Crown size={11} />
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -131,6 +214,16 @@ export default function AcademicsModuleLayout({
   children,
 }: AcademicsModuleLayoutProps) {
   const pathname = usePathname();
+  const [collapsedGroups, setCollapsedGroups] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleGroup = (groupKey: string) => {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+  };
 
   return (
     <div className="bg-[#ffffff]">
@@ -151,18 +244,40 @@ export default function AcademicsModuleLayout({
               </div>
             </div>
 
-            <nav className="mt-0 flex gap-1.5 overflow-x-auto pb-1 lg:mt-4 lg:block lg:space-y-1 lg:pb-0 lg:pr-1">
-              {academicsNavItems.map((item) => (
-                <div key={item.href} className="min-w-32 lg:min-w-0">
-                  <AcademicsNavLink item={item} pathname={pathname} />
+            <nav className="mt-0 flex gap-3 overflow-x-auto pb-1 lg:mt-4 lg:block lg:space-y-4 lg:pb-0 lg:pr-1">
+              {academicsNavGroups.map((group, groupIndex) => (
+                <div key={`${group.label ?? "group"}-${groupIndex}`}>
+                  {group.label ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(`group-${groupIndex}`)}
+                      className="mb-1.5 flex w-full items-center justify-between rounded-md px-2 py-1 text-left hover:bg-zinc-100/70"
+                    >
+                      <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+                        {group.label}
+                      </span>
+                      {collapsedGroups[`group-${groupIndex}`] ? (
+                        <ChevronRight size={12} className="text-zinc-400" />
+                      ) : (
+                        <ChevronDown size={12} className="text-zinc-400" />
+                      )}
+                    </button>
+                  ) : null}
+                  {!group.label || !collapsedGroups[`group-${groupIndex}`] ? (
+                    <div className="space-y-1">
+                      {group.items.map((item) => (
+                        <div key={item.href} className="min-w-32 lg:min-w-0">
+                          <AcademicsNavLink item={item} pathname={pathname} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </nav>
           </aside>
 
-          <section className="flex-1 min-w-0 p-4 sm:p-5 lg:p-6">
-            {children}
-          </section>
+          <section className="flex-1 min-w-0 p-4">{children}</section>
         </div>
       </div>
     </div>

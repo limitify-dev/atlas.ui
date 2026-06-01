@@ -1,127 +1,102 @@
 import Link from "next/link";
+import Image from "next/image";
+import AtlasWall from "@/assets/welcome/AtlasWall.png";
+import Logo from "@/assets/common/atlas-icon.png";
 
 export default function LoginPage() {
   return (
-    <section className="relative mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-6xl items-center overflow-hidden rounded-3xl border border-[#DDE7F2] bg-white shadow-[0_20px_70px_rgba(26,16,32,0.08)] lg:grid-cols-2">
-      <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#427AB5]/15 blur-3xl" />
-      <div className="absolute -bottom-24 left-6 h-64 w-64 rounded-full bg-[#F7DD7D]/24 blur-3xl" />
+    <div className="flex h-screen overflow-hidden flex-col lg:grid lg:grid-cols-2 bg-[#100C08]">
+      {/* ── Left panel: image + copy ── */}
+      <aside className="relative hidden flex-col justify-between p-12 xl:p-16 lg:flex">
+        <Image
+          src={AtlasWall}
+          alt=""
+          fill
+          className="object-cover object-center"
+          priority
+        />
+        <div className="absolute inset-0 bg-[#100C08]/55" />
+        <div className="absolute inset-0 bg-linear-to-b from-[#100C08]/20 via-transparent to-[#100C08]/85" />
 
-      <aside
-        className="relative hidden h-full flex-col justify-between overflow-hidden p-10 text-white lg:flex"
-        style={{
-          background: "linear-gradient(135deg, #1A1020 0%, #1A2D4A 100%)",
-        }}
-      >
-        <div>
-          <h1
-            className="mt-4 text-5xl font-black leading-[1.02] tracking-tight"
-            style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
-          >
-            Welcome
-            <br />
-            back.
+        {/* Logo */}
+        <div
+          className="relative z-10 flex items-center gap-3"
+          style={{ fontSize: "clamp(20px, 5vw, 26px)" }}
+        >
+          <Image
+            src={Logo}
+            alt="Atlas Logo"
+            width={36}
+            height={36}
+            className="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-xl p-1.5 bg-white/90 shadow-[0_6px_20px_rgba(20,34,50,0.18)] ring-1 ring-white/70"
+          />
+          <span className="atlas-brand text-2xl text-white">Atlas</span>
+        </div>
+
+        {/* Copy */}
+        <div className="relative z-10">
+          <h1 className="atlas-font text-[clamp(32px,3vw,48px)] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
+            Welcome back.
           </h1>
-          <p
-            className="mt-6 max-w-sm text-[15px] leading-7 text-white/70"
-            style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-          >
-            Sign in to manage classes, students, facilitators, attendance, and
+          <p className="body-font mt-3 max-w-sm text-[15px] leading-[1.75] text-white/55">
+            Sign in to manage classes, students, attendance, and parent
             communication in one connected workspace.
           </p>
         </div>
-
-        <div
-          style={{
-            position: "absolute",
-            right: -60,
-            top: -60,
-            width: 280,
-            height: 280,
-            borderRadius: "50%",
-            background: "rgba(66,122,181,0.2)",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: 200,
-            bottom: -80,
-            width: 200,
-            height: 200,
-            borderRadius: "50%",
-            background: "rgba(247,221,125,0.1)",
-          }}
-        />
       </aside>
 
-      <article className="relative p-6 sm:p-8 md:p-10 lg:p-12">
-        <div className="mb-8 flex items-center justify-between">
-          <span
-            className="text-2xl font-black tracking-tight text-[#1A1020]"
-            style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
-          >
-            Atlas
-          </span>
+      {/* ── Right panel: form ── */}
+      <article className="flex flex-col justify-center bg-[#0C1523] px-8 py-10 sm:px-12 xl:px-16">
+        {/* Mobile logo + back link */}
+        <div className="mb-8 flex items-center justify-between lg:hidden">
+          <span className="atlas-brand text-2xl text-white">Atlas</span>
           <Link
             href="/welcome"
-            className="text-sm font-medium text-[#427AB5] hover:underline"
-            style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
+            className="body-font text-sm font-medium text-[#3F5570] transition-colors hover:text-white"
           >
             Back to site
           </Link>
         </div>
 
-        <h2
-          className="text-3xl font-black leading-tight text-[#1A1020]"
-          style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
-        >
-          Sign in to your portal
-        </h2>
-        <p
-          className="mt-2 text-[15px] text-[#677588]"
-          style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-        >
-          Use your school account credentials to continue.
-        </p>
+        {/* Heading */}
+        <div className="mb-7">
+          <h2 className="atlas-font text-[28px] font-semibold tracking-[-0.02em] text-white">
+            Sign in to your portal
+          </h2>
+          <p className="body-font mt-1.5 text-[14px] text-[#5A7394]">
+            Use your school account credentials to continue.
+          </p>
+        </div>
 
-        <form className="mt-8 space-y-5">
-          <label
-            className="block text-sm font-medium text-[#2D3542]"
-            style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-          >
+        <form className="flex flex-col gap-4">
+          <label className="body-font text-[12px] font-medium text-[#5A7394]">
             Email address
             <input
               type="email"
               required
-              className="mt-2 w-full rounded-xl border border-[#D9E2EE] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#427AB5]"
+              className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
               placeholder="you@school.edu"
             />
           </label>
 
-          <label
-            className="block text-sm font-medium text-[#2D3542]"
-            style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-          >
+          <label className="body-font text-[12px] font-medium text-[#5A7394]">
             Password
             <input
               type="password"
               required
-              className="mt-2 w-full rounded-xl border border-[#D9E2EE] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#427AB5]"
+              className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
               placeholder="Enter your password"
             />
           </label>
 
-          <div
-            className="flex items-center justify-between text-sm"
-            style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-          >
-            <label className="flex items-center gap-2 text-[#677588]">
-              <input type="checkbox" className="h-4 w-4 accent-[#427AB5]" />
+          <div className="flex items-center justify-between">
+            <label className="body-font flex cursor-pointer items-center gap-2 text-[12px] text-[#5A7394]">
+              <input type="checkbox" className="h-3.5 w-3.5 accent-[#427AB5]" />
               Remember me
             </label>
             <Link
               href="#"
-              className="font-medium text-[#427AB5] hover:underline"
+              className="body-font text-[12px] font-medium text-[#427AB5] transition-colors hover:text-white"
             >
               Forgot password?
             </Link>
@@ -129,30 +104,36 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            className="w-full rounded-xl px-5 py-3.5 text-sm font-semibold tracking-[0.08em] text-white uppercase transition-all hover:brightness-105"
-            style={{
-              fontFamily: '"DM Sans", system-ui, sans-serif',
-              background: "linear-gradient(135deg, #5B9BD5, #3A5F9F)",
-              boxShadow: "0 14px 20px rgba(66, 122, 181, 0.35)",
-            }}
+            className="body-font mt-1 w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C]"
           >
             Sign In
           </button>
         </form>
 
-        <div
-          className="mt-8 flex flex-wrap items-center gap-3 text-xs text-[#7B8799]"
-          style={{ fontFamily: '"DM Sans", system-ui, sans-serif' }}
-        >
-          <Link href="/privacy-policy" className="hover:text-[#427AB5]">
+        {/* Bottom links */}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Link
+            href="/welcome"
+            className="body-font hidden text-[11px] text-[#2E4460] transition-colors hover:text-[#427AB5] lg:block"
+          >
+            Back to site
+          </Link>
+          <span className="hidden text-[#1A2A3A] lg:block">·</span>
+          <Link
+            href="/privacy-policy"
+            className="body-font text-[11px] text-[#2E4460] transition-colors hover:text-[#427AB5]"
+          >
             Privacy Policy
           </Link>
-          <span>•</span>
-          <Link href="/terms-of-service" className="hover:text-[#427AB5]">
+          <span className="text-[#1A2A3A]">·</span>
+          <Link
+            href="/terms-of-service"
+            className="body-font text-[11px] text-[#2E4460] transition-colors hover:text-[#427AB5]"
+          >
             Terms of Service
           </Link>
         </div>
       </article>
-    </section>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 .atlas-font {
-  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-family: "Cabinet Grotesk", "Plus Jakarta Sans", system-ui, sans-serif;
 }
 .body-font {
   font-family: "DM Sans", system-ui, sans-serif;
@@ -258,8 +258,9 @@
 }
 
 .stat-value {
+  font-family: var(--atlas-brand-font);
   font-size: 44px;
-  font-weight: 900;
+  font-weight: 500;
   color: #1a1020;
   letter-spacing: -2px;
   line-height: 1;

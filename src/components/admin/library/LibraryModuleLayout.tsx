@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 interface LibraryModuleLayoutProps {
   children: React.ReactNode;
 }
- 
+
 type LibraryNavItem = {
   label: string;
   href: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -132,7 +133,7 @@ export default function LogisticsModuleLayout({
 
             <nav className="mt-0 flex gap-1.5 overflow-x-auto pb-1 lg:mt-4 lg:block lg:space-y-1 lg:pb-0 lg:pr-1">
               {logisticsNavItems.map((item) => (
-                <div key={item.href} className="min-w-[11rem] lg:min-w-0">
+                <div key={item.href} className="min-w-44 lg:min-w-0">
                   <LogisticsNavLink item={item} pathname={pathname} />
                 </div>
               ))}

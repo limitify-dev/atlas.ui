@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
+import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 type TeacherRow = {
   id: string;
@@ -187,6 +188,11 @@ export default function TeachersManagementSketch() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
+      <AcademicsSectionHeader
+        title="Teachers Management"
+        subtitle="Manage teacher profiles and directory operations. Use the filters to find specific teachers"
+        breadcrumbs={["Dashboard", "Teachers"]}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-5">
           <div>
@@ -240,7 +246,7 @@ export default function TeachersManagementSketch() {
 
       <SketchCard
         title="Teacher Directory"
-        className="bg-white border border-zinc-200/70"
+        className="bg-white border border-zinc-200/70 rounded-lg"
       >
         <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto]">
           <input

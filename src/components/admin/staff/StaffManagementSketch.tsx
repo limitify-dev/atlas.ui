@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import SketchPill from "@/components/admin/common/SketchPill";
+import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -655,7 +656,7 @@ function DirectoryTab() {
   }
 
   return (
-    <SketchCard className="bg-white border border-zinc-200/70">
+    <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">
           Staff Directory
@@ -922,23 +923,37 @@ function PermissionsTab() {
           Role Permissions
         </h3>
         <div className="flex items-center gap-4 body-font text-xs text-zinc-400">
-          <span className="flex items-center gap-1"><CheckCircle2 size={11} className="text-emerald-500" /> Full access</span>
-          <span className="flex items-center gap-1"><Eye size={11} className="text-amber-400" /> Read only</span>
-          <span className="flex items-center gap-1"><MinusCircle size={11} className="text-zinc-300" /> No access</span>
+          <span className="flex items-center gap-1">
+            <CheckCircle2 size={11} className="text-emerald-500" /> Full access
+          </span>
+          <span className="flex items-center gap-1">
+            <Eye size={11} className="text-amber-400" /> Read only
+          </span>
+          <span className="flex items-center gap-1">
+            <MinusCircle size={11} className="text-zinc-300" /> No access
+          </span>
         </div>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full body-font text-sm" style={{ minWidth: "760px" }}>
+        <table
+          className="w-full body-font text-sm"
+          style={{ minWidth: "760px" }}
+        >
           <thead>
             <tr className="text-left">
               <th className="px-4 py-3 font-medium text-zinc-400 w-36">Role</th>
               {MODULES.map((mod) => (
-                <th key={mod} className="px-2 py-3 font-medium text-zinc-400 text-center text-xs">
+                <th
+                  key={mod}
+                  className="px-2 py-3 font-medium text-zinc-400 text-center text-xs"
+                >
                   {mod}
                 </th>
               ))}
-              <th className="px-4 py-3 font-medium text-zinc-400 text-xs">Staff</th>
+              <th className="px-4 py-3 font-medium text-zinc-400 text-xs">
+                Staff
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -946,25 +961,41 @@ function PermissionsTab() {
               const conf = ROLE_PERMISSIONS[roleName];
               const count = staff.filter((s) => s.role === roleName).length;
               return (
-                <tr key={roleName} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
+                <tr
+                  key={roleName}
+                  className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
+                >
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: conf.color }} />
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: conf.color }}
+                      />
                       <div>
-                        <p className="font-semibold text-[#1A1020] text-xs">{roleName}</p>
-                        <p className="text-[10px] text-zinc-400 leading-tight mt-0.5 max-w-27.5">{conf.description.split(".")[0]}.</p>
+                        <p className="font-semibold text-[#1A1020] text-xs">
+                          {roleName}
+                        </p>
+                        <p className="text-[10px] text-zinc-400 leading-tight mt-0.5 max-w-27.5">
+                          {conf.description.split(".")[0]}.
+                        </p>
                       </div>
                     </div>
                   </td>
                   {MODULES.map((mod) => (
-                    <td key={mod} className="px-2 py-4 text-center align-middle">
+                    <td
+                      key={mod}
+                      className="px-2 py-4 text-center align-middle"
+                    >
                       <AccessCell level={conf.access[mod]} />
                     </td>
                   ))}
                   <td className="px-4 py-4">
                     <span
                       className="inline-flex rounded-full px-2.5 py-1 body-font text-xs font-medium"
-                      style={{ backgroundColor: `${conf.color}18`, color: conf.color }}
+                      style={{
+                        backgroundColor: `${conf.color}18`,
+                        color: conf.color,
+                      }}
                     >
                       {count}
                     </span>
@@ -1106,6 +1137,11 @@ export default function StaffManagementSketch() {
 
   return (
     <div className="p-4 sm:p-6 space-y-5">
+      <AcademicsSectionHeader
+        title="Staff Management"
+        subtitle="Manage staff profiles and directory operations. Use the filters to find specific staff members"
+        breadcrumbs={["Dashboard", "Staff"]}
+      />
       {/* Page header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-5">

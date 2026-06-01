@@ -10,10 +10,11 @@ const titleMap: Record<string, string> = {
   "/parents": "Parents",
   "/staff": "Staff",
   "/academics": "Academics",
+  "/finance": "Finance",
   "/library": "Library",
   "/logistics": "Logistics",
   "/calendar": "Calendar",
-  "/messages": "Messages",
+  "/messages": "Atlas Connect",
   "/reports": "Reports",
   "/settings": "Settings",
 };

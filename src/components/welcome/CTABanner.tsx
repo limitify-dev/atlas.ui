@@ -1,70 +1,44 @@
 import Link from "next/link";
+import Image from "next/image";
+import AtlasWall from "@/assets/welcome/AtlasWall.png";
 
 export default function CTABanner() {
   return (
-    <section className="cta-section">
-      <div className="cta-banner">
-        <div
-          style={{
-            position: "absolute",
-            right: -60,
-            top: -60,
-            width: 280,
-            height: 280,
-            borderRadius: "50%",
-            background: "rgba(66,122,181,0.2)",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: 200,
-            bottom: -80,
-            width: 200,
-            height: 200,
-            borderRadius: "50%",
-            background: "rgba(247,221,125,0.1)",
-          }}
+    <section id="cta" className="relative bg-[#100C08]">
+      {/* Full-bleed image */}
+      <div className="relative h-160 w-full overflow-hidden sm:h-175">
+        <Image
+          src={AtlasWall}
+          alt="Parents and families connected through Atlas"
+          fill
+          className="object-cover object-center"
+          priority={false}
         />
 
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <h2
-            className="atlas-font"
-            style={{
-              fontSize: "clamp(28px, 3vw, 44px)",
-              fontWeight: 900,
-              color: "white",
-              letterSpacing: "-1px",
-              marginBottom: 12,
-            }}
-          >
-            One Platform.
-            <br />
-            <span style={{ color: "#F7DD7D" }}>Limitless Growth.</span>
+        {/* Gradient: opaque warm-dark at edges, transparent in the middle so image shows */}
+        <div className="absolute inset-0 bg-linear-to-b from-[#100C08] via-[#100C08]/25 to-[#100C08]" />
+
+        {/* Content */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          <h2 className="atlas-font max-w-2xl text-[clamp(34px,4.5vw,60px)] leading-[1.05] tracking-[-0.03em] text-white [text-shadow:0_2px_24px_rgba(0,0,0,0.6)]">
+            Every family.{" "}
+            <span className="text-[#427AB5]">Always informed.</span>
           </h2>
-          <p
-            className="body-font"
-            style={{
-              color: "rgba(255,255,255,0.55)",
-              fontSize: 16,
-              fontWeight: 300,
-            }}
-          >
-            Bring students, facilitators, and parents together in one seamless
-            experience.
-          </p>
-        </div>
 
-        <div
-          style={{ position: "relative", zIndex: 1 }}
-          className="flex flex-wrap gap-3"
-        >
-          <Link
-            href="/get-started?intent=enroll-now"
-            className="btn-primary btn-primary-lg"
-          >
-            <span>Enroll Now</span>
-          </Link>
+          <p className="body-font mx-auto mt-5 max-w-md text-[16px] leading-[1.75] text-white/55 [text-shadow:0_1px_8px_rgba(0,0,0,0.8)]">
+            Join schools already giving parents real-time visibility into their
+            child's school day — from attendance alerts to report cards,
+            delivered instantly through channels families actually use.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/get-started?intent=book-demo"
+              className="btn-primary btn-primary-lg"
+            >
+              <span>Book Demo</span>
+            </Link>
+          </div>
         </div>
       </div>
     </section>

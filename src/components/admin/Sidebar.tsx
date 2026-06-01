@@ -9,10 +9,12 @@ import {
   BookOpen,
   Briefcase,
   School,
+  DollarSign,
   Truck,
   MessageSquare,
   BarChart2,
   Settings,
+  Crown,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -24,7 +26,12 @@ import { cn } from "@/lib/utils";
 
 // ─── Nav structure ────────────────────────────────────────────────────────────
 
-type NavItem = { label: string; href: string; icon: LucideIcon };
+type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  premium?: boolean;
+};
 type NavGroup = { label?: string; items: NavItem[] };
 
 const navGroups: NavGroup[] = [
@@ -43,15 +50,13 @@ const navGroups: NavGroup[] = [
     label: "Modules",
     items: [
       { label: "Academics", href: "/academics", icon: School },
-      { label: "Library", href: "/library", icon: LibraryBig },
-      { label: "Logistics", href: "/logistics", icon: Truck },
+      { label: "Finance", href: "/finance", icon: DollarSign },
+      { label: "Library", href: "/library", icon: LibraryBig, premium: true },
+      { label: "Logistics", href: "/logistics", icon: Truck, premium: true },
     ],
   },
   {
-    items: [
-      { label: "Messages", href: "/messages", icon: MessageSquare },
-      { label: "Reports", href: "/reports", icon: BarChart2 },
-    ],
+    items: [{ label: "Atlas Connect", href: "/messages", icon: MessageSquare }],
   },
 ];
 
@@ -61,12 +66,14 @@ function NavLink({
   href,
   icon: Icon,
   label,
+  premium,
   active,
   collapsed,
 }: {
   href: string;
   icon: LucideIcon;
   label: string;
+  premium?: boolean;
   active: boolean;
   collapsed: boolean;
 }) {
@@ -93,16 +100,26 @@ function NavLink({
         <Icon size={13} strokeWidth={2} />
       </span>
       {!collapsed && (
-        <span
-          className={cn(
-            "body-font text-[13px] leading-none",
-            active
-              ? "font-semibold text-[#1A1020]"
-              : "font-medium text-zinc-600",
-          )}
-        >
-          {label}
-        </span>
+        <>
+          <span
+            className={cn(
+              "body-font text-[13px] leading-none",
+              active
+                ? "font-semibold text-[#1A1020]"
+                : "font-medium text-zinc-600",
+            )}
+          >
+            {label}
+          </span>
+          {premium ? (
+            <span
+              title="Premium feature"
+              className="ml-auto inline-flex items-center rounded-full border border-[#E7D08A] bg-[#FFF6D8] p-1 text-[#7E5B00]"
+            >
+              <Crown size={11} />
+            </span>
+          ) : null}
+        </>
       )}
     </Link>
   );
@@ -161,9 +178,7 @@ export default function AdminSidebar({
           className="shrink-0"
         />
         {!collapsed && (
-          <span className="atlas-font text-[19px] font-black tracking-tight text-[#1A1020]">
-            Atlas
-          </span>
+          <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>
         )}
       </div>
 
@@ -176,12 +191,13 @@ export default function AdminSidebar({
               <div key={gi}>
                 {gi > 0 && <div className="my-2 h-px bg-zinc-200/80 mx-1" />}
                 <div className="flex flex-col gap-0.5">
-                  {group.items.map(({ label, href, icon }) => (
+                  {group.items.map(({ label, href, icon, premium }) => (
                     <NavLink
                       key={href}
                       href={href}
                       icon={icon}
                       label={label}
+                      premium={premium}
                       active={isActive(href)}
                       collapsed={collapsed}
                     />
@@ -201,12 +217,13 @@ export default function AdminSidebar({
                   </p>
                 )}
                 <div className="flex flex-col gap-0.5">
-                  {group.items.map(({ label, href, icon }) => (
+                  {group.items.map(({ label, href, icon, premium }) => (
                     <NavLink
                       key={href}
                       href={href}
                       icon={icon}
                       label={label}
+                      premium={premium}
                       active={isActive(href)}
                       collapsed={collapsed}
                     />

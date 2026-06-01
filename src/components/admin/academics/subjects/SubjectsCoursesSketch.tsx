@@ -149,6 +149,14 @@ const initialClassStreams: ClassStream[] = [
 
 const termOptions = ["Term 1, 2026", "Term 2, 2026", "Term 3, 2026"];
 
+interface SubjectsCoursesSketchProps {
+  initialTab?: BuilderTab;
+  lockedTab?: BuilderTab;
+  title?: string;
+  subtitle?: string;
+  breadcrumbs?: string[];
+}
+
 function nextCourseCode(courses: Course[]) {
   const nextNum = courses.length + 1;
   return `CRS-2026-${String(nextNum).padStart(3, "0")}`;
@@ -166,8 +174,14 @@ function getClassLevel(className: string) {
   return cleaned.split(/\s+/)[0] || "UNSPECIFIED";
 }
 
-export default function SubjectsCoursesSketch() {
-  const [activeTab, setActiveTab] = useState<BuilderTab>("courses");
+export default function SubjectsCoursesSketch({
+  initialTab = "courses",
+  lockedTab,
+  title,
+  subtitle,
+  breadcrumbs,
+}: SubjectsCoursesSketchProps) {
+  const [activeTab, setActiveTab] = useState<BuilderTab>(lockedTab ?? initialTab);
   const [courses, setCourses] = useState<Course[]>(initialCourses);
   const [classStreams, setClassStreams] =
     useState<ClassStream[]>(initialClassStreams);
@@ -387,7 +401,9 @@ export default function SubjectsCoursesSketch() {
         ? prev
         : (generatedLevels[0] ?? ""),
     );
-    setActiveTab("offerings");
+    if (!lockedTab) {
+      setActiveTab("offerings");
+    }
   };
 
   const updateOffering = (
@@ -406,12 +422,24 @@ export default function SubjectsCoursesSketch() {
     (offering) => offering.classLevel === activeOfferingLevel,
   );
 
+  const tabItems = [
+    { id: "courses" as const, label: "Course Registry" },
+    { id: "classes" as const, label: "Class Builder" },
+    { id: "offerings" as const, label: "Term Offering Builder" },
+  ];
+  const visibleTabItems = lockedTab
+    ? tabItems.filter((item) => item.id === lockedTab)
+    : tabItems;
+
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
-        title="Subjects & Courses"
-        subtitle="Import or create courses, build class-stream mappings, and generate term offerings for dispatch planning."
-        breadcrumbs={["Academics", "Subjects & Courses"]}
+        title={title ?? "Subjects & Courses"}
+        subtitle={
+          subtitle ??
+          "Import or create courses, build class-stream mappings, and generate term offerings for dispatch planning."
+        }
+        breadcrumbs={breadcrumbs ?? ["Academics", "Subjects & Courses"]}
         actions={
           <>
             <AcademicsActionButton icon={FileSpreadsheet}>
@@ -451,25 +479,24 @@ export default function SubjectsCoursesSketch() {
         </SketchCard>
       </section>
 
-      <nav className="flex flex-wrap gap-2 rounded-xl bg-[#F8FAFD] p-2">
-        {[
-          { id: "courses", label: "Course Registry" },
-          { id: "classes", label: "Class Builder" },
-          { id: "offerings", label: "Term Offering Builder" },
-        ].map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setActiveTab(item.id as BuilderTab)}
-            className={`rounded-lg px-3 py-2 body-font text-xs font-semibold ${
-              activeTab === item.id
-                ? "bg-white text-[#1A1020]"
-                : "bg-zinc-100 text-zinc-600"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      {visibleTabItems.length > 1 ? (
+        <nav className="flex flex-wrap gap-2 rounded-xl bg-[#F8FAFD] p-2">
+          {visibleTabItems.map((item) => (
+            <button
+              key={item.id}
+              disabled={Boolean(lockedTab)}
+              onClick={() => setActiveTab(item.id as BuilderTab)}
+              className={`rounded-lg px-3 py-2 body-font text-xs font-semibold ${
+                activeTab === item.id
+                  ? "bg-white text-[#1A1020]"
+                  : "bg-zinc-100 text-zinc-600"
+              } ${lockedTab ? "cursor-default" : ""}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       {activeTab === "courses" ? (
         <section className="space-y-4">

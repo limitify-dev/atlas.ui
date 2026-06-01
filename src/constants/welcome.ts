@@ -1,8 +1,8 @@
 export const stats = [
-  { value: "24/7", label: "Platform Access" },
-  { value: "100%", label: "Cloud-Based" },
-  { value: "<1s", label: "Response Time" },
-  { value: "Instant", label: "Reporting" },
+  { value: "24/7", label: "School Access" },
+  { value: "99.92%", label: "Uptime" },
+  { value: "<5s", label: "Message Delivery" },
+  { value: "Secure", label: "Cloud Communication" },
 ];
 
 export const features = [

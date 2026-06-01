@@ -1,16 +1,58 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=DM+Sans:wght@300;400;500&display=swap");
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Cabinet Grotesk";
+  src: url("https://cdn.fontshare.com/wf/CKQBK2QBTCDREE7L3MXZ3PPW7LDNJCWU/OTOY7FQFSFOJVZKJWKO2EHUJLOGBDN4Q/4CO2ETY7NITKLUDKMYJ75RHJSPHOJ7XT.woff2")
+    format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Cabinet Grotesk";
+  src: url("https://cdn.fontshare.com/wf/XMXWOHABYLQDJ42L65EFRYNVRY37HQCB/B2O4O6V3JMFM2WDCYQI3A47L5U4THDUL/WN5274VQ3AUBDFP74GB4EC4XYJ3EKVNE.woff2")
+    format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Cabinet Grotesk";
+  src: url("https://cdn.fontshare.com/wf/ZX6AQLSFYVDPN2URWO2MQFGTYYOHIS64/TPYPKOYWFQVNJHLLRXD4KFYX4LUOUW4Z/6QH2ALVTTK7IRVO5MYOQQ3OZNXW5SSS3.woff2")
+    format("woff2");
+  font-weight: 800;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Cabinet Grotesk";
+  src: url("https://cdn.fontshare.com/wf/54BYDK52GK4J6SPDN2E656FIZHUETKL3/ACYE4XDNEUAHIOQEOGPYPDVAVDI5P67Q/TZVUWRP4UW5PEJWBLXHG5VVGPODI2WLC.woff2")
+    format("woff2");
+  font-weight: 900;
+  font-display: swap;
+  font-style: normal;
+}
+
 .atlas-font {
-  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-family: "Cabinet Grotesk", system-ui, sans-serif;
 }
 .body-font {
   font-family: "DM Sans", system-ui, sans-serif;
 }
 
+.atlas-brand {
+  font-family: var(--atlas-brand-font);
+  font-weight: var(--atlas-brand-weight);
+  letter-spacing: var(--atlas-brand-letter-spacing);
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --atlas-brand-font: "Cabinet Grotesk", system-ui, sans-serif;
+  --atlas-brand-weight: 700;
+  --atlas-brand-letter-spacing: -0.02em;
 }
 
 @theme inline {
@@ -20,9 +62,33 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html,
 body {
   background: var(--background);
   color: var(--foreground);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(18, 33, 52, 0.48) transparent;
+}
+
+/* Thin scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(18, 33, 52, 0.42);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(18, 33, 52, 0.62);
 }
 
 /* ── Primary button ── */
