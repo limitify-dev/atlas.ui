@@ -1,10 +1,11 @@
-"use client";
+'use client';
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
+import { useStudents } from "@/hooks/useStudents";
 
 type StudentRow = {
   id: string;
@@ -266,6 +267,7 @@ const PAGE_SIZE = 20;
 
 export default function StudentsManagementSketch() {
   const router = useRouter();
+  const { students: apiStudents, isLoading } = useStudents(1, 500);
   const [query, setQuery] = useState("");
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [selectedGender, setSelectedGender] = useState("All");
@@ -273,20 +275,36 @@ export default function StudentsManagementSketch() {
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
 
-  const totalMale = students.filter((s) => s.gender === "Male").length;
-  const totalFemale = students.filter((s) => s.gender === "Female").length;
-  const malePct = Math.round((totalMale / students.length) * 100);
+  // Convert API students to StudentRow format
+  const studentRows: StudentRow[] = useMemo(() => {
+    if (!apiStudents?.items) return students; // Fallback to hardcoded if API not available
+
+    return apiStudents.items.map((s) => ({
+      id: s.studentId,
+      name: `${s.firstName} ${s.lastName}`,
+      className: s.gradeName || "Unknown",
+      section: s.sectionName || "Unknown",
+      gender: (s.gender === 'MALE' ? 'Male' : s.gender === 'FEMALE' ? 'Female' : 'Male') as "Male" | "Female",
+      dob: s.dateOfBirth || "N/A",
+      admissionDate: s.admissionDate || "N/A",
+      address: s.address || "N/A",
+    }));
+  }, [apiStudents]);
+
+  const totalMale = studentRows.filter((s) => s.gender === "Male").length;
+  const totalFemale = studentRows.filter((s) => s.gender === "Female").length;
+  const malePct = studentRows.length > 0 ? Math.round((totalMale / studentRows.length) * 100) : 0;
   const femalePct = 100 - malePct;
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
-    return students.filter(
+    return studentRows.filter(
       (s) =>
         (!query || s.name.toLowerCase().includes(q) || s.id.includes(q)) &&
         (selectedClass === "All Classes" || s.className === selectedClass) &&
         (selectedGender === "All" || s.gender === selectedGender),
     );
-  }, [query, selectedClass, selectedGender]);
+  }, [query, selectedClass, selectedGender, studentRows]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -336,7 +354,7 @@ export default function StudentsManagementSketch() {
               Total Students
             </p>
             <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-              {students.length}
+              {isLoading ? "—" : apiStudents?.total || studentRows.length}
             </p>
           </div>
           <div className="h-10 w-px bg-zinc-200" />
