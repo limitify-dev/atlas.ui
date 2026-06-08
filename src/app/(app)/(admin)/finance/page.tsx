@@ -10,9 +10,51 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
+import { useFinanceStats } from "@/hooks/useFinanceStats";
 import { cn } from "@/lib/utils";
 
 export default function FinanceOverviewPage() {
+  const { invoices, isLoading } = useFinanceStats();
+
+  // Calculate stats from invoices
+  const outstandingTotal = invoices?.items?.reduce((sum, inv) => sum + (inv.amountOutstanding || 0), 0) || 0;
+  const overdueCount = invoices?.items?.filter(inv => inv.status === 'OVERDUE').length || 0;
+
+  const metrics = [
+    {
+      label: "Outstanding Total",
+      value: isLoading ? "—" : `${(outstandingTotal / 1000).toFixed(1)}k RWF`,
+      note: "Unpaid across all fee items",
+      icon: Wallet,
+      iconBg: "#406AAF",
+      iconFg: "#FFFFFF",
+    },
+    {
+      label: "Overdue Accounts",
+      value: isLoading ? "—" : overdueCount,
+      note: "Need immediate follow-up",
+      icon: AlertTriangle,
+      iconBg: "#FFE8BE",
+      iconFg: "#8A4B00",
+    },
+    {
+      label: "Promise to Pay",
+      value: "2",
+      note: "Pending payment verification",
+      icon: Clock3,
+      iconBg: "#F7DD7D",
+      iconFg: "#1A1020",
+    },
+    {
+      label: "Reminder Delivery",
+      value: "95%",
+      note: "SMS + Email this week",
+      icon: CheckCircle2,
+      iconBg: "#D8F3E6",
+      iconFg: "#166534",
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
@@ -24,12 +66,7 @@ export default function FinanceOverviewPage() {
       {/* KPI cards */}
       <section className="overflow-hidden rounded-3xl bg-linear-to-b from-white to-[#F7FAFF]">
         <div className="grid sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { label: "Outstanding Total",  value: "150,000 RWF", note: "Unpaid across all fee items",   icon: Wallet,        iconBg: "#406AAF", iconFg: "#FFFFFF" },
-            { label: "Overdue Accounts",   value: "2",           note: "Need immediate follow-up",      icon: AlertTriangle, iconBg: "#FFE8BE", iconFg: "#8A4B00" },
-            { label: "Promise to Pay",     value: "2",           note: "Pending payment verification",  icon: Clock3,        iconBg: "#F7DD7D", iconFg: "#1A1020" },
-            { label: "Reminder Delivery",  value: "95%",         note: "SMS + Email this week",         icon: CheckCircle2,  iconBg: "#D8F3E6", iconFg: "#166534" },
-          ].map((item, idx) => (
+          {metrics.map((item, idx) => (
             <div key={item.label} className={cn("p-4 sm:p-5", idx < 2 ? "sm:border-b sm:border-zinc-200/80 xl:border-b-0" : "", idx < 3 ? "xl:border-r xl:border-zinc-200/80" : "")}>
               <p className="body-font text-sm text-zinc-500">{item.label}</p>
               <div className="mt-2 flex items-center justify-between gap-2">

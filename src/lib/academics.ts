@@ -1,0 +1,60 @@
+/**
+ * Academics API client
+ */
+
+import { api } from './api';
+
+export interface AttendanceStats {
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  totalStudents: number;
+  markedCount: number;
+  notMarkedCount: number;
+  attendanceRate: number;
+  date: string;
+}
+
+export interface ConductStats {
+  totalRecords: number;
+  activeIncidents: number;
+  resolvedIncidents: number;
+  totalWarnings: number;
+  totalDetentions: number;
+  totalSuspensions: number;
+  averagePointsDeducted: number;
+}
+
+export interface StudentStats {
+  totalStudents: number;
+  activeStudents: number;
+  inactiveStudents: number;
+  newThisMonth: number;
+}
+
+export interface CardStats {
+  totalCards: number;
+  activeCards: number;
+  inactiveCards: number;
+}
+
+export async function getAttendanceStats(date?: string): Promise<AttendanceStats> {
+  const response = await api.get<AttendanceStats>('/attendance/stats', { date });
+  return response.data;
+}
+
+export async function getConductStats(): Promise<ConductStats> {
+  const response = await api.get<ConductStats>('/conduct/stats/overview');
+  return response.data;
+}
+
+export async function getStudentStats(): Promise<StudentStats> {
+  const response = await api.get<StudentStats>('/students/statistics');
+  return response.data;
+}
+
+export async function getCardStats(): Promise<CardStats> {
+  const response = await api.get<CardStats>('/cards/statistics');
+  return response.data;
+}

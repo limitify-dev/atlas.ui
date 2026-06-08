@@ -1,3 +1,5 @@
+'use client';
+
 import {
   AlertTriangle,
   CalendarCheck,
@@ -12,6 +14,7 @@ import AcademicsSectionHeader from "@/components/admin/academics/shared/Academic
 import AcademicsStatusBadge from "@/components/admin/academics/shared/AcademicsStatusBadge";
 import type { AcademicsTableColumn } from "@/components/admin/academics/shared/types";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { useAcademicsStats } from "@/hooks/useAcademicsStats";
 
 type ReportCardJobRow = {
   classLevel: string;
@@ -158,6 +161,45 @@ const followUpColumns: AcademicsTableColumn<FollowUpRow>[] = [
 ];
 
 export default function AcademicsDashboardSketch() {
+  const { attendance, conduct, students, isLoading } = useAcademicsStats();
+
+  const attendanceRate = attendance ? ((attendance.present / (attendance.markedCount || 1)) * 100).toFixed(1) : "0";
+
+  const metrics = [
+    {
+      label: "Report Cards Ready",
+      value: "94",
+      note: "Term 2 PDF packets",
+      Icon: FileText,
+      iconBg: "#406AAF",
+      iconFg: "#FFFFFF",
+    },
+    {
+      label: "Attendance Today",
+      value: isLoading ? "—" : `${attendanceRate}%`,
+      note: "School-wide average",
+      Icon: CalendarCheck,
+      iconBg: "#D8F3E6",
+      iconFg: "#166534",
+    },
+    {
+      label: "Discipline Open Cases",
+      value: isLoading ? "—" : conduct?.activeIncidents || "0",
+      note: `${isLoading ? "—" : conduct?.totalWarnings || 0} warnings`,
+      Icon: ShieldAlert,
+      iconBg: "#FFE8BE",
+      iconFg: "#8A4B00",
+    },
+    {
+      label: "Outstanding Balance",
+      value: "$14.2k",
+      note: "Needs follow-up",
+      Icon: Wallet,
+      iconBg: "#F7DD7D",
+      iconFg: "#1A1020",
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
@@ -168,40 +210,7 @@ export default function AcademicsDashboardSketch() {
 
       <section className="overflow-hidden rounded-3xl bg-linear-to-b from-white to-[#F7FAFF]">
         <div className="grid sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            {
-              label: "Report Cards Ready",
-              value: "94",
-              note: "Term 2 PDF packets",
-              Icon: FileText,
-              iconBg: "#406AAF",
-              iconFg: "#FFFFFF",
-            },
-            {
-              label: "Attendance Today",
-              value: "92.1%",
-              note: "School-wide average",
-              Icon: CalendarCheck,
-              iconBg: "#D8F3E6",
-              iconFg: "#166534",
-            },
-            {
-              label: "Discipline Open Cases",
-              value: "11",
-              note: "4 high-priority",
-              Icon: ShieldAlert,
-              iconBg: "#FFE8BE",
-              iconFg: "#8A4B00",
-            },
-            {
-              label: "Outstanding Balance",
-              value: "$14.2k",
-              note: "Needs follow-up",
-              Icon: Wallet,
-              iconBg: "#F7DD7D",
-              iconFg: "#1A1020",
-            },
-          ].map((item, idx) => (
+          {metrics.map((item, idx) => (
             <div
               key={item.label}
               className={[
@@ -243,9 +252,21 @@ export default function AcademicsDashboardSketch() {
         <SketchCard title="Attendance Snapshot" className="h-full">
           <div className="space-y-3">
             {[
-              { label: "On-time", value: "81%", tone: "text-emerald-700" },
-              { label: "Late", value: "9%", tone: "text-amber-700" },
-              { label: "Absent", value: "10%", tone: "text-rose-700" },
+              {
+                label: "Present",
+                value: isLoading ? "—" : `${attendance ? ((attendance.present / (attendance.markedCount || 1)) * 100).toFixed(0) : "0"}%`,
+                tone: "text-emerald-700",
+              },
+              {
+                label: "Late",
+                value: isLoading ? "—" : `${attendance ? ((attendance.late / (attendance.markedCount || 1)) * 100).toFixed(0) : "0"}%`,
+                tone: "text-amber-700",
+              },
+              {
+                label: "Absent",
+                value: isLoading ? "—" : `${attendance ? ((attendance.absent / (attendance.markedCount || 1)) * 100).toFixed(0) : "0"}%`,
+                tone: "text-rose-700",
+              },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                 <p className="text-xs uppercase tracking-wide text-zinc-500">{item.label}</p>
@@ -262,22 +283,28 @@ export default function AcademicsDashboardSketch() {
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
               <AlertTriangle size={16} className="mt-0.5 text-amber-700" />
               <div>
-                <p className="text-sm font-semibold text-amber-800">4 high-priority cases</p>
-                <p className="text-xs text-amber-700">Parent meeting not yet completed.</p>
+                <p className="text-sm font-semibold text-amber-800">
+                  {isLoading ? "—" : `${conduct?.activeIncidents || 0} active cases`}
+                </p>
+                <p className="text-xs text-amber-700">Pending resolution.</p>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
               <CheckCircle2 size={16} className="mt-0.5 text-emerald-700" />
               <div>
-                <p className="text-sm font-semibold text-emerald-800">6 cases resolved this week</p>
-                <p className="text-xs text-emerald-700">Follow-up notes completed by counselors.</p>
+                <p className="text-sm font-semibold text-emerald-800">
+                  {isLoading ? "—" : `${conduct?.resolvedIncidents || 0} cases resolved`}
+                </p>
+                <p className="text-xs text-emerald-700">Follow-up completed.</p>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
               <Clock3 size={16} className="mt-0.5 text-zinc-700" />
               <div>
-                <p className="text-sm font-semibold text-zinc-800">Next review meeting</p>
-                <p className="text-xs text-zinc-600">Friday, 16:00 with deputy head teacher.</p>
+                <p className="text-sm font-semibold text-zinc-800">
+                  {isLoading ? "—" : `${conduct?.totalWarnings || 0} warnings issued`}
+                </p>
+                <p className="text-xs text-zinc-600">This period.</p>
               </div>
             </div>
           </div>
