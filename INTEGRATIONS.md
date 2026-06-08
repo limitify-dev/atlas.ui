@@ -98,6 +98,20 @@ Fallback: Hardcoded list if API fails
 Status: COMPLETE
 ```
 
+### Classroom Builder
+```
+Component: ClassroomBuilderManagementSketch
+APIs:
+  - GET /promotions (academic years)
+  - GET /grades (education levels)
+  - GET /sections (classrooms)
+Data: 
+  - Real academic year dropdown
+  - Real education level counts
+  - Real classroom/section listing with teachers and student counts
+Status: COMPLETE
+```
+
 ### Dashboard Metrics
 ```
 Component: MetricCards, SchoolHealthWidget, etc.
@@ -131,7 +145,9 @@ Status: COMPLETE
 - [x] Finance Overview
 - [x] Students List
 - [x] Teachers List
-- [ ] Classrooms (component exists, needs API wiring)
+- [x] Classrooms (fully integrated with real API data)
+- [x] Academic Years/Promotions (real data in dropdown)
+- [x] Grades/Education Levels (real counts from API)
 - [ ] Subjects (component exists, needs API wiring)
 - [ ] Attendance Records (component exists, needs API wiring)
 - [ ] Discipline Records (component exists, needs API wiring)
