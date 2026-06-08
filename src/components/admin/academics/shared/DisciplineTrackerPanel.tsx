@@ -31,7 +31,7 @@ export default function DisciplineTrackerPanel() {
       className="border border-zinc-200/70 bg-white"
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[680px] text-left">
+        <table className="w-full min-w-170 text-left">
           <thead>
             <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500">
               <th className="px-2 py-2">Student</th>

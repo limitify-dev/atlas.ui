@@ -1,7 +1,20 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Search, Bell, Mail, ChevronDown, UserRound } from "lucide-react";
+import { useRef, useState, useEffect } from "react";
+import {
+  Search,
+  Bell,
+  Mail,
+  ChevronDown,
+  UserRound,
+  LogOut,
+  User,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import type { Role } from "@/types/auth";
+
+/* ─── Page title map ─────────────────────────────────────────── */
 
 const titleMap: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -26,9 +39,59 @@ function getTitle(pathname: string): string {
   return "Dashboard";
 }
 
+/* ─── Role badge ─────────────────────────────────────────────── */
+
+const ROLE_LABELS: Partial<Record<Role, string>> = {
+  SUPER_ADMIN: "Super Admin",
+  ADMIN: "Admin",
+  DOS: "Dir. of Studies",
+  DM: "Discipline Master",
+  STAFF: "Staff",
+  TEACHER: "Teacher",
+};
+
+function roleBadge(role: Role): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+/* ─── Avatar initials ────────────────────────────────────────── */
+
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((n) => n[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/* ─── Component ──────────────────────────────────────────────── */
+
 export default function AdminTopBar() {
   const pathname = usePathname();
+  const { user, logout } = useAuth();
   const title = getTitle(pathname);
+
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const displayName = user?.name ?? "User";
+  const displayRole = user?.role ? roleBadge(user.role) : "";
+  const avatarUrl = user?.avatar ?? null;
+  const userInitials = initials(displayName);
 
   return (
     <header className="h-16 shrink-0 bg-white border-b border-zinc-100 flex items-center gap-4 px-6 z-30">
@@ -72,21 +135,87 @@ export default function AdminTopBar() {
 
         <div className="w-px h-5 bg-zinc-100 mx-2" />
 
-        {/* User */}
-        <button className="flex items-center gap-2.5 hover:opacity-75 transition-opacity">
-          <div className="h-8 w-8 shrink-0 rounded-full bg-[#427AB5] flex items-center justify-center">
-            <UserRound size={14} className="text-white" />
-          </div>
-          <div className="text-left hidden sm:block">
-            <p className="body-font text-[12.5px] font-semibold leading-tight text-[#1A1020]">
-              User Profile
-            </p>
-            <p className="body-font text-[11px] leading-tight text-zinc-400">
-              Placeholder
-            </p>
-          </div>
-          <ChevronDown size={13} className="text-zinc-400" />
-        </button>
+        {/* User dropdown */}
+        <div className="relative" ref={dropdownRef}>
+          <button
+            onClick={() => setDropdownOpen((v) => !v)}
+            className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
+          >
+            {/* Avatar */}
+            <div className="h-8 w-8 shrink-0 rounded-full bg-[#427AB5] flex items-center justify-center overflow-hidden">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-white text-[11px] font-bold">
+                  {userInitials}
+                </span>
+              )}
+            </div>
+
+            {/* Name + role */}
+            <div className="text-left hidden sm:block">
+              <p className="body-font text-[12.5px] font-semibold leading-tight text-[#1A1020]">
+                {displayName}
+              </p>
+              <p className="body-font text-[11px] leading-tight text-zinc-400">
+                {displayRole}
+              </p>
+            </div>
+            <ChevronDown
+              size={13}
+              className={`text-zinc-400 transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {/* Dropdown menu */}
+          {dropdownOpen && (
+            <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-zinc-100 bg-white shadow-lg shadow-zinc-100 py-1 z-50">
+              {/* User info header */}
+              <div className="px-3.5 py-2.5 border-b border-zinc-50">
+                <p className="body-font text-[12px] font-semibold text-[#1A1020] truncate">
+                  {displayName}
+                </p>
+                <p className="body-font text-[11px] text-zinc-400 truncate">
+                  {user?.email ?? ""}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-zinc-50 transition-colors"
+              >
+                <User size={13} className="text-zinc-400 shrink-0" />
+                <span className="body-font text-[13px] text-zinc-600">
+                  Profile
+                </span>
+              </button>
+
+              <div className="my-1 h-px bg-zinc-50" />
+
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  logout();
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-red-50 transition-colors group"
+              >
+                <LogOut
+                  size={13}
+                  className="text-zinc-400 group-hover:text-red-500 shrink-0"
+                />
+                <span className="body-font text-[13px] text-zinc-600 group-hover:text-red-500">
+                  Sign out
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

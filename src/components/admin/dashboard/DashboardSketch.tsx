@@ -1,3 +1,5 @@
+'use client';
+
 import MetricCards from "@/components/admin/dashboard/MetricCards";
 import EventCalendarSketch from "@/components/admin/dashboard/EventCalendarSketch";
 import NoticeBoardSketch from "@/components/admin/dashboard/NoticeBoardSketch";

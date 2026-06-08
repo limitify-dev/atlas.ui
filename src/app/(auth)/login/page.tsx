@@ -1,9 +1,34 @@
-import Link from "next/link";
-import Image from "next/image";
-import AtlasWall from "@/assets/welcome/AtlasWall.png";
-import Logo from "@/assets/common/atlas-icon.png";
+'use client';
+
+import { useState, FormEvent } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import AtlasWall from '@/assets/welcome/AtlasWall.png';
+import Logo from '@/assets/common/atlas-icon.png';
+import { useAuth } from '@/context/AuthContext';
 
 export default function LoginPage() {
+  const { login } = useAuth();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword]     = useState('');
+  const [error, setError]           = useState<string | null>(null);
+  const [loading, setLoading]       = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await login(identifier, password);
+      // Redirect is handled inside login() via resolveHomePath
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="flex h-screen overflow-hidden flex-col lg:grid lg:grid-cols-2 bg-[#100C08]">
       {/* ── Left panel: image + copy ── */}
@@ -21,7 +46,7 @@ export default function LoginPage() {
         {/* Logo */}
         <div
           className="relative z-10 flex items-center gap-3"
-          style={{ fontSize: "clamp(20px, 5vw, 26px)" }}
+          style={{ fontSize: 'clamp(20px, 5vw, 26px)' }}
         >
           <Image
             src={Logo}
@@ -51,7 +76,7 @@ export default function LoginPage() {
         <div className="mb-8 flex items-center justify-between lg:hidden">
           <span className="atlas-brand text-2xl text-white">Atlas</span>
           <Link
-            href="/welcome"
+            href="/"
             className="body-font text-sm font-medium text-[#3F5570] transition-colors hover:text-white"
           >
             Back to site
@@ -68,14 +93,17 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
           <label className="body-font text-[12px] font-medium text-[#5A7394]">
-            Email address
+            Username or email
             <input
-              type="email"
+              type="text"
               required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
-              placeholder="you@school.edu"
+              placeholder="username or you@school.edu"
+              autoComplete="username"
             />
           </label>
 
@@ -84,8 +112,11 @@ export default function LoginPage() {
             <input
               type="password"
               required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
               placeholder="Enter your password"
+              autoComplete="current-password"
             />
           </label>
 
@@ -102,18 +133,26 @@ export default function LoginPage() {
             </Link>
           </div>
 
+          {/* Inline error */}
+          {error && (
+            <p className="body-font rounded-lg bg-red-500/10 border border-red-500/20 px-3.5 py-2.5 text-[12px] text-red-400">
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="body-font mt-1 w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C]"
+            disabled={loading}
+            className="body-font mt-1 w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C] disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Sign In
+            {loading ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
 
         {/* Bottom links */}
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link
-            href="/welcome"
+            href="/"
             className="body-font hidden text-[11px] text-[#2E4460] transition-colors hover:text-[#427AB5] lg:block"
           >
             Back to site

@@ -963,8 +963,8 @@ const TABS = [
   "Academic",
   "Attendance",
   "Finance",
-  "Library",
-  "Logistics",
+  // "Library",
+  // "Logistics",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -1007,8 +1007,8 @@ export default function StudentsSectionSketch() {
           {activeTab === "Academic" && <AcademicTab />}
           {activeTab === "Attendance" && <AttendanceTab />}
           {activeTab === "Finance" && <FinanceTab />}
-          {activeTab === "Library" && <LibraryTab />}
-          {activeTab === "Logistics" && <LogisticsTab />}
+          {/* {activeTab === "Library" && <LibraryTab />}
+          {activeTab === "Logistics" && <LogisticsTab />} */}
         </section>
       </div>
     </div>

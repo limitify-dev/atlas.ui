@@ -1,0 +1,66 @@
+/**
+ * Dashboard API client
+ * Fetches and manages dashboard statistics
+ */
+
+import { api } from './api';
+
+export interface DashboardStats {
+  // Core stats
+  totalStudents: number;
+  activeClasses: number;
+  totalTeachers: number;
+  totalUsers: number;
+
+  // Attendance
+  attendanceRate: string;
+  attendanceChange: string;
+  todayPresent: number;
+  todayTotal: number;
+
+  // Permissions
+  pendingPermissions: number;
+  activePermissions: number;
+  todayApprovedPermissions: number;
+
+  // Conduct
+  activeIncidents: number;
+
+  // Charts
+  weeklyChartData: Array<{
+    day: string;
+    date: string;
+    present: number;
+    total: number;
+    rate: number;
+  }>;
+
+  // Recent activity
+  recentAttendance: Array<{
+    id: string;
+    studentName: string;
+    studentId: string;
+    grade: string;
+    section: string;
+    status: string;
+    checkInTime: string;
+    createdAt: string;
+  }>;
+
+  recentPermissions: Array<{
+    id: string;
+    studentName: string;
+    studentId: string;
+    reason: string;
+    status: string;
+    permissionType: string;
+    fromDate: string;
+    toDate: string;
+    createdAt: string;
+  }>;
+}
+
+export async function getDashboardStats(): Promise<DashboardStats> {
+  const response = await api.get<DashboardStats>('/dashboard/stats');
+  return response.data;
+}

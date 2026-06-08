@@ -1,11 +1,8 @@
+'use client';
+
 import { CalendarCheck2, Clock3, UserMinus } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
-
-const workforce = [
-  { label: "Teachers On Leave", value: "4", note: "2 need class cover", Icon: UserMinus, tone: "text-amber-700" },
-  { label: "Workload Conflicts", value: "3", note: "Across sciences + math", Icon: Clock3, tone: "text-rose-600" },
-  { label: "Attendance (Staff)", value: "96%", note: "Today", Icon: CalendarCheck2, tone: "text-[#406AAF]" },
-];
+import { useDashboardStats } from "@/hooks/useDashboardStats";
 
 const conflictRows = [
   { className: "S3 Physics", issue: "No replacement assigned", owner: "Timetabling" },
@@ -14,6 +11,14 @@ const conflictRows = [
 ];
 
 export default function WorkforceWidget() {
+  const { data: stats, isLoading } = useDashboardStats();
+
+  const workforce = [
+    { label: "Teachers On Leave", value: "4", note: "2 need class cover", Icon: UserMinus, tone: "text-amber-700" },
+    { label: "Workload Conflicts", value: "3", note: "Across sciences + math", Icon: Clock3, tone: "text-rose-600" },
+    { label: "Total Teachers", value: stats?.totalTeachers?.toString() || "0", note: "Active", Icon: CalendarCheck2, tone: "text-[#406AAF]" },
+  ];
+
   return (
     <SketchCard title="Workforce Status" className="rounded-2xl bg-[#F8FAFD] p-4 shadow-none">
       <div className="grid gap-2 sm:grid-cols-3">
@@ -23,7 +28,9 @@ export default function WorkforceWidget() {
               <p className="body-font text-xs text-zinc-500">{label}</p>
               <Icon size={14} className={tone} />
             </div>
-            <p className={`atlas-font text-2xl font-black tracking-tight ${tone}`}>{value}</p>
+            <p className={`atlas-font text-2xl font-black tracking-tight ${tone}`}>
+              {isLoading && label === "Total Teachers" ? "—" : value}
+            </p>
             <p className="body-font mt-1 text-xs text-zinc-400">{note}</p>
           </div>
         ))}

@@ -126,11 +126,20 @@ export default function Nav() {
           ))}
         </div>
 
-        {/* Desktop Button */}
-        <div className="hidden sm:block">
-          <Button size="sm" onClick={handleGetStartedClick}>
+        {/* Desktop Buttons */}
+        <div className="hidden sm:flex items-center gap-3">
+          <Link
+            href="/login"
+            className="body-font text-sm text-white/50 transition-colors hover:text-white/80"
+          >
+            Sign In
+          </Link>
+          <button
+            className="bg-[#427ab5] text-white px-4 py-2 rounded-lg transition-colors hover:bg-[#427ab5da]"
+            onClick={handleGetStartedClick}
+          >
             Get Started
-          </Button>
+          </button>
         </div>
 
         {/* Mobile Menu Button */}
@@ -175,10 +184,17 @@ export default function Nav() {
                   {l}
                 </button>
               ))}
-              <div className="pt-4">
+              <div className="pt-4 flex flex-col items-center gap-4">
                 <Button size="sm" onClick={handleGetStartedClick}>
                   Get Started
                 </Button>
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="body-font text-sm text-white/40 transition-colors hover:text-white/70"
+                >
+                  Sign In
+                </Link>
               </div>
             </div>
           </div>

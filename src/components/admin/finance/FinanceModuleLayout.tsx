@@ -1,38 +1,49 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Wallet, BellRing, ClipboardCheck, Search } from "lucide-react";
+import {
+  LayoutDashboard,
+  Wallet,
+  BellRing,
+  ClipboardCheck,
+  Settings,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import Logo from "@/assets/common/atlas-icon.png";
+import AdminTopBar from "@/components/admin/TopBar";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 
-interface FinanceModuleLayoutProps {
-  children: React.ReactNode;
-}
+/* ─── Nav definition ─────────────────────────────────────────── */
 
-type FinanceNavItem = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-};
+type FinanceNavItem = { label: string; href: string; icon: LucideIcon };
 
-const financeNavItems: FinanceNavItem[] = [
-  { label: "Overview", href: "/finance", icon: LayoutDashboard },
-  { label: "Outstanding Payments", href: "/finance/outstanding", icon: Wallet },
-  { label: "Fee Reminders", href: "/finance/reminders", icon: BellRing },
-  { label: "Follow-up Queue", href: "/finance/follow-up", icon: ClipboardCheck },
+const FINANCE_NAV: FinanceNavItem[] = [
+  { label: "Overview",              href: "/finance",              icon: LayoutDashboard },
+  { label: "Outstanding Payments",  href: "/finance/outstanding",  icon: Wallet          },
+  { label: "Fee Reminders",         href: "/finance/reminders",    icon: BellRing        },
+  { label: "Follow-up Queue",       href: "/finance/follow-up",    icon: ClipboardCheck  },
 ];
 
 function isActive(pathname: string, href: string) {
-  if (href === "/finance") return pathname === href;
-  return pathname === href || pathname.startsWith(href + "/");
+  return href === "/finance" ? pathname === href : pathname.startsWith(href);
 }
 
-function FinanceNavLink({
+/* ─── NavLink ────────────────────────────────────────────────── */
+
+function NavLink({
   item,
+  collapsed,
   pathname,
 }: {
   item: FinanceNavItem;
+  collapsed: boolean;
   pathname: string;
 }) {
   const active = isActive(pathname, item.href);
@@ -41,8 +52,10 @@ function FinanceNavLink({
   return (
     <Link
       href={item.href}
+      title={collapsed ? item.label : undefined}
       className={cn(
-        "group flex items-center gap-3 rounded-lg border px-2.5 py-2 transition-all duration-150",
+        "group flex items-center rounded-lg border transition-all duration-150",
+        collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
         active
           ? "border-[#427AB5]/20 bg-[#EEF4FB]"
           : "border-transparent hover:bg-white/70",
@@ -58,53 +71,102 @@ function FinanceNavLink({
       >
         <Icon size={13} strokeWidth={2} />
       </span>
-      <span
-        className={cn(
-          "block body-font text-[13px] leading-none",
-          active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600",
-        )}
-      >
-        {item.label}
-      </span>
+      {!collapsed && (
+        <span
+          className={cn(
+            "body-font text-[13px] leading-none",
+            active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600",
+          )}
+        >
+          {item.label}
+        </span>
+      )}
     </Link>
   );
 }
 
-export default function FinanceModuleLayout({
-  children,
-}: FinanceModuleLayoutProps) {
+/* ─── Shell ──────────────────────────────────────────────────── */
+
+export default function FinanceModuleLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { logout } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="bg-[#ffffff]">
-      <div className="mx-auto w-full max-w-400 bg-white shadow-[0_2px_10px_rgba(16,24,40,0.04)]">
-        <div className="lg:flex lg:items-start">
-          <aside className="border-b border-zinc-200/70 bg-[#F8FAFD] p-3 lg:sticky lg:top-0 lg:h-[calc(100vh-4rem)] lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-2">
-            <div className="hidden lg:block">
-              <div className="relative mt-4">
-                <Search
-                  size={13}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-                />
-                <input
-                  type="text"
-                  placeholder="Search in finance"
-                  className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-8 pr-3 text-xs text-zinc-600 outline-none transition-colors placeholder:text-zinc-400 focus:border-[#427AB5]"
-                />
-              </div>
-            </div>
+    <div className="flex h-screen overflow-hidden">
+      {/* ── Sidebar ── */}
+      <aside
+        className={cn(
+          "shrink-0 h-screen sticky top-0 bg-[#F8FAFD] border-r border-zinc-100 flex flex-col z-40 transition-all duration-300",
+          collapsed ? "w-15" : "w-55",
+        )}
+      >
+        {/* Collapse toggle */}
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed
+            ? <ChevronRight size={11} className="text-zinc-500" />
+            : <ChevronLeft  size={11} className="text-zinc-500" />}
+        </button>
 
-            <nav className="mt-0 flex gap-1.5 overflow-x-auto pb-1 lg:mt-4 lg:block lg:space-y-1 lg:pb-0 lg:pr-1">
-              {financeNavItems.map((item) => (
-                <div key={item.href} className="min-w-40 lg:min-w-0">
-                  <FinanceNavLink item={item} pathname={pathname} />
-                </div>
-              ))}
-            </nav>
-          </aside>
-
-          <section className="min-w-0 flex-1 p-4 sm:p-5 lg:p-6">{children}</section>
+        {/* Logo */}
+        <div className={cn("flex h-16 shrink-0 items-center overflow-hidden", collapsed ? "justify-center px-0" : "gap-2.5 px-5")}>
+          <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
+          {!collapsed && <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>}
         </div>
+
+        {/* Module label */}
+        {!collapsed && (
+          <div className="px-5 pb-2">
+            <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+              Finance
+            </span>
+          </div>
+        )}
+
+        {/* Nav */}
+        <nav className="flex-1 overflow-y-auto py-2 px-3 space-y-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {FINANCE_NAV.map((item) => (
+            <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
+          ))}
+        </nav>
+
+        {/* Bottom */}
+        <div className={cn("shrink-0 border-t border-zinc-100 py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
+          <NavLink
+            item={{ label: "Settings", href: "/finance/settings", icon: Settings }}
+            collapsed={collapsed}
+            pathname={pathname}
+          />
+          <button
+            title={collapsed ? "Sign out" : undefined}
+            onClick={logout}
+            className={cn(
+              "group w-full flex items-center rounded-lg border border-transparent transition-all duration-150 hover:border-red-200/70 hover:bg-red-50",
+              collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
+            )}
+          >
+            <span className="inline-flex shrink-0 rounded-md p-1.25 bg-zinc-100 text-zinc-500 group-hover:bg-red-100 group-hover:text-red-500">
+              <LogOut size={13} strokeWidth={2} />
+            </span>
+            {!collapsed && (
+              <span className="body-font text-[13px] leading-none font-medium text-zinc-600 group-hover:text-red-500">
+                Sign out
+              </span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* ── Main ── */}
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+        <AdminTopBar />
+        <main className="flex-1 overflow-y-auto p-5 lg:p-6">
+          {children}
+        </main>
       </div>
     </div>
   );
