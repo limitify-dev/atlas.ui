@@ -18,119 +18,6 @@ type TeacherRow = {
   status: string;
 };
 
-const fallbackTeachers: TeacherRow[] = [
-  {
-    id: "T-204",
-    name: "Jacob Owino",
-    gender: "Male",
-    department: "Sciences",
-    subject: "Physics",
-    classes: "10 Blue, 11 Pink",
-    joiningDate: "2018-03-15",
-    cardNumber: "ST-1034-1T",
-  },
-  {
-    id: "T-115",
-    name: "Aisha Kamau",
-    gender: "Female",
-    department: "Languages",
-    subject: "English",
-    classes: "9 Green, 10 Blue",
-    joiningDate: "2019-07-22",
-    cardNumber: "ST-1034-2T",
-  },
-  {
-    id: "T-088",
-    name: "Noah Kiptoo",
-    gender: "Male",
-    department: "Mathematics",
-    subject: "Math",
-    classes: "8 Gold, 9 Green",
-    joiningDate: "2017-01-10",
-    cardNumber: "ST-1034-3T",
-  },
-  {
-    id: "T-221",
-    name: "Grace Mwende",
-    gender: "Female",
-    department: "Humanities",
-    subject: "History",
-    classes: "11 Pink",
-    joiningDate: "2020-09-05",
-    cardNumber: "ST-1034-4T",
-  },
-  {
-    id: "T-175",
-    name: "Peter Njoroge",
-    gender: "Male",
-    department: "Sciences",
-    subject: "Biology",
-    classes: "10 Blue",
-    joiningDate: "2016-05-30",
-    cardNumber: "ST-1034-5T",
-  },
-  {
-    id: "T-309",
-    name: "Linda Mensah",
-    gender: "Female",
-    department: "Arts",
-    subject: "Music",
-    classes: "8 Gold, 11 Pink",
-    joiningDate: "2021-11-12",
-    cardNumber: "ST-1034-6T",
-  },
-  {
-    id: "T-142",
-    name: "Samuel Wanjiku",
-    gender: "Male",
-    department: "Languages",
-    subject: "French",
-    classes: "9 Green, 10 Blue",
-    joiningDate: "2019-02-18",
-    cardNumber: "ST-1034-7T",
-  },
-  {
-    id: "T-198",
-    name: "Emily Achieng",
-    gender: "Female",
-    department: "Mathematics",
-    subject: "Geometry",
-    classes: "8 Gold",
-    joiningDate: "2018-08-25",
-    cardNumber: "ST-1034-8T",
-  },
-  {
-    id: "T-256",
-    name: "Michael Otieno",
-    gender: "Male",
-    department: "Sciences",
-    subject: "Chemistry",
-    classes: "10 Blue, 11 Pink",
-    joiningDate: "2017-12-03",
-    cardNumber: "ST-1034-9T",
-  },
-  {
-    id: "T-187",
-    name: "Sophia Adhiambo",
-    gender: "Female",
-    department: "Humanities",
-    subject: "Geography",
-    classes: "9 Green, 11 Pink",
-    joiningDate: "2020-04-14",
-    cardNumber: "ST-1034-10T",
-  },
-  {
-    id: "T-312",
-    name: "David Kimani",
-    gender: "Male",
-    department: "Sciences",
-    subject: "Physics",
-    classes: "1 Blue, 2 Pink",
-    joiningDate: "2018-03-15",
-    cardNumber: "ST-1034-11T",
-  },
-];
-
 const PAGE_SIZE = 10;
 
 export default function TeachersManagementSketch() {
@@ -146,7 +33,7 @@ export default function TeachersManagementSketch() {
   // Convert API teachers to TeacherRow format
   const teacherRows: TeacherRow[] = useMemo(() => {
     if (!apiTeachers?.items || apiTeachers.items.length === 0) {
-      return fallbackTeachers;
+      return [];
     }
 
     return apiTeachers.items.map((t) => ({

@@ -22,12 +22,8 @@ import {
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
-import {
-  CLASSROOMS,
-  type Classroom,
-  type EducationLevelName,
-} from "@/components/admin/academics/classrooms/mockData";
 import AcademicsSectionHeader from "./AcademicsSectionHeader";
+import { useClassrooms } from "@/hooks/useClassrooms";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -51,36 +47,6 @@ type UploadedFile = {
 };
 
 type RosterStudent = { id: string; name: string };
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const CLASSROOM_ROSTER: Record<string, RosterStudent[]> = {
-  "cls-p1-a": [
-    { id: "st-p1a-01", name: "Aline Uwase" },
-    { id: "st-p1a-02", name: "Eric Ndayisaba" },
-    { id: "st-p1a-03", name: "Josiane Mukamana" },
-    { id: "st-p1a-04", name: "Innocent Habimana" },
-    { id: "st-p1a-05", name: "Clarisse Uwineza" },
-  ],
-  "cls-p2-a": [
-    { id: "st-p2a-01", name: "Gisèle Uwera" },
-    { id: "st-p2a-02", name: "Claude Nsengimana" },
-    { id: "st-p2a-03", name: "Freddy Nkurunziza" },
-    { id: "st-p2a-04", name: "Patience Uwimana" },
-  ],
-  "cls-s3-a": [
-    { id: "st-s3a-01", name: "Yvan Mugabo" },
-    { id: "st-s3a-02", name: "Thierry Nzeyimana" },
-    { id: "st-s3a-03", name: "Sandrine Umubyeyi" },
-    { id: "st-s3a-04", name: "Kevin Nkurunziza" },
-  ],
-  "cls-s4-mcb": [
-    { id: "st-s4mcb-01", name: "Diane Ingabire" },
-    { id: "st-s4mcb-02", name: "Frank Nzabonimana" },
-    { id: "st-s4mcb-03", name: "Cécile Mukamuganga" },
-    { id: "st-s4mcb-04", name: "Alexis Nkurikiyimfura" },
-  ],
-};
 
 // Which term/type combos have been published per classroom
 const REPORT_CARD_STATUS: Record<
@@ -199,18 +165,6 @@ const STEPS: { id: Step; label: string; desc: string }[] = [
 ];
 const STEP_ORDER: Step[] = ["upload", "index", "review", "publish"];
 
-const LEVEL_ORDER: EducationLevelName[] = [
-  "Nursery",
-  "Primary",
-  "Lower Secondary",
-  "Upper Secondary",
-];
-const LEVEL_LABELS: Record<EducationLevelName, string> = {
-  Nursery: "Nursery",
-  Primary: "Primary",
-  "Lower Secondary": "Ordinary Level",
-  "Upper Secondary": "Advanced Level",
-};
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -271,12 +225,12 @@ function SelectorRow({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function ReportCardsPanel() {
+  const { grades, sections, isLoading: isLoadingClassrooms } = useClassrooms();
+
   // Classroom selector
-  const [selectedLevel, setSelectedLevel] = useState<EducationLevelName | null>(
-    null,
-  );
   const [selectedGrade, setSelectedGrade] = useState<string | null>(null);
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
+  const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
   // Workflow
   const [showWorkflow, setShowWorkflow] = useState(false);
@@ -312,31 +266,23 @@ export default function ReportCardsPanel() {
   const [assignSearch, setAssignSearch] = useState("");
 
   // ── Derived ────────────────────────────────────────────────────────────────
-  const availableLevels = (() => {
-    const s = new Set(CLASSROOMS.map((c) => c.level));
-    return LEVEL_ORDER.filter((l) => s.has(l));
-  })();
+  // Derived from API data
+  const gradesFromApi = grades?.items ?? [];
+  const sectionsFromApi = sections?.items ?? [];
 
-  const gradesForLevel = (() => {
-    if (!selectedLevel) return [];
-    return [
-      ...new Set(
-        CLASSROOMS.filter((c) => c.level === selectedLevel).map((c) => c.grade),
-      ),
-    ].sort();
-  })();
+  const availableLevels = [...new Set(gradesFromApi.map((g) => g.name))];
 
-  const classroomsForGrade = (() => {
-    if (!selectedLevel || !selectedGrade) return [] as Classroom[];
-    return CLASSROOMS.filter(
-      (c) => c.level === selectedLevel && c.grade === selectedGrade,
-    );
-  })();
+  const gradesForLevel = selectedLevel
+    ? gradesFromApi.filter((g) => g.name === selectedLevel).map((g) => g.id)
+    : [];
 
-  const selectedClassroomObj = CLASSROOMS.find(
-    (c) => c.id === selectedClassroomId,
-  );
-  const roster = CLASSROOM_ROSTER[selectedClassroomId] ?? [];
+  const classroomsForGrade = selectedGrade
+    ? sectionsFromApi.filter((s) => s.gradeId === selectedGrade)
+    : [];
+
+  const selectedClassroomObj = sectionsFromApi.find((s) => s.id === selectedClassroomId);
+  // Roster loaded from students endpoint — for now empty until student loads
+  const roster: RosterStudent[] = [];
   const classStatus = REPORT_CARD_STATUS[selectedClassroomId] ?? {};
   const termLabel = `${TERM_LABELS[termCode]} · ${reportType === "full" ? "Full Report" : "Interim"} · 2026`;
   const confirmed = files.filter(
@@ -344,7 +290,7 @@ export default function ReportCardsPanel() {
   );
 
   // ── Handlers ───────────────────────────────────────────────────────────────
-  function handleLevelSelect(level: EducationLevelName) {
+  function handleLevelSelect(level: string) {
     if (selectedLevel === level) return;
     setSelectedLevel(level);
     setSelectedGrade(null);
@@ -356,9 +302,7 @@ export default function ReportCardsPanel() {
     setSelectedGrade(grade);
     setSelectedClassroomId("");
     setShowWorkflow(false);
-    const rooms = CLASSROOMS.filter(
-      (c) => c.level === selectedLevel && c.grade === grade,
-    );
+    const rooms = sectionsFromApi.filter((s) => s.gradeId === grade);
     if (rooms.length === 1) setSelectedClassroomId(rooms[0].id);
   }
   function clearSelection() {
@@ -396,10 +340,10 @@ export default function ReportCardsPanel() {
     "T1-full", "T1-interim", "T2-full", "T2-interim", "T3-full", "T3-interim",
   ];
 
-  const overviewRows = CLASSROOMS.map((room) => {
+  const overviewRows = sectionsFromApi.map((room) => {
     const status = REPORT_CARD_STATUS[room.id] ?? {};
     const publishedCount = ALL_TERM_KEYS.filter((k) => status[k] === "published").length;
-    return { room, publishedCount, missingCount: ALL_TERM_KEYS.length - publishedCount };
+    return { room: { ...room, name: room.name, teacher: room.teacherName ?? "—" }, publishedCount, missingCount: ALL_TERM_KEYS.length - publishedCount };
   });
 
   const classroomsWithMissing = overviewRows.filter((r) => r.missingCount > 0);
@@ -485,7 +429,7 @@ export default function ReportCardsPanel() {
                       </td>
                       <td className="py-2.5 pr-4">
                         <span className="body-font text-[11px] text-zinc-500">
-                          {LEVEL_LABELS[room.level]}
+                          {room.gradeName || room.gradeId}
                         </span>
                       </td>
                       <td className="py-2.5 pr-4 text-right">
@@ -506,10 +450,8 @@ export default function ReportCardsPanel() {
                       <td className="py-2.5">
                         <button
                           onClick={() => {
-                            const level = room.level;
-                            const grade = room.grade;
-                            setSelectedLevel(level);
-                            setSelectedGrade(grade);
+                            setSelectedLevel(room.gradeName || null);
+                            setSelectedGrade(room.gradeId);
                             setSelectedClassroomId(room.id);
                             setShowWorkflow(false);
                             setShowOverview(false);
@@ -551,12 +493,11 @@ export default function ReportCardsPanel() {
           )}
         </div>
         <div className="space-y-3">
-          <SelectorRow label="Level">
+          <SelectorRow label="Grade">
             {availableLevels.map((l) => (
               <PillButton
                 key={l}
-                label={LEVEL_LABELS[l]}
-                sublabel={l !== LEVEL_LABELS[l] ? l : undefined}
+                label={l}
                 active={selectedLevel === l}
                 onClick={() => handleLevelSelect(l)}
               />

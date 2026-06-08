@@ -37,7 +37,7 @@ export interface InvoicesResponse {
 }
 
 export async function getInvoices(page = 1, limit = 10, status?: string): Promise<InvoicesResponse> {
-  const response = await api.get<any>('/invoices', { page, limit, status });
+  const response = await api.get<any>('/finance/invoices', { page, limit, status });
   // Normalize response to items format
   return {
     items: response.data || [],
@@ -48,6 +48,6 @@ export async function getInvoices(page = 1, limit = 10, status?: string): Promis
 }
 
 export async function getInvoicesSummary(): Promise<FinanceStats> {
-  const response = await api.get<FinanceStats>('/invoices/summary');
+  const response = await api.get<FinanceStats>('/finance/invoices/summary');
   return response.data;
 }

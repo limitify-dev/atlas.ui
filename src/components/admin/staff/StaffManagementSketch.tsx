@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { getStaffList, type Staff } from "@/lib/staff";
 import {
   Plus,
   Upload,
@@ -616,7 +617,7 @@ function DirectoryTab() {
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
-    return staff.filter(
+    return displayStaff.filter(
       (s) =>
         (!query ||
           s.name.toLowerCase().includes(q) ||
@@ -624,7 +625,7 @@ function DirectoryTab() {
         (dept === "All Departments" || s.department === dept) &&
         (role === "All Roles" || s.role === role),
     );
-  }, [query, dept, role]);
+  }, [query, dept, role, displayStaff]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -662,7 +663,7 @@ function DirectoryTab() {
           Staff Directory
         </h3>
         <p className="body-font text-xs text-zinc-400">
-          {filtered.length} of {staff.length} shown
+          {filtered.length} of {isLoading ? "—" : displayStaff.length} shown
         </p>
       </div>
 
@@ -959,7 +960,7 @@ function PermissionsTab() {
           <tbody>
             {PERM_ROLES.map((roleName) => {
               const conf = ROLE_PERMISSIONS[roleName];
-              const count = staff.filter((s) => s.role === roleName).length;
+              const count = displayStaff.filter((s) => s.role === roleName).length;
               return (
                 <tr
                   key={roleName}
@@ -1129,10 +1130,39 @@ type Tab = (typeof TABS)[number];
 
 export default function StaffManagementSketch() {
   const [activeTab, setActiveTab] = useState<Tab>("Directory");
+  const [apiStaff, setApiStaff] = useState<Staff[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const totalMale = staff.filter((s) => s.gender === "Male").length;
-  const totalFemale = staff.filter((s) => s.gender === "Female").length;
-  const malePct = Math.round((totalMale / staff.length) * 100);
+  useEffect(() => {
+    getStaffList(1, 200)
+      .then((res) => setApiStaff(res.items))
+      .catch(() => setApiStaff([]))
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  // Map API staff to local StaffRow type
+  const staffRows: StaffRow[] = useMemo(() => {
+    if (!apiStaff.length) return [];
+    return apiStaff.map((s) => ({
+      id: s.employeeId || s.id,
+      name: `${s.firstName} ${s.lastName}`,
+      jobTitle: s.jobTitle || "Staff",
+      department: s.department || "—",
+      email: s.email || "—",
+      phone: s.phone || "—",
+      joiningDate: s.joinDate || "—",
+      status: (s.status === "ACTIVE" ? "Active" : s.status === "ON_LEAVE" ? "On Leave" : "Probation") as Status,
+      gender: (s.gender === "FEMALE" ? "Female" : "Male") as "Male" | "Female",
+      role: (s.role || "Admin") as PermRole,
+    }));
+  }, [apiStaff]);
+
+  // Use API data when available, fall back to empty for display
+  const displayStaff = staffRows.length > 0 ? staffRows : [];
+
+  const totalMale = displayStaff.filter((s) => s.gender === "Male").length;
+  const totalFemale = displayStaff.filter((s) => s.gender === "Female").length;
+  const malePct = displayStaff.length > 0 ? Math.round((totalMale / displayStaff.length) * 100) : 0;
   const femalePct = 100 - malePct;
 
   return (
@@ -1150,7 +1180,7 @@ export default function StaffManagementSketch() {
               Total Staff
             </p>
             <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-              {staff.length}
+              {isLoading ? "—" : displayStaff.length}
             </p>
           </div>
           <div className="h-10 w-px bg-zinc-200" />
