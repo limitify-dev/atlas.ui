@@ -5,19 +5,20 @@ import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
+import { useTeachers } from "@/hooks/useTeachers";
 
 type TeacherRow = {
   id: string;
   name: string;
-  cardNumber: string;
-  gender: string;
-  department: string;
-  subject: string;
-  classes: string;
-  joiningDate: string;
+  email?: string;
+  gender?: string;
+  department?: string;
+  subject?: string;
+  joinDate?: string;
+  status: string;
 };
 
-const teachers: TeacherRow[] = [
+const fallbackTeachers: TeacherRow[] = [
   {
     id: "T-204",
     name: "Jacob Owino",
@@ -134,6 +135,7 @@ const PAGE_SIZE = 10;
 
 export default function TeachersManagementSketch() {
   const router = useRouter();
+  const { teachers: apiTeachers, isLoading } = useTeachers(1, 500);
   const [query, setQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("All Departments");
   const [selectedStatus, setSelectedStatus] = useState("All Status");
@@ -141,19 +143,38 @@ export default function TeachersManagementSketch() {
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
 
+  // Convert API teachers to TeacherRow format
+  const teacherRows: TeacherRow[] = useMemo(() => {
+    if (!apiTeachers?.items || apiTeachers.items.length === 0) {
+      return fallbackTeachers;
+    }
+
+    return apiTeachers.items.map((t) => ({
+      id: t.employeeId || t.id,
+      name: `${t.firstName} ${t.lastName}`,
+      email: t.email,
+      gender: t.status || "Unknown",
+      department: t.department || "Unknown",
+      subject: t.subject || "Unknown",
+      joinDate: t.joinDate,
+      status: t.status,
+    }));
+  }, [apiTeachers]);
+
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
-    return teachers.filter(
+    return teacherRows.filter(
       (t) =>
         (!query ||
           t.name.toLowerCase().includes(q) ||
           t.id.toLowerCase().includes(q)) &&
         (selectedDept === "All Departments" || t.department === selectedDept),
     );
-  }, [query, selectedDept]);
-  const totalMale = teachers.filter((t) => t.gender === "Male").length;
-  const totalFemale = teachers.filter((t) => t.gender === "Female").length;
-  const malePct = Math.round((totalMale / teachers.length) * 100);
+  }, [query, selectedDept, teacherRows]);
+
+  const totalMale = teacherRows.filter((t) => t.gender === "Male").length;
+  const totalFemale = teacherRows.filter((t) => t.gender === "Female").length;
+  const malePct = teacherRows.length > 0 ? Math.round((totalMale / teacherRows.length) * 100) : 0;
   const femalePct = 100 - malePct;
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -200,7 +221,7 @@ export default function TeachersManagementSketch() {
               Total Teachers
             </p>
             <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-              {teachers.length}
+              {isLoading ? "—" : apiTeachers?.total || teacherRows.length}
             </p>
           </div>
           <div className="h-10 w-px bg-zinc-200" />
