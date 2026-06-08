@@ -29,7 +29,8 @@ export interface Student {
 }
 
 export interface StudentsResponse {
-  items: Student[];
+  data?: Student[];
+  items?: Student[];
   total: number;
   page: number;
   limit: number;
@@ -43,8 +44,14 @@ export interface StudentStats {
 }
 
 export async function getStudents(page = 1, limit = 50, status?: string): Promise<StudentsResponse> {
-  const response = await api.get<StudentsResponse>('/students', { page, limit, status });
-  return response.data;
+  const response = await api.get<any>('/students', { page, limit, status });
+  // The API returns { data, total, page, limit }, normalize to items
+  return {
+    items: response.data || [],
+    total: response.total || 0,
+    page: response.page || 1,
+    limit: response.limit || 50,
+  };
 }
 
 export async function getStudentStats(): Promise<StudentStats> {

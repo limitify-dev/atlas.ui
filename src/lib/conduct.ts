@@ -21,7 +21,8 @@ export interface ConductRecord {
 }
 
 export interface ConductRecordsResponse {
-  items: ConductRecord[];
+  data?: ConductRecord[];
+  items?: ConductRecord[];
   total: number;
   page: number;
   limit: number;
@@ -42,12 +43,18 @@ export async function getConductRecords(
   limit = 50,
   status?: string,
 ): Promise<ConductRecordsResponse> {
-  const response = await api.get<ConductRecordsResponse>('/conduct/records', {
+  const response = await api.get<any>('/conduct/records', {
     page,
     limit,
     status,
   });
-  return response.data;
+  // Normalize response to items format
+  return {
+    items: response.data || [],
+    total: response.total || 0,
+    page: response.page || 1,
+    limit: response.limit || 50,
+  };
 }
 
 export async function getConductStats(): Promise<ConductStats> {

@@ -29,15 +29,22 @@ export interface Invoice {
 }
 
 export interface InvoicesResponse {
-  items: Invoice[];
+  data?: Invoice[];
+  items?: Invoice[];
   total: number;
   page: number;
   limit: number;
 }
 
 export async function getInvoices(page = 1, limit = 10, status?: string): Promise<InvoicesResponse> {
-  const response = await api.get<InvoicesResponse>('/invoices', { page, limit, status });
-  return response.data;
+  const response = await api.get<any>('/invoices', { page, limit, status });
+  // Normalize response to items format
+  return {
+    items: response.data || [],
+    total: response.total || 0,
+    page: response.page || 1,
+    limit: response.limit || 10,
+  };
 }
 
 export async function getInvoicesSummary(): Promise<FinanceStats> {

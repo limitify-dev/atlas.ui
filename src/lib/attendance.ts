@@ -20,7 +20,8 @@ export interface AttendanceRecord {
 }
 
 export interface AttendanceRecordsResponse {
-  items: AttendanceRecord[];
+  data?: AttendanceRecord[];
+  items?: AttendanceRecord[];
   total: number;
   page: number;
   limit: number;
@@ -44,13 +45,19 @@ export async function getAttendanceRecords(
   page = 1,
   limit = 50,
 ): Promise<AttendanceRecordsResponse> {
-  const response = await api.get<AttendanceRecordsResponse>('/attendance/records', {
+  const response = await api.get<any>('/attendance/records', {
     date,
     sectionId,
     page,
     limit,
   });
-  return response.data;
+  // Normalize response to items format
+  return {
+    items: response.data || [],
+    total: response.total || 0,
+    page: response.page || 1,
+    limit: response.limit || 50,
+  };
 }
 
 export async function getAttendanceStats(date?: string): Promise<AttendanceStats> {
