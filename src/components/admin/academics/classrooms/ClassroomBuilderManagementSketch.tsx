@@ -1,39 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, ArrowRightLeft, Plus, UserRoundCheck } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
-import {
-  ACADEMIC_YEARS,
-  CLASSROOMS,
-  EDUCATION_LEVELS,
-  STUDENTS,
-} from "@/components/admin/academics/classrooms/mockData";
+import { useClassrooms } from "@/hooks/useClassrooms";
 
 export default function ClassroomBuilderManagementSketch() {
   const router = useRouter();
-  const [yearId, setYearId] = useState(ACADEMIC_YEARS[0].id);
   const [promotionMode, setPromotionMode] = useState(false);
-  const activeYear =
-    ACADEMIC_YEARS.find((year) => year.id === yearId) ?? ACADEMIC_YEARS[0];
-  const yearClassrooms = CLASSROOMS.filter((c) => c.yearId === activeYear.id);
-  const levelOrder = [
-    "Nursery",
-    "Primary",
-    "Lower Secondary",
-    "Upper Secondary",
-  ] as const;
-  const groupedByLevel = levelOrder
-    .map((level) => ({
-      level,
-      classrooms: yearClassrooms.filter(
-        (classroom) => classroom.level === level,
-      ),
-    }))
-    .filter((group) => group.classrooms.length > 0);
+  const { promotions, grades, sections, isLoading } = useClassrooms();
+
+  // Get the first promotion (academic year) as default
+  const defaultPromotionId = promotions?.items?.[0]?.id;
+  const [selectedPromotionId, setSelectedPromotionId] = useState(defaultPromotionId);
+
+  // Filter grades for selected promotion
+  const selectedGrades = useMemo(() => {
+    if (!grades?.items) return [];
+    return grades.items.filter((g) => g.promotionId === selectedPromotionId);
+  }, [grades, selectedPromotionId]);
+
+  // Filter sections for selected grades
+  const selectedSections = useMemo(() => {
+    if (!sections?.items || !selectedGrades.length) return [];
+    const gradeIds = selectedGrades.map((g) => g.id);
+    return sections.items.filter((s) => gradeIds.includes(s.gradeId));
+  }, [sections, selectedGrades]);
+
+  // Group sections by grade
+  const groupedByGrade = useMemo(() => {
+    return selectedGrades.map((grade) => ({
+      grade: grade.name,
+      sections: selectedSections.filter((s) => s.gradeId === grade.id),
+    })).filter((group) => group.sections.length > 0);
+  }, [selectedGrades, selectedSections]);
 
   return (
     <div className="space-y-5">
@@ -49,26 +52,28 @@ export default function ClassroomBuilderManagementSketch() {
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Education Levels</p>
               <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">
-                {EDUCATION_LEVELS.filter((l) => l.yearId === activeYear.id).length}
+                {isLoading ? "—" : selectedGrades.length}
               </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Classrooms</p>
               <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">
-                {yearClassrooms.length}
+                {isLoading ? "—" : selectedSections.length}
               </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Academic Year</p>
               <select
-                value={yearId}
-                onChange={(e) => setYearId(e.target.value)}
+                value={selectedPromotionId || ""}
+                onChange={(e) => setSelectedPromotionId(e.target.value)}
                 className="mt-2 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm text-zinc-700 outline-none focus:border-[#406AAF]"
+                disabled={isLoading}
               >
-                {ACADEMIC_YEARS.map((year) => (
-                  <option key={year.id} value={year.id}>
-                    {year.label}
-                    {year.archived ? " (Archived)" : ""}
+                <option value="">Select Year</option>
+                {promotions?.items?.map((promotion) => (
+                  <option key={promotion.id} value={promotion.id}>
+                    {promotion.name}
+                    {promotion.archived ? " (Archived)" : ""}
                   </option>
                 ))}
               </select>
@@ -181,38 +186,35 @@ export default function ClassroomBuilderManagementSketch() {
                   <th className="px-4 py-3 font-medium">Students</th>
                 </tr>
               </thead>
-              {groupedByLevel.map((group) => (
-                <tbody key={group.level}>
+              {groupedByGrade.map((group) => (
+                <tbody key={group.grade}>
                   <tr
-                    key={`${group.level}-header`}
+                    key={`${group.grade}-header`}
                     className="border-t border-zinc-100 bg-zinc-50/70"
                   >
                     <td
                       colSpan={3}
                       className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-zinc-500"
                     >
-                      {group.level}
+                      {group.grade}
                     </td>
                   </tr>
-                  {group.classrooms.map((classroom) => (
+                  {group.sections.map((section) => (
                     <tr
-                      key={classroom.id}
+                      key={section.id}
                       onClick={() =>
-                        router.push(`/academics/classrooms/${classroom.id}`)
+                        router.push(`/academics/classrooms/${section.id}`)
                       }
                       className="cursor-pointer border-t border-zinc-100 text-[#1A1020] hover:bg-zinc-50 transition-colors"
                     >
                       <td className="px-4 py-3 font-semibold">
-                        {classroom.name}
+                        {section.name}
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
-                        {classroom.teacher}
+                        {section.teacherName || "—"}
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
-                        {
-                          STUDENTS.filter((s) => s.classroomId === classroom.id)
-                            .length
-                        }
+                        {section.studentCount || 0}
                       </td>
                     </tr>
                   ))}
