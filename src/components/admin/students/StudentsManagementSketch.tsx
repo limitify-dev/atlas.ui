@@ -277,8 +277,14 @@ export default function StudentsManagementSketch() {
 
   // Convert API students to StudentRow format
   const studentRows: StudentRow[] = useMemo(() => {
-    if (!apiStudents?.items) return students; // Fallback to hardcoded if API not available
+    console.log('[StudentsManagement] apiStudents:', apiStudents);
 
+    if (!apiStudents?.items || apiStudents.items.length === 0) {
+      console.log('[StudentsManagement] Using fallback hardcoded students');
+      return students; // Fallback to hardcoded if API not available
+    }
+
+    console.log('[StudentsManagement] Converting API students:', apiStudents.items.length);
     return apiStudents.items.map((s) => ({
       id: s.studentId,
       name: `${s.firstName} ${s.lastName}`,
