@@ -20,14 +20,11 @@ import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Status = "Active" | "On Leave" | "Probation";
-type PermRole =
-  | "Admin"
-  | "Academic"
-  | "Finance"
-  | "Library"
-  | "Medical"
-  | "Operations";
+type PermRole = "Admin" | "Academic" | "Finance" | "Library" | "Medical" | "Operations";
 type AccessLevel = "full" | "read" | "none";
+type Module = "Dashboard" | "Students" | "Teachers" | "Staff" | "Finance" | "Library" | "Attendance" | "Reports" | "Settings";
+
+const MODULES: Module[] = ["Dashboard", "Students", "Teachers", "Staff", "Finance", "Library", "Attendance", "Reports", "Settings"];
 
 type StaffRow = {
   id: string;
@@ -379,6 +376,17 @@ function DirectoryTab({ staffList, isLoading }: { staffList: StaffRow[]; isLoadi
 }
 
 // ─── Permissions Tab ───────────────────────────────────────────────────────────
+
+type ModulePermission = Record<Module, AccessLevel>;
+
+const ROLE_PERMISSIONS: Record<PermRole, ModulePermission> = {
+  Admin:      { Dashboard: "full",  Students: "full",  Teachers: "full",  Staff: "full",  Finance: "full",  Library: "full",  Attendance: "full",  Reports: "full",  Settings: "full"  },
+  Academic:   { Dashboard: "read",  Students: "full",  Teachers: "read",  Staff: "none",  Finance: "none",  Library: "read",  Attendance: "full",  Reports: "read",  Settings: "none" },
+  Finance:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "full",  Library: "none",  Attendance: "none",  Reports: "read",  Settings: "none" },
+  Library:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "full",  Attendance: "none",  Reports: "none",  Settings: "none" },
+  Medical:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "none",  Attendance: "read",  Reports: "none",  Settings: "none" },
+  Operations: { Dashboard: "read",  Students: "none",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "none",  Attendance: "none",  Reports: "none",  Settings: "none" },
+};
 
 const PERM_ROLES = Object.keys(ROLE_PERMISSIONS) as PermRole[];
 
