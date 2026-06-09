@@ -1,69 +1,105 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { api } from "@/lib/api";
-import { getPromotions, getGrades, type Promotion, type Grade } from "@/lib/classrooms";
+import { getGrades, type Grade } from "@/lib/classrooms";
+
+// Education levels that map to the mockData structure
+const EDUCATION_LEVELS = [
+  { value: "NURSERY",  schoolLevel: "NURSERY", label: "Nursery",          prefix: "N",  exampleGrades: "N1, N2, N3" },
+  { value: "PRIMARY",  schoolLevel: "PRIMARY",  label: "Primary",          prefix: "P",  exampleGrades: "P1, P2, P3, P4, P5, P6" },
+  { value: "ORDINARY", schoolLevel: "SENIOR",   label: "Lower Secondary",  prefix: "S",  exampleGrades: "S1, S2, S3" },
+  { value: "ADVANCED", schoolLevel: "SENIOR",   label: "Upper Secondary",  prefix: "S",  exampleGrades: "S4 MCB, S5 PCB, S6 MPC" },
+] as const;
 
 export default function CreateClassroomPage() {
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
-  const [promotionId, setPromotionId] = useState("");
-  const [gradeId, setGradeId] = useState("");
+  const [isLoadingGrades, setIsLoadingGrades] = useState(true);
+
+  // Grade selection or creation
+  const [gradeMode, setGradeMode] = useState<"existing" | "new">("existing");
+  const [selectedGradeId, setSelectedGradeId] = useState("");
+  const [newGradeName, setNewGradeName] = useState("");
+  const [newGradeCode, setNewGradeCode] = useState("");
+  const [newGradeLevel, setNewGradeLevel] = useState<number>(1);
+  const [newGradeEducationLevel, setNewGradeEducationLevel] = useState<typeof EDUCATION_LEVELS[number]["value"]>("PRIMARY");
+
+  // Section info
   const [sectionName, setSectionName] = useState("");
   const [capacity, setCapacity] = useState<number | "">("");
-  const [isLoadingPromotions, setIsLoadingPromotions] = useState(true);
-  const [isLoadingGrades, setIsLoadingGrades] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    getPromotions().then((res) => {
-      const items = res.items ?? [];
-      setPromotions(items);
-      if (items.length > 0) setPromotionId(items[0].id);
-    }).catch(() => {}).finally(() => setIsLoadingPromotions(false));
+    getGrades()
+      .then((res) => {
+        setGrades(res.items ?? []);
+        if (res.items?.length) {
+          setSelectedGradeId(res.items[0].id);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoadingGrades(false));
   }, []);
 
-  useEffect(() => {
-    if (!promotionId) { setGrades([]); setGradeId(""); return; }
-    setIsLoadingGrades(true);
-    setGradeId("");
-    getGrades(promotionId).then((res) => {
-      const items = res.items ?? [];
-      setGrades(items);
-      if (items.length > 0) setGradeId(items[0].id);
-    }).catch(() => {}).finally(() => setIsLoadingGrades(false));
-  }, [promotionId]);
-
-  const selectedGrade = grades.find((g) => g.id === gradeId);
-  const previewName = useMemo(() => {
-    if (!selectedGrade) return sectionName.trim() || "—";
-    return sectionName.trim() ? sectionName.trim() : `${selectedGrade.name} ${sectionName}`.trim();
-  }, [selectedGrade, sectionName]);
-
   async function handleSubmit() {
-    if (!gradeId || !sectionName.trim()) {
-      setErrorMsg("Grade and section name are required.");
+    if (!sectionName.trim()) {
+      setErrorMsg("Section name is required (e.g. A, B, MCB).");
       return;
     }
+
     setIsSubmitting(true);
     setErrorMsg("");
     setSuccessMsg("");
+
     try {
+      let gradeId = selectedGradeId;
+
+      // Create grade first if in "new" mode
+      if (gradeMode === "new") {
+        if (!newGradeName.trim() || !newGradeCode.trim()) {
+          setErrorMsg("Grade name and code are required.");
+          setIsSubmitting(false);
+          return;
+        }
+        const eduLevel = EDUCATION_LEVELS.find((l) => l.value === newGradeEducationLevel)!;
+        const gradeRes = await api.post<Grade>("/grades", {
+          name: newGradeName.trim(),
+          code: newGradeCode.trim().toUpperCase(),
+          level: newGradeLevel,
+          schoolLevel: eduLevel.schoolLevel,
+          educationLevel: newGradeEducationLevel,
+        });
+        gradeId = gradeRes.data.id;
+        // Refresh grades list
+        setGrades((prev) => [...prev, gradeRes.data]);
+        setSelectedGradeId(gradeId);
+        setGradeMode("existing");
+      }
+
+      if (!gradeId) {
+        setErrorMsg("Please select or create a grade.");
+        setIsSubmitting(false);
+        return;
+      }
+
       await api.post("/sections", {
         gradeId,
         name: sectionName.trim(),
         capacity: capacity !== "" ? Number(capacity) : undefined,
-        promotionId,
       });
+
       setSuccessMsg("Classroom created successfully.");
       setSectionName("");
       setCapacity("");
+      setNewGradeName("");
+      setNewGradeCode("");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to create classroom.");
     } finally {
@@ -71,114 +107,179 @@ export default function CreateClassroomPage() {
     }
   }
 
+  const selectedEduLevel = EDUCATION_LEVELS.find((l) => l.value === newGradeEducationLevel);
+  const selectedGrade = grades.find((g) => g.id === selectedGradeId);
+
   return (
     <div className="space-y-5">
       <Link
         href="/academics/classrooms"
-        className="inline-flex items-center gap-1 text-sm text-zinc-600 hover:text-zinc-900"
+        className="inline-flex items-center gap-1 body-font text-sm text-zinc-600 hover:text-zinc-900"
       >
         <ArrowLeft size={14} /> Back to Classrooms
       </Link>
 
       <AcademicsSectionHeader
         title="Create Classroom"
-        subtitle="Build a classroom under a selected academic year and grade."
+        subtitle="Select an existing grade or create a new one, then define the section."
         breadcrumbs={["Academics", "Classrooms", "Create"]}
       />
 
-      <SketchCard
-        className="rounded-xl bg-white w-full max-w-3xl mx-auto"
-        title="New Classroom"
-      >
+      <SketchCard className="rounded-xl bg-white w-full max-w-2xl" title="New Classroom">
         {successMsg && (
-          <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 body-font text-sm text-emerald-700">
             {successMsg}
           </div>
         )}
         {errorMsg && (
-          <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 body-font text-sm text-rose-700">
             {errorMsg}
           </div>
         )}
 
-        <div className="grid gap-3 md:grid-cols-2">
+        {/* Grade step */}
+        <div className="space-y-3">
           <div>
-            <label className="text-xs text-zinc-500">Academic Year (Promotion)</label>
-            <select
-              value={promotionId}
-              onChange={(e) => setPromotionId(e.target.value)}
-              disabled={isLoadingPromotions}
-              className="mt-1 w-full rounded-md border border-zinc-200 px-2 py-2 text-sm disabled:opacity-60"
-            >
-              {isLoadingPromotions ? (
-                <option>Loading...</option>
-              ) : promotions.length === 0 ? (
-                <option>No promotions found</option>
-              ) : (
-                promotions.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))
-              )}
-            </select>
+            <p className="body-font text-xs font-semibold text-zinc-600 mb-2">Step 1 — Grade</p>
+            <div className="flex gap-2 mb-3">
+              <button
+                onClick={() => setGradeMode("existing")}
+                className={`px-3 py-1.5 rounded-lg body-font text-xs font-medium border transition-all ${gradeMode === "existing" ? "bg-[#1A1020] text-white border-[#1A1020]" : "border-zinc-200 text-zinc-600 hover:bg-zinc-50"}`}
+              >
+                Use existing grade
+              </button>
+              <button
+                onClick={() => setGradeMode("new")}
+                className={`px-3 py-1.5 rounded-lg body-font text-xs font-medium border transition-all ${gradeMode === "new" ? "bg-[#1A1020] text-white border-[#1A1020]" : "border-zinc-200 text-zinc-600 hover:bg-zinc-50"}`}
+              >
+                Create new grade
+              </button>
+            </div>
+
+            {gradeMode === "existing" ? (
+              <div>
+                <label className="body-font text-xs text-zinc-500">Select Grade</label>
+                <select
+                  value={selectedGradeId}
+                  onChange={(e) => setSelectedGradeId(e.target.value)}
+                  disabled={isLoadingGrades}
+                  className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-sm text-zinc-700 outline-none focus:border-[#406AAF] disabled:opacity-60"
+                >
+                  {isLoadingGrades ? (
+                    <option>Loading grades…</option>
+                  ) : grades.length === 0 ? (
+                    <option value="">No grades found — create one first</option>
+                  ) : (
+                    grades.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} ({(g as any).code})
+                      </option>
+                    ))
+                  )}
+                </select>
+                {grades.length === 0 && !isLoadingGrades && (
+                  <p className="mt-1 body-font text-xs text-amber-700">
+                    No grades exist yet. Switch to "Create new grade" to add one.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="body-font text-xs text-zinc-500">Grade Name</label>
+                  <input
+                    value={newGradeName}
+                    onChange={(e) => setNewGradeName(e.target.value)}
+                    placeholder="e.g. Senior 1, Primary 3"
+                    className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                  />
+                </div>
+                <div>
+                  <label className="body-font text-xs text-zinc-500">Short Code</label>
+                  <input
+                    value={newGradeCode}
+                    onChange={(e) => setNewGradeCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. S1, P3, N2"
+                    maxLength={8}
+                    className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                  />
+                </div>
+                <div>
+                  <label className="body-font text-xs text-zinc-500">Education Level</label>
+                  <select
+                    value={newGradeEducationLevel}
+                    onChange={(e) => setNewGradeEducationLevel(e.target.value as any)}
+                    className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                  >
+                    {EDUCATION_LEVELS.map((l) => (
+                      <option key={l.value} value={l.value}>{l.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="body-font text-xs text-zinc-500">Level Number</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={newGradeLevel}
+                    onChange={(e) => setNewGradeLevel(parseInt(e.target.value) || 1)}
+                    className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                  />
+                </div>
+                {selectedEduLevel && (
+                  <div className="sm:col-span-2 rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-500">
+                    {selectedEduLevel.label} examples: <strong>{selectedEduLevel.exampleGrades}</strong>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
+          {/* Section step */}
           <div>
-            <label className="text-xs text-zinc-500">Grade</label>
-            <select
-              value={gradeId}
-              onChange={(e) => setGradeId(e.target.value)}
-              disabled={isLoadingGrades || grades.length === 0}
-              className="mt-1 w-full rounded-md border border-zinc-200 px-2 py-2 text-sm disabled:opacity-60"
-            >
-              {isLoadingGrades ? (
-                <option>Loading...</option>
-              ) : grades.length === 0 ? (
-                <option>No grades found</option>
-              ) : (
-                grades.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))
-              )}
-            </select>
+            <p className="body-font text-xs font-semibold text-zinc-600 mb-2">Step 2 — Section / Classroom</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="body-font text-xs text-zinc-500">Section Name</label>
+                <input
+                  value={sectionName}
+                  onChange={(e) => setSectionName(e.target.value)}
+                  placeholder="e.g. A, B, MCB, PCB"
+                  className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                />
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">Capacity (optional)</label>
+                <input
+                  type="number"
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value === "" ? "" : parseInt(e.target.value))}
+                  placeholder="e.g. 40"
+                  className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                />
+              </div>
+            </div>
+            {(gradeMode === "existing" && selectedGrade && sectionName) && (
+              <div className="mt-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
+                Will create: <strong>{(selectedGrade as any).code || selectedGrade.name} {sectionName}</strong>
+              </div>
+            )}
+            {(gradeMode === "new" && newGradeCode && sectionName) && (
+              <div className="mt-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
+                Will create: <strong>{newGradeCode} {sectionName}</strong>
+              </div>
+            )}
           </div>
 
-          <div>
-            <label className="text-xs text-zinc-500">Section Name</label>
-            <input
-              value={sectionName}
-              onChange={(e) => setSectionName(e.target.value)}
-              placeholder="e.g. A, B, MCB"
-              className="mt-1 w-full rounded-md border border-zinc-200 px-2 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs text-zinc-500">Capacity (optional)</label>
-            <input
-              type="number"
-              value={capacity}
-              onChange={(e) => setCapacity(e.target.value === "" ? "" : parseInt(e.target.value))}
-              placeholder="e.g. 40"
-              className="mt-1 w-full rounded-md border border-zinc-200 px-2 py-2 text-sm"
-            />
-          </div>
+          <button
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1020] px-4 py-2.5 body-font text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60 transition-opacity"
+          >
+            <Plus size={14} /> {isSubmitting ? "Creating…" : "Create Classroom"}
+          </button>
         </div>
-
-        <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
-          Preview name: <strong>{previewName}</strong>
-        </div>
-
-        <button
-          onClick={handleSubmit}
-          disabled={isSubmitting}
-          className="mt-3 inline-flex items-center gap-1 rounded-md bg-[#1A1020] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          <Plus size={14} /> {isSubmitting ? "Creating..." : "Create Classroom"}
-        </button>
       </SketchCard>
     </div>
   );

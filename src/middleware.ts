@@ -14,14 +14,15 @@ const COOKIE_ACCESS  = 'atlas_access';
 const COOKIE_REFRESH = 'atlas_refresh';
 const COOKIE_USER    = 'atlas_user';
 
-// Routes that each role is allowed to access.
-// Everyone not listed here (ADMIN, SUPER_ADMIN, STAFF, TEACHER) gets the full shell.
+// Role-based home routing
 const MODULE_HOME: Record<string, string> = {
-  DOS: '/academics',  // Director of Studies
-  DM:  '/academics',  // Discipline Master
+  SUPER_ADMIN: '/studio',   // Atlas Studio
+  DOS: '/academics',        // Director of Studies
+  DM:  '/academics',        // Discipline Master
 };
 
 const MODULE_PREFIX: Record<string, string> = {
+  SUPER_ADMIN: '/studio',
   DOS: '/academics',
   DM:  '/academics',
 };
@@ -71,7 +72,18 @@ export function middleware(request: NextRequest) {
   // ── Role-based route enforcement ──────────────────────────────
   const identifier = getUserIdentifier(request);
 
-  if (identifier && MODULE_PREFIX[identifier]) {
+  // SUPER_ADMIN can only access /studio
+  if (identifier === 'SUPER_ADMIN' && !pathname.startsWith('/studio')) {
+    return NextResponse.redirect(new URL('/studio', request.url));
+  }
+
+  // /studio is only for SUPER_ADMIN
+  if (pathname.startsWith('/studio') && identifier !== 'SUPER_ADMIN') {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+
+  // DOS/DM must stay in /academics
+  if (identifier && MODULE_PREFIX[identifier] && identifier !== 'SUPER_ADMIN') {
     const allowedPrefix = MODULE_PREFIX[identifier];
     if (!pathname.startsWith(allowedPrefix)) {
       return NextResponse.redirect(new URL(allowedPrefix, request.url));

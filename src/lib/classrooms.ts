@@ -82,8 +82,8 @@ export async function getPromotion(id: string): Promise<Promotion> {
   return response.data;
 }
 
-export async function getGrades(promotionId?: string): Promise<GradesResponse> {
-  const response = await api.get<any>('/grades', { promotionId });
+export async function getGrades(): Promise<GradesResponse> {
+  const response = await api.get<any>('/grades');
   return {
     items: response.data || [],
     total: response.total || 0,

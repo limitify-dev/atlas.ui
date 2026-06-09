@@ -1,0 +1,133 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Building2,
+  CreditCard,
+  BarChart3,
+  Settings,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  Shield,
+} from "lucide-react";
+import Logo from "@/assets/common/atlas-icon.png";
+import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { label: "Overview",      href: "/studio",                icon: LayoutDashboard },
+  { label: "Tenants",       href: "/studio/tenants",        icon: Building2 },
+  { label: "Subscriptions", href: "/studio/subscriptions",  icon: CreditCard },
+  { label: "Analytics",     href: "/studio/analytics",      icon: BarChart3 },
+  { label: "Settings",      href: "/studio/settings",       icon: Settings },
+];
+
+function NavLink({ item, collapsed, pathname }: { item: typeof NAV[0]; collapsed: boolean; pathname: string }) {
+  const active = item.href === "/studio" ? pathname === item.href : pathname.startsWith(item.href);
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      title={collapsed ? item.label : undefined}
+      className={cn(
+        "group flex items-center rounded-lg border transition-all duration-150",
+        collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
+        active ? "border-[#427AB5]/20 bg-[#EEF4FB]" : "border-transparent hover:bg-white/70",
+      )}
+    >
+      <span className={cn(
+        "inline-flex shrink-0 rounded-md p-1.25",
+        active ? "bg-[#427AB5] text-white" : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200",
+      )}>
+        <Icon size={13} strokeWidth={2} />
+      </span>
+      {!collapsed && (
+        <span className={cn("body-font text-[13px] leading-none", active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600")}>
+          {item.label}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+export default function StudioShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { logout, user } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      {/* Sidebar */}
+      <aside className={cn(
+        "shrink-0 h-screen sticky top-0 bg-[#F8FAFD] border-r border-zinc-100 flex flex-col z-40 transition-all duration-300",
+        collapsed ? "w-15" : "w-55",
+      )}>
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <ChevronRight size={11} className="text-zinc-500" /> : <ChevronLeft size={11} className="text-zinc-500" />}
+        </button>
+
+        {/* Logo */}
+        <div className={cn("flex h-16 shrink-0 items-center overflow-hidden", collapsed ? "justify-center px-0" : "gap-2.5 px-5")}>
+          <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
+          {!collapsed && <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>}
+        </div>
+
+        {/* Module label */}
+        {!collapsed && (
+          <div className="px-5 pb-2">
+            <div className="flex items-center gap-1.5">
+              <Shield size={10} className="text-[#427AB5]" />
+              <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+                Studio
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Nav */}
+        <nav className="flex-1 overflow-y-auto py-2 px-3 space-y-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {NAV.map((item) => (
+            <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
+          ))}
+        </nav>
+
+        {/* Bottom */}
+        <div className={cn("shrink-0 border-t border-zinc-100 py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
+          {!collapsed && user && (
+            <div className="mb-2 px-2.5 py-2 rounded-lg bg-white/70 border border-zinc-100">
+              <p className="body-font text-xs font-semibold text-[#1A1020] truncate">{user.name}</p>
+              <p className="body-font text-[10px] text-zinc-400 truncate">{user.email}</p>
+            </div>
+          )}
+          <button
+            title={collapsed ? "Sign out" : undefined}
+            onClick={logout}
+            className={cn(
+              "group w-full flex items-center rounded-lg border border-transparent transition-all duration-150 hover:border-red-200/70 hover:bg-red-50",
+              collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
+            )}
+          >
+            <span className="inline-flex shrink-0 rounded-md p-1.25 bg-zinc-100 text-zinc-500 group-hover:bg-red-100 group-hover:text-red-500">
+              <LogOut size={13} strokeWidth={2} />
+            </span>
+            {!collapsed && <span className="body-font text-[13px] leading-none font-medium text-zinc-600 group-hover:text-red-500">Sign out</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <main className="flex-1 min-w-0 overflow-y-auto bg-[#F8FAFD] p-5 lg:p-6">
+        {children}
+      </main>
+    </div>
+  );
+}

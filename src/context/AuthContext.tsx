@@ -161,9 +161,9 @@ export function useAuth(): AuthContextValue {
 /* ─── Role-based redirect helper ────────────────────────────── */
 
 function resolveHomePath(user: AuthUser): string {
-  // Check role first (DOS, DM are role-based routes), then fall back to userType
   const identifier = user.role || user.userType;
   switch (identifier) {
+    case 'SUPER_ADMIN': return '/studio';
     case 'DOS': return '/academics';  // Director of Studies
     case 'DM':  return '/academics';  // Discipline Master
     default:    return '/dashboard';
