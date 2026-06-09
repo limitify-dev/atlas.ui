@@ -9,12 +9,23 @@ import SchoolHealthWidget from "@/components/admin/dashboard/SchoolHealthWidget"
 import WorkforceWidget from "@/components/admin/dashboard/WorkforceWidget";
 import ComplianceWatchWidget from "@/components/admin/dashboard/ComplianceWatchWidget";
 import ModuleStatusWidget from "@/components/admin/dashboard/ModuleStatusWidget";
+import { useDashboardStats } from "@/hooks/useDashboardStats";
+import type { DashboardStats } from "@/lib/dashboard";
+
+export type DashboardStatsProps = {
+  stats: DashboardStats | null;
+  isLoading: boolean;
+};
 
 export default function DashboardSketch() {
+  // Single fetch — passed as props to every child so nothing re-fetches
+  const { data: stats, isLoading } = useDashboardStats();
+  const statsProps: DashboardStatsProps = { stats, isLoading };
+
   return (
     <div className="flex items-start">
       <div className="min-w-0 flex-1 space-y-6 sm:p-4">
-        <MetricCards />
+        <MetricCards {...statsProps} />
 
         <section className="rounded-3xl bg-white px-4 py-5 sm:px-6">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-3">
@@ -29,9 +40,9 @@ export default function DashboardSketch() {
           </div>
 
           <div className="space-y-5">
-            <UrgentActionQueueWidget />
+            <UrgentActionQueueWidget {...statsProps} />
             <div className="grid gap-5 xl:grid-cols-2">
-              <SchoolHealthWidget />
+              <SchoolHealthWidget {...statsProps} />
               <ModuleStatusWidget />
             </div>
           </div>
@@ -50,7 +61,7 @@ export default function DashboardSketch() {
           </div>
 
           <div className="grid gap-5 xl:grid-cols-2">
-            <WorkforceWidget />
+            <WorkforceWidget {...statsProps} />
             <ComplianceWatchWidget />
           </div>
 

@@ -2,7 +2,7 @@
 
 import { AlertTriangle, ArrowUpRight, CalendarClock, CircleAlert } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
-import { useDashboardStats } from "@/hooks/useDashboardStats";
+import type { DashboardStatsProps } from "./DashboardSketch";
 
 type Priority = "critical" | "high" | "medium";
 
@@ -55,10 +55,8 @@ const areaColorMap: Record<string, string> = {
   Compliance: "text-zinc-700",
 };
 
-export default function UrgentActionQueueWidget() {
-  const { data: stats, isLoading } = useDashboardStats();
-
-  const pendingCount = stats?.pendingPermissions || 0;
+export default function UrgentActionQueueWidget({ stats, isLoading }: DashboardStatsProps) {
+  const pendingCount = stats?.pendingPermissions ?? 0;
 
   return (
     <SketchCard title="Urgent Action Queue" className="bg-transparent p-0 shadow-none">

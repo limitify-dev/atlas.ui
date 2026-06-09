@@ -1,7 +1,5 @@
-'use client';
-
 import SketchCard from "@/components/admin/common/SketchCard";
-import { useDashboardStats } from "@/hooks/useDashboardStats";
+import type { DashboardStatsProps } from "./DashboardSketch";
 
 const learningAreas = [
   { name: "Mathematics", coverage: 84 },
@@ -11,14 +9,12 @@ const learningAreas = [
   { name: "Digital Literacy", coverage: 69 },
 ];
 
-export default function SchoolHealthWidget() {
-  const { data: stats, isLoading } = useDashboardStats();
-
+export default function SchoolHealthWidget({ stats, isLoading }: DashboardStatsProps) {
   const schoolHealth = [
-    { label: "Attendance (Today)", value: stats?.attendanceRate || "0%", trend: stats?.attendanceChange || "0%", color: "#406AAF" },
+    { label: "Attendance (Today)", value: stats?.attendanceRate ?? "0%", trend: stats?.attendanceChange ?? "0%", color: "#406AAF" },
     { label: "Curriculum Coverage", value: "81%", trend: "+4%", color: "#427AB5" },
     { label: "Pass Rate (Term)", value: "86%", trend: "+3%", color: "#2E8C6A" },
-    { label: "Competency Risk", value: stats?.activeIncidents || "0", trend: "-2", color: "#B45309" },
+    { label: "Competency Risk", value: String(stats?.activeIncidents ?? "0"), trend: "-2", color: "#B45309" },
   ];
 
   return (
@@ -49,10 +45,7 @@ export default function SchoolHealthWidget() {
                 <span className="font-semibold text-[#1A1020]">{item.coverage}%</span>
               </div>
               <div className="h-2 rounded-full bg-white">
-                <div
-                  className="h-2 rounded-full bg-[#406AAF]"
-                  style={{ width: `${item.coverage}%` }}
-                />
+                <div className="h-2 rounded-full bg-[#406AAF]" style={{ width: `${item.coverage}%` }} />
               </div>
             </div>
           ))}
