@@ -2,17 +2,9 @@
    Mirror the enums from the Atlas API (Prisma schema).
 ─────────────────────────────────────────────────────────────── */
 
-export type Role =
-  | 'SUPER_ADMIN'
-  | 'ADMIN'
-  | 'TEACHER'
-  | 'STUDENT'
-  | 'PARENT'
-  | 'STAFF'
-  | 'DOS'    // Director of Studies
-  | 'DM';    // Deputy Manager / Finance
+export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'STAFF';
 
-export type UserType = 'TEACHER' | 'STUDENT' | 'PARENT' | 'STAFF' | 'DOS' | 'DM';
+export type UserType = 'TEACHER' | 'STAFF';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'SUSPENDED';
 

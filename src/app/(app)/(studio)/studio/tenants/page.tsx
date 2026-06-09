@@ -30,7 +30,7 @@ export default function StudioTenantsPage() {
 
   const load = () => {
     setIsLoading(true);
-    api.get<any>("/tenants")
+    api.get<any>("/studio/tenants")
       .then((res) => setTenants(Array.isArray(res.data) ? res.data : []))
       .catch(() => {})
       .finally(() => setIsLoading(false));
@@ -50,10 +50,10 @@ export default function StudioTenantsPage() {
     setIsSaving(true);
     setSaveError("");
     try {
-      await api.post("/tenants", {
+      await api.post("/studio/tenants", {
         name: formName.trim(),
         slug: formSlug.trim().toLowerCase().replace(/\s+/g, "-"),
-        email: formEmail.trim() || undefined,
+        adminEmail: formEmail.trim() || undefined,
       });
       setShowCreate(false);
       setFormName(""); setFormSlug(""); setFormEmail("");

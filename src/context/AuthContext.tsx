@@ -161,11 +161,6 @@ export function useAuth(): AuthContextValue {
 /* ─── Role-based redirect helper ────────────────────────────── */
 
 function resolveHomePath(user: AuthUser): string {
-  const identifier = user.role || user.userType;
-  switch (identifier) {
-    case 'SUPER_ADMIN': return '/studio';
-    case 'DOS': return '/academics';  // Director of Studies
-    case 'DM':  return '/academics';  // Discipline Master
-    default:    return '/dashboard';
-  }
+  if (user.role === 'SUPER_ADMIN') return '/studio';
+  return '/dashboard';
 }

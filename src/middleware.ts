@@ -16,15 +16,11 @@ const COOKIE_USER    = 'atlas_user';
 
 // Role-based home routing
 const MODULE_HOME: Record<string, string> = {
-  SUPER_ADMIN: '/studio',   // Atlas Studio
-  DOS: '/academics',        // Director of Studies
-  DM:  '/academics',        // Discipline Master
+  SUPER_ADMIN: '/studio',  // Atlas Studio
 };
 
 const MODULE_PREFIX: Record<string, string> = {
   SUPER_ADMIN: '/studio',
-  DOS: '/academics',
-  DM:  '/academics',
 };
 
 function isPublic(pathname: string): boolean {

@@ -7,13 +7,12 @@ import SketchCard from "@/components/admin/common/SketchCard";
 
 interface TenantSub {
   id: string;
-  name: string;
-  subscriptionPlan: string;
+  tenantId: string;
+  plan: string;
   status: string;
-  subscriptionStartDate?: string;
-  subscriptionEndDate?: string;
-  maxStudents?: number;
-  maxTeachers?: number;
+  startDate: string;
+  endDate?: string;
+  tenant: { id: string; name: string; slug: string; status: string };
 }
 
 const STATUS_STYLES: Record<string, string> = {
@@ -31,7 +30,7 @@ export default function StudioSubscriptionsPage() {
 
   useEffect(() => {
     // Tenants carry subscription info directly on the model
-    api.get<any[]>("/tenants")
+    api.get<any[]>("/studio/subscriptions")
       .then((res) => setSubscriptions(Array.isArray(res.data) ? res.data : []))
       .catch(() => {})
       .finally(() => setIsLoading(false));
@@ -92,12 +91,12 @@ export default function StudioSubscriptionsPage() {
               </thead>
               <tbody>
                 {filtered.map((s) => {
-                  const endDate = s.subscriptionEndDate ? new Date(s.subscriptionEndDate) : null;
+                  const endDate = s.endDate ? new Date(s.endDate) : null;
                   const daysLeft = endDate ? Math.ceil((endDate.getTime() - Date.now()) / 86400000) : null;
                   return (
                     <tr key={s.id} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-[#1A1020]">{s.name}</td>
-                      <td className="px-4 py-3 text-zinc-500">{s.subscriptionPlan}</td>
+                      <td className="px-4 py-3 font-medium text-[#1A1020]">{s.tenant?.name || "—"}</td>
+                      <td className="px-4 py-3 text-zinc-500">{s.plan}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[s.status] || "bg-zinc-100 text-zinc-600"}`}>
                           {s.status === "ACTIVE" && <CheckCircle2 size={10} />}
@@ -113,18 +112,14 @@ export default function StudioSubscriptionsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-zinc-500">
-                        {s.maxStudents ?? "∞"}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-500">
-                        {s.maxTeachers ?? "∞"}
-                      </td>
+                      <td className="px-4 py-3 text-zinc-500">—</td>
+                      <td className="px-4 py-3 text-zinc-500">—</td>
                       <td className="px-4 py-3">
                         <button
                           onClick={async () => {
                             const days = prompt("Extend by how many days?");
                             if (!days || isNaN(Number(days))) return;
-                            await api.post(`/subscriptions/${s.id}/extend`, { days: Number(days) });
+                            await api.post(`/studio/tenants/${s.tenantId}/subscription`, { endDate: new Date(new Date().setDate(new Date().getDate() + Number(days))).toISOString() });
                             window.location.reload();
                           }}
                           className="body-font text-xs font-medium text-[#406AAF] hover:underline"

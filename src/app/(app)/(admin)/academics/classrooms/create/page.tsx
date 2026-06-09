@@ -228,8 +228,13 @@ export default function CreateClassroomPage() {
                   />
                 </div>
                 {selectedEduLevel && (
-                  <div className="sm:col-span-2 rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-500">
-                    {selectedEduLevel.label} examples: <strong>{selectedEduLevel.exampleGrades}</strong>
+                  <div className="sm:col-span-2 rounded-lg bg-[#EEF4FB] px-3 py-2 border border-[#406AAF]/20">
+                    <p className="body-font text-xs text-[#406AAF] font-semibold mb-1">
+                      {selectedEduLevel.label} Education Level
+                    </p>
+                    <p className="body-font text-xs text-zinc-600">
+                      Examples: <strong>{selectedEduLevel.exampleGrades}</strong>
+                    </p>
                   </div>
                 )}
               </div>

@@ -28,13 +28,15 @@ export default function TenantDetailPage() {
 
   const loadData = () => {
     Promise.allSettled([
-      api.get(`/tenants/${tenantId}`),
-      api.get(`/tenants/${tenantId}/stats`),
-      api.get(`/subscriptions/${tenantId}`),
+      api.get(`/studio/tenants/${tenantId}`),
+      api.get(`/studio/tenants/${tenantId}/subscription`),
       api.get(`/users`, { tenantId }),
-    ]).then(([tenantRes, statsRes, subRes, usersRes]) => {
-      if (tenantRes.status === "fulfilled") setTenant(tenantRes.value.data);
-      if (statsRes.status === "fulfilled") setStats(statsRes.value.data);
+    ]).then(([tenantRes, subRes, usersRes]) => {
+      if (tenantRes.status === "fulfilled") {
+        const t = tenantRes.value.data as any;
+        setTenant(t);
+        setStats(t?._count || null);
+      }
       if (subRes.status === "fulfilled") setSubscription(subRes.value.data);
       if (usersRes.status === "fulfilled") {
         const data = usersRes.value.data;
@@ -135,8 +137,8 @@ export default function TenantDetailPage() {
               <label className="body-font text-xs text-zinc-500">Role</label>
               <select value={formRole} onChange={(e) => setFormRole(e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]">
                 <option value="ADMIN">Admin</option>
-                <option value="DOS">Director of Studies (DOS)</option>
-                <option value="DM">Discipline Master (DM)</option>
+                <option value="STAFF">Staff</option>
+                <option value="TEACHER">Teacher</option>
               </select>
             </div>
           </div>
