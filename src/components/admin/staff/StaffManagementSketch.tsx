@@ -606,7 +606,7 @@ const ROLES: Array<"All Roles" | PermRole> = [
   "Operations",
 ];
 
-function DirectoryTab() {
+function DirectoryTab({ staffList, isLoading }: { staffList: StaffRow[]; isLoading: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState("All Departments");
@@ -617,7 +617,7 @@ function DirectoryTab() {
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
-    return displayStaff.filter(
+    return staffList.filter(
       (s) =>
         (!query ||
           s.name.toLowerCase().includes(q) ||
@@ -625,7 +625,7 @@ function DirectoryTab() {
         (dept === "All Departments" || s.department === dept) &&
         (role === "All Roles" || s.role === role),
     );
-  }, [query, dept, role, displayStaff]);
+  }, [query, dept, role, staffList]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -663,7 +663,7 @@ function DirectoryTab() {
           Staff Directory
         </h3>
         <p className="body-font text-xs text-zinc-400">
-          {filtered.length} of {isLoading ? "—" : displayStaff.length} shown
+          {filtered.length} of {isLoading ? "—" : staffList.length} shown
         </p>
       </div>
 
@@ -916,7 +916,7 @@ function AccessCell({ level }: { level: AccessLevel }) {
   return <MinusCircle size={14} className="text-zinc-200 mx-auto" />;
 }
 
-function PermissionsTab() {
+function PermissionsTab({ staffList }: { staffList: StaffRow[] }) {
   return (
     <SketchCard className="bg-white border border-zinc-200/70">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -960,7 +960,7 @@ function PermissionsTab() {
           <tbody>
             {PERM_ROLES.map((roleName) => {
               const conf = ROLE_PERMISSIONS[roleName];
-              const count = displayStaff.filter((s) => s.role === roleName).length;
+              const count = staffList.filter((s) => s.role === roleName).length;
               return (
                 <tr
                   key={roleName}
@@ -1242,8 +1242,8 @@ export default function StaffManagementSketch() {
         ))}
       </div>
 
-      {activeTab === "Directory" && <DirectoryTab />}
-      {activeTab === "Permissions" && <PermissionsTab />}
+      {activeTab === "Directory" && <DirectoryTab staffList={displayStaff} isLoading={isLoading} />}
+      {activeTab === "Permissions" && <PermissionsTab staffList={displayStaff} />}
       {activeTab === "Audit Log" && <AuditLogTab />}
     </div>
   );

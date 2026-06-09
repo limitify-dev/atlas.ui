@@ -163,7 +163,7 @@ export default function ClassroomBuilderManagementSketch() {
               Classroom Directory
             </h3>
             <p className="body-font text-xs text-zinc-400">
-              {yearClassrooms.length} classrooms in {activeYear.label}
+              {selectedSections.length} classrooms
             </p>
           </div>
 
@@ -173,7 +173,7 @@ export default function ClassroomBuilderManagementSketch() {
               open classroom details.
             </span>
             <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-zinc-600">
-              Year: {activeYear.label}
+              Year: {promotions?.items?.find(p => p.id === selectedPromotionId)?.name || "—"}
             </div>
           </div>
 
