@@ -379,13 +379,15 @@ function DirectoryTab({ staffList, isLoading }: { staffList: StaffRow[]; isLoadi
 
 type ModulePermission = Record<Module, AccessLevel>;
 
-const ROLE_PERMISSIONS: Record<PermRole, ModulePermission> = {
-  Admin:      { Dashboard: "full",  Students: "full",  Teachers: "full",  Staff: "full",  Finance: "full",  Library: "full",  Attendance: "full",  Reports: "full",  Settings: "full"  },
-  Academic:   { Dashboard: "read",  Students: "full",  Teachers: "read",  Staff: "none",  Finance: "none",  Library: "read",  Attendance: "full",  Reports: "read",  Settings: "none" },
-  Finance:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "full",  Library: "none",  Attendance: "none",  Reports: "read",  Settings: "none" },
-  Library:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "full",  Attendance: "none",  Reports: "none",  Settings: "none" },
-  Medical:    { Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "none",  Attendance: "read",  Reports: "none",  Settings: "none" },
-  Operations: { Dashboard: "read",  Students: "none",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "none",  Attendance: "none",  Reports: "none",  Settings: "none" },
+type RoleConfig = ModulePermission & { color: string; description: string };
+
+const ROLE_PERMISSIONS: Record<PermRole, RoleConfig> = {
+  Admin:      { color: "#406AAF", description: "Full access to all modules.",          Dashboard: "full",  Students: "full",  Teachers: "full",  Staff: "full",  Finance: "full",  Library: "full",  Attendance: "full",  Reports: "full",  Settings: "full"  },
+  Academic:   { color: "#427AB5", description: "Manages academic and student records.", Dashboard: "read",  Students: "full",  Teachers: "read",  Staff: "none",  Finance: "none",  Library: "read",  Attendance: "full",  Reports: "read",  Settings: "none" },
+  Finance:    { color: "#2E8C6A", description: "Handles fees and financial records.",   Dashboard: "read",  Students: "read",  Teachers: "none",  Staff: "none",  Finance: "full",  Library: "none",  Attendance: "none",  Reports: "read",  Settings: "none" },
+  Library:    { color: "#7C3AED", description: "Manages books and library transactions.", Dashboard: "read", Students: "read", Teachers: "none", Staff: "none",  Finance: "none",  Library: "full",  Attendance: "none",  Reports: "none",  Settings: "none" },
+  Medical:    { color: "#B45309", description: "Access to student health and attendance.", Dashboard: "read", Students: "read", Teachers: "none", Staff: "none", Finance: "none",  Library: "none",  Attendance: "read",  Reports: "none",  Settings: "none" },
+  Operations: { color: "#6B7280", description: "Operational and facilities access.",   Dashboard: "read",  Students: "none",  Teachers: "none",  Staff: "none",  Finance: "none",  Library: "none",  Attendance: "none",  Reports: "none",  Settings: "none" },
 };
 
 const PERM_ROLES = Object.keys(ROLE_PERMISSIONS) as PermRole[];
@@ -656,16 +658,16 @@ export default function StaffManagementSketch() {
   const staffRows: StaffRow[] = useMemo(() => {
     if (!apiStaff.length) return [];
     return apiStaff.map((s) => ({
-      id: s.employeeId || s.id,
+      id: s.id,
       name: `${s.firstName} ${s.lastName}`,
-      jobTitle: s.jobTitle || "Staff",
+      jobTitle: s.staffRole || "Staff",
       department: s.department || "—",
-      email: s.email || "—",
-      phone: s.phone || "—",
-      joiningDate: s.joinDate || "—",
-      status: (s.status === "ACTIVE" ? "Active" : s.status === "ON_LEAVE" ? "On Leave" : "Probation") as Status,
-      gender: (s.gender === "FEMALE" ? "Female" : "Male") as "Male" | "Female",
-      role: (s.role || "Admin") as PermRole,
+      email: s.user?.email || "—",
+      phone: s.user?.phone || "—",
+      joiningDate: s.joiningDate ? new Date(s.joiningDate).toLocaleDateString() : "—",
+      status: (s.user?.status === "ACTIVE" ? "Active" : s.user?.status === "ON_LEAVE" ? "On Leave" : "Active") as Status,
+      gender: "Male" as "Male" | "Female",   // Staff model has no gender field
+      role: (s.staffRole === "finance" ? "Finance" : s.staffRole === "library" ? "Library" : s.staffRole === "medical" ? "Medical" : s.staffRole === "operations" ? "Operations" : "Admin") as PermRole,
     }));
   }, [apiStaff]);
 
