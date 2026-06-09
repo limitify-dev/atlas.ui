@@ -5,45 +5,47 @@ import { CreditCard, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { api } from "@/lib/api";
 import SketchCard from "@/components/admin/common/SketchCard";
 
-interface Subscription {
-  tenantId: string;
-  tenantName?: string;
-  plan: string;
+interface TenantSub {
+  id: string;
+  name: string;
+  subscriptionPlan: string;
   status: string;
-  startDate: string;
-  endDate: string;
+  subscriptionStartDate?: string;
+  subscriptionEndDate?: string;
   maxStudents?: number;
   maxTeachers?: number;
-  usedStudents?: number;
-  usedTeachers?: number;
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  ACTIVE:   "bg-emerald-100 text-emerald-700",
-  TRIAL:    "bg-blue-100 text-blue-700",
-  EXPIRED:  "bg-rose-100 text-rose-700",
+  ACTIVE:    "bg-emerald-100 text-emerald-700",
+  TRIAL:     "bg-blue-100 text-blue-700",
+  EXPIRED:   "bg-rose-100 text-rose-700",
+  INACTIVE:  "bg-zinc-100 text-zinc-600",
   SUSPENDED: "bg-amber-100 text-amber-700",
 };
 
 export default function StudioSubscriptionsPage() {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [subscriptions, setSubscriptions] = useState<TenantSub[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "EXPIRED" | "TRIAL">("ALL");
 
   useEffect(() => {
-    api.get<any[]>("/subscriptions")
+    // Tenants carry subscription info directly on the model
+    api.get<any[]>("/tenants")
       .then((res) => setSubscriptions(Array.isArray(res.data) ? res.data : []))
       .catch(() => {})
       .finally(() => setIsLoading(false));
   }, []);
 
-  const filtered = subscriptions.filter((s) => filter === "ALL" || s.status === filter);
+  const filtered = subscriptions.filter((s) =>
+    filter === "ALL" || s.status === filter
+  );
 
   const counts = {
-    ALL: subscriptions.length,
-    ACTIVE: subscriptions.filter((s) => s.status === "ACTIVE").length,
-    TRIAL: subscriptions.filter((s) => s.status === "TRIAL").length,
-    EXPIRED: subscriptions.filter((s) => s.status === "EXPIRED").length,
+    ALL:     subscriptions.length,
+    ACTIVE:  subscriptions.filter((s) => s.status === "ACTIVE").length,
+    TRIAL:   subscriptions.filter((s) => s.status === "TRIAL").length,
+    EXPIRED: subscriptions.filter((s) => s.status === "EXPIRED" || s.status === "INACTIVE").length,
   };
 
   return (
@@ -90,36 +92,39 @@ export default function StudioSubscriptionsPage() {
               </thead>
               <tbody>
                 {filtered.map((s) => {
-                  const daysLeft = Math.ceil((new Date(s.endDate).getTime() - Date.now()) / 86400000);
+                  const endDate = s.subscriptionEndDate ? new Date(s.subscriptionEndDate) : null;
+                  const daysLeft = endDate ? Math.ceil((endDate.getTime() - Date.now()) / 86400000) : null;
                   return (
-                    <tr key={s.tenantId} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-[#1A1020]">{s.tenantName || s.tenantId.slice(0, 8)}</td>
-                      <td className="px-4 py-3 text-zinc-500">{s.plan}</td>
+                    <tr key={s.id} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
+                      <td className="px-4 py-3 font-medium text-[#1A1020]">{s.name}</td>
+                      <td className="px-4 py-3 text-zinc-500">{s.subscriptionPlan}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[s.status] || "bg-zinc-100 text-zinc-600"}`}>
                           {s.status === "ACTIVE" && <CheckCircle2 size={10} />}
-                          {s.status === "EXPIRED" && <AlertTriangle size={10} />}
+                          {(s.status === "EXPIRED" || s.status === "INACTIVE") && <AlertTriangle size={10} />}
                           {s.status === "TRIAL" && <Clock size={10} />}
                           {s.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={daysLeft < 0 ? "text-rose-600 font-semibold" : daysLeft < 30 ? "text-amber-600 font-semibold" : "text-zinc-500"}>
-                          {daysLeft < 0 ? `${Math.abs(daysLeft)}d ago` : `${daysLeft}d left`}
-                        </span>
+                        {daysLeft === null ? "—" : (
+                          <span className={daysLeft < 0 ? "text-rose-600 font-semibold" : daysLeft < 30 ? "text-amber-600 font-semibold" : "text-zinc-500"}>
+                            {daysLeft < 0 ? `${Math.abs(daysLeft)}d ago` : `${daysLeft}d left`}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
-                        {s.usedStudents ?? "—"} / {s.maxStudents ?? "∞"}
+                        {s.maxStudents ?? "∞"}
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
-                        {s.usedTeachers ?? "—"} / {s.maxTeachers ?? "∞"}
+                        {s.maxTeachers ?? "∞"}
                       </td>
                       <td className="px-4 py-3">
                         <button
                           onClick={async () => {
                             const days = prompt("Extend by how many days?");
                             if (!days || isNaN(Number(days))) return;
-                            await api.post(`/subscriptions/${s.tenantId}/extend`, { days: Number(days) });
+                            await api.post(`/subscriptions/${s.id}/extend`, { days: Number(days) });
                             window.location.reload();
                           }}
                           className="body-font text-xs font-medium text-[#406AAF] hover:underline"
