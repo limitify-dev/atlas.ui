@@ -5,13 +5,15 @@ export default function AcademicsActionButton({
   icon: Icon,
   children,
   tone = "soft",
+  onClick,
 }: {
   icon?: LucideIcon;
   children: React.ReactNode;
   tone?: "soft" | "dark";
+  onClick?: () => void;
 }) {
   return (
-    <button
+    <button onClick={onClick}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold body-font",
         tone === "dark"

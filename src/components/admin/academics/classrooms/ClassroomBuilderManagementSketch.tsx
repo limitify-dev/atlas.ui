@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, ArrowRightLeft, Plus, UserRoundCheck } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
@@ -11,11 +11,16 @@ import { useClassrooms } from "@/hooks/useClassrooms";
 export default function ClassroomBuilderManagementSketch() {
   const router = useRouter();
   const [promotionMode, setPromotionMode] = useState(false);
-  const { promotions, grades, sections, isLoading } = useClassrooms();
+  const [selectedPromotionId, setSelectedPromotionId] = useState<string>("");
+  const { promotions, grades, sections, isLoading } = useClassrooms(selectedPromotionId || undefined);
 
-  // Get the first promotion (academic year) as default
-  const defaultPromotionId = promotions?.items?.[0]?.id;
-  const [selectedPromotionId, setSelectedPromotionId] = useState(defaultPromotionId);
+  // Once promotions load, auto-select the first (non-archived) one
+  useEffect(() => {
+    if (!selectedPromotionId && promotions?.items?.length) {
+      const active = promotions.items.find((p) => !p.archived) ?? promotions.items[0];
+      setSelectedPromotionId(active.id);
+    }
+  }, [promotions, selectedPromotionId]);
 
   // Filter grades for selected promotion
   const selectedGrades = useMemo(() => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
 import {
   BookCheck,
   CalendarClock,
@@ -36,132 +37,65 @@ type AssessmentItem = {
 
 const termOptions = ["Term 1, 2026", "Term 2, 2026", "Term 3, 2026"];
 
-const initialAssessments: AssessmentItem[] = [
-  {
-    id: "ASM-001",
-    title: "S1 Mathematics Weekly Quiz 4",
-    term: "Term 2, 2026",
-    classLevel: "S1",
-    course: "Mathematics",
-    kind: "Formative",
-    method: "Quiz",
-    scheduledDate: "2026-05-07",
-    rebRegulated: false,
-    moderation: "Approved",
-    rubricText:
-      "Assess computational fluency, problem interpretation, and reasoning clarity.",
-    criteria: ["Accuracy", "Method", "Working steps"],
-    weight: 10,
-  },
-  {
-    id: "ASM-002",
-    title: "S2 Integrated Science Practical",
-    term: "Term 2, 2026",
-    classLevel: "S2",
-    course: "Integrated Science",
-    kind: "Formative",
-    method: "Practical",
-    scheduledDate: "2026-05-10",
-    rebRegulated: false,
-    moderation: "Pending",
-    rubricText:
-      "Evaluate experiment setup, safety compliance, observation quality, and conclusion.",
-    criteria: ["Setup", "Safety", "Observation notes", "Conclusion quality"],
-    weight: 15,
-  },
-  {
-    id: "ASM-003",
-    title: "S5 MCE Mid-Term Economics Test",
-    term: "Term 2, 2026",
-    classLevel: "S5 MCE",
-    course: "Economics",
-    kind: "Summative",
-    method: "CAT",
-    scheduledDate: "2026-05-18",
-    rebRegulated: true,
-    moderation: "Pending",
-    rubricText:
-      "Measure concept application, diagram accuracy, case analysis, and structured argument.",
-    criteria: ["Concept depth", "Application", "Data interpretation", "Argument quality"],
-    weight: 30,
-  },
-  {
-    id: "ASM-004",
-    title: "S5 MPC Physics Practical CAT",
-    term: "Term 2, 2026",
-    classLevel: "S5 MPC",
-    course: "Physics",
-    kind: "Summative",
-    method: "Practical CAT",
-    scheduledDate: "2026-05-22",
-    rebRegulated: true,
-    moderation: "Draft",
-    rubricText:
-      "Score practical method, measurement precision, graph interpretation, and inference.",
-    criteria: ["Method", "Precision", "Graph quality", "Inference"],
-    weight: 25,
-  },
-  {
-    id: "ASM-005",
-    title: "P4 English Comprehension",
-    term: "Term 2, 2026",
-    classLevel: "P4",
-    course: "English",
-    kind: "Formative",
-    method: "Written Assignment",
-    scheduledDate: "2026-05-09",
-    rebRegulated: false,
-    moderation: "Approved",
-    rubricText:
-      "Check vocabulary understanding, inference, grammar usage, and expression quality.",
-    criteria: ["Comprehension", "Vocabulary", "Grammar", "Expression"],
-    weight: 10,
-  },
-  {
-    id: "ASM-006",
-    title: "S6 MCE End-Term Economics Exam",
-    term: "Term 2, 2026",
-    classLevel: "S6 MCE",
-    course: "Economics",
-    kind: "Summative",
-    method: "Final Exam",
-    scheduledDate: "2026-06-18",
-    rebRegulated: true,
-    moderation: "Draft",
-    rubricText:
-      "Align to REB blueprint: knowledge, application, structured response, and policy context.",
-    criteria: ["Knowledge", "Application", "Structured response", "Policy context"],
-    weight: 60,
-  },
-];
-
-const rebRequiredChecks = [
-  "Blueprint alignment signed by HoD",
-  "Moderation before assessment date",
-  "Rubric attached and published",
-  "Evidence sheet template attached",
-];
-
-function moderationTone(state: ModerationState) {
-  if (state === "Approved") return "success" as const;
-  if (state === "Pending") return "warning" as const;
-  return "neutral" as const;
-}
-
-function kindTone(kind: AssessmentKind) {
-  return kind === "Formative" ? ("primary" as const) : ("danger" as const);
-}
-
 export default function AssessmentsSketch() {
-  const [assessments, setAssessments] = useState<AssessmentItem[]>(initialAssessments);
-  const [selectedTerm, setSelectedTerm] = useState(termOptions[1]);
+  const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedTerm, setSelectedTerm] = useState(termOptions[0]);
   const [selectedKind, setSelectedKind] = useState<"All" | AssessmentKind>("All");
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [courseQuery, setCourseQuery] = useState("");
-  const [selectedAssessmentId, setSelectedAssessmentId] = useState(initialAssessments[0]?.id ?? "");
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailVisible, setDetailVisible] = useState(false);
   const [newCriterion, setNewCriterion] = useState("");
+
+  // Load exams and assignments from API
+  useEffect(() => {
+    setIsLoading(true);
+    Promise.allSettled([
+      api.get<any[]>('/academics/exams'),
+      api.get<any[]>('/academics/assignments'),
+    ]).then(([examsResult, assignmentsResult]) => {
+      const exams = examsResult.status === 'fulfilled' && Array.isArray(examsResult.value.data)
+        ? examsResult.value.data.map((e: any) => ({
+            id: e.id,
+            title: e.title,
+            term: e.term || selectedTerm,
+            classLevel: e.grade?.name || e.gradeId || "Unknown",
+            course: e.subject?.name || "General",
+            kind: "Summative" as AssessmentKind,
+            method: "Exam",
+            scheduledDate: e.examDate || e.createdAt,
+            rebRegulated: false,
+            moderation: (e.status === 'PUBLISHED' ? 'Approved' : 'Draft') as ModerationState,
+            rubricText: e.description || "",
+            criteria: [],
+            weight: 100,
+          }))
+        : [];
+      const assignments = assignmentsResult.status === 'fulfilled' && Array.isArray(assignmentsResult.value.data)
+        ? assignmentsResult.value.data.map((a: any) => ({
+            id: a.id,
+            title: a.title,
+            term: a.term || selectedTerm,
+            classLevel: a.grade?.name || a.gradeId || "Unknown",
+            course: a.subject?.name || "General",
+            kind: "Formative" as AssessmentKind,
+            method: "Assignment",
+            scheduledDate: a.dueDate || a.createdAt,
+            rebRegulated: false,
+            moderation: "Draft" as ModerationState,
+            rubricText: a.description || "",
+            criteria: [],
+            weight: 10,
+          }))
+        : [];
+      const merged = [...exams, ...assignments];
+      setAssessments(merged);
+      if (merged.length > 0) setSelectedAssessmentId(merged[0].id);
+    }).finally(() => setIsLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const classOptions = useMemo(
     () => ["All Classes", ...Array.from(new Set(assessments.map((a) => a.classLevel))).sort()],
@@ -340,10 +274,12 @@ export default function AssessmentsSketch() {
                 </tr>
               </thead>
               <tbody>
-                {filteredAssessments.length === 0 ? (
+                {isLoading ? (
+                  <tr><td colSpan={7} className="px-4 py-8 text-center body-font text-sm text-zinc-400">Loading assessments…</td></tr>
+                ) : filteredAssessments.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-zinc-400">
-                      No assessments found for this filter set.
+                      No assessments found.
                     </td>
                   </tr>
                 ) : (

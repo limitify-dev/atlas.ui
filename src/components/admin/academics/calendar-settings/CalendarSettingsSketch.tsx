@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -14,27 +14,51 @@ import {
 import AcademicsActionButton from "@/components/admin/academics/shared/AcademicsActionButton";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import AcademicsStatusBadge from "@/components/admin/academics/shared/AcademicsStatusBadge";
+import { api } from "@/lib/api";
 
-type TermKey = "term1_2026" | "term2_2026" | "term3_2026";
+// ─── Helpers & sub-components ─────────────────────────────────────────────────
+
+function laneTone(state: LaneStatus) {
+  if (state === "open") return "bg-[#EEF4FB] text-[#406AAF]";
+  if (state === "risk") return "bg-amber-100 text-amber-700";
+  if (state === "locked") return "bg-emerald-100 text-emerald-700";
+  return "bg-zinc-100 text-zinc-500";
+}
+
+function AssigneeChip({ name }: { name: string }) {
+  const initials = name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  return (
+    <span title={name} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EEF4FB] body-font text-[10px] font-semibold text-[#406AAF]">
+      {initials}
+    </span>
+  );
+}
+
+function MilestoneStatusDot({ status }: { status: MilestoneItem["status"] }) {
+  const colors: Record<MilestoneItem["status"], string> = {
+    "Not Started": "bg-zinc-300",
+    "On Track": "bg-[#406AAF]",
+    "At Risk": "bg-amber-500",
+    "Overdue": "bg-rose-500",
+    "Done": "bg-emerald-500",
+  };
+  return <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${colors[status]}`} />;
+}
+
+// ─── API types ────────────────────────────────────────────────────────────────
+type AcademicTimeline = {
+  id: string;
+  name: string;
+  type: string;
+  academicYear: string;
+  term?: string | null;
+  startDate: string;
+  endDate: string;
+  status: 'DRAFT' | 'ACTIVE' | 'CLOSED' | 'CANCELLED';
+  description?: string | null;
+};
+
 type LaneStatus = "open" | "risk" | "locked" | "done";
-
-type TimelineCard = {
-  id: string;
-  title: string;
-  window: string;
-  owner: string;
-  scope: string;
-  statusLabel: string;
-  statusTone: "primary" | "warning" | "danger" | "success" | "neutral";
-};
-
-type SprintLane = {
-  id: string;
-  title: string;
-  subtitle: string;
-  state: LaneStatus;
-  cards: TimelineCard[];
-};
 
 type MilestoneItem = {
   id: string;
@@ -45,279 +69,83 @@ type MilestoneItem = {
   notes: string;
 };
 
-const termOptions: { value: TermKey; label: string }[] = [
-  { value: "term1_2026", label: "Term 1, 2026" },
-  { value: "term2_2026", label: "Term 2, 2026" },
-  { value: "term3_2026", label: "Term 3, 2026" },
-];
-
-const termMeta: Record<
-  TermKey,
-  {
-    rebVersion: string;
-    weekRange: string;
-    windowsLocked: number;
-    dueSoon: number;
-    overdue: number;
-  }
-> = {
-  term1_2026: {
-    rebVersion: "REB CBC v2025.1",
-    weekRange: "Week 1 - Week 12",
-    windowsLocked: 6,
-    dueSoon: 5,
-    overdue: 1,
-  },
-  term2_2026: {
-    rebVersion: "REB CBC v2025.2",
-    weekRange: "Week 1 - Week 12",
-    windowsLocked: 8,
-    dueSoon: 9,
-    overdue: 4,
-  },
-  term3_2026: {
-    rebVersion: "REB CBC v2025.2",
-    weekRange: "Week 1 - Week 12",
-    windowsLocked: 7,
-    dueSoon: 6,
-    overdue: 2,
-  },
-};
-
-const sprintLanes: SprintLane[] = [
-  {
-    id: "planned",
-    title: "Planned",
-    subtitle: "Configured windows",
-    state: "open",
-    cards: [
-      {
-        id: "TL-001",
-        title: "Term opens + Scheme sign-off",
-        window: "May 06 - May 08",
-        owner: "Academics Office",
-        scope: "S1-S6",
-        statusLabel: "Ready",
-        statusTone: "primary",
-      },
-      {
-        id: "TL-002",
-        title: "CAT Blueprint Setup",
-        window: "May 13 - May 15",
-        owner: "Exam Office",
-        scope: "S1-S6",
-        statusLabel: "Configured",
-        statusTone: "neutral",
-      },
-    ],
-  },
-  {
-    id: "active",
-    title: "Active Window",
-    subtitle: "Current execution",
-    state: "risk",
-    cards: [
-      {
-        id: "TL-014",
-        title: "Formative Checkpoint 60%",
-        window: "Jun 11 - Jun 18",
-        owner: "HoDs",
-        scope: "S1-S5",
-        statusLabel: "Due Soon",
-        statusTone: "warning",
-      },
-      {
-        id: "TL-017",
-        title: "CAT Moderation Pack",
-        window: "Jun 17 - Jun 20",
-        owner: "Science HoD",
-        scope: "S3-S6",
-        statusLabel: "At Risk",
-        statusTone: "danger",
-      },
-    ],
-  },
-  {
-    id: "review",
-    title: "Review & Approvals",
-    subtitle: "Pending sign-off",
-    state: "locked",
-    cards: [
-      {
-        id: "TL-021",
-        title: "Mid-term grade validation",
-        window: "Jun 20 - Jun 24",
-        owner: "Academic Committee",
-        scope: "S1-S6",
-        statusLabel: "Locked",
-        statusTone: "neutral",
-      },
-      {
-        id: "TL-022",
-        title: "Parent report publishing prep",
-        window: "Jun 24 - Jun 26",
-        owner: "Academic Office",
-        scope: "All classes",
-        statusLabel: "Awaiting unlock",
-        statusTone: "neutral",
-      },
-    ],
-  },
-  {
-    id: "published",
-    title: "Published",
-    subtitle: "Locked baseline windows",
-    state: "done",
-    cards: [
-      {
-        id: "TL-030",
-        title: "Term key dates baseline",
-        window: "Locked on May 02",
-        owner: "Admin",
-        scope: "S1-S6",
-        statusLabel: "Published",
-        statusTone: "success",
-      },
-    ],
-  },
-];
-
-function laneTone(state: LaneStatus) {
-  if (state === "open") return "bg-[#EEF4FB] text-[#406AAF]";
-  if (state === "risk") return "bg-amber-100 text-amber-700";
-  if (state === "locked") return "bg-zinc-200 text-zinc-700";
-  return "bg-emerald-100 text-emerald-700";
-}
-
-const weekGridRows = [
-  {
-    item: "Term Opening & Onboarding",
-    owner: "Academics Office",
-    weeks: ["active", "active", "", "", "", "", "", "", "", "", "", ""],
-  },
-  {
-    item: "CAT Preparation Window",
-    owner: "Exam Office",
-    weeks: ["", "", "active", "active", "", "", "", "", "", "", "", ""],
-  },
-  {
-    item: "Moderation & Review",
-    owner: "HoDs",
-    weeks: ["", "", "", "", "", "active", "active", "", "", "", "", ""],
-  },
-  {
-    item: "Progress Report Release",
-    owner: "Academic Office",
-    weeks: ["", "", "", "", "", "", "", "", "active", "active", "", ""],
-  },
-];
-
-const assigneeOptions = [
-  "Maths HoD",
-  "Science HoD",
-  "Languages HoD",
-  "Exam Office",
-  "Academic Office",
-  "Admin",
-];
-
-const initialMilestonesByWindow: Record<string, MilestoneItem[]> = {
-  "TL-001": [
-    {
-      id: "MS-001",
-      title: "Scheme of work signed",
-      due: "May 07, 2026",
-      assignee: "Maths HoD",
-      status: "Done",
-      notes: "Submitted and validated.",
-    },
-    {
-      id: "MS-002",
-      title: "Class onboarding checklist complete",
-      due: "May 08, 2026",
-      assignee: "Academic Office",
-      status: "On Track",
-      notes: "Missing 2 sections in S3.",
-    },
-  ],
-  "TL-017": [
-    {
-      id: "MS-021",
-      title: "Moderation rubric final draft",
-      due: "Jun 18, 2026",
-      assignee: "Science HoD",
-      status: "At Risk",
-      notes: "Waiting for two department submissions.",
-    },
-    {
-      id: "MS-022",
-      title: "CAT moderation panel assigned",
-      due: "Jun 19, 2026",
-      assignee: "Exam Office",
-      status: "Not Started",
-      notes: "",
-    },
-  ],
-};
-
-function MilestoneStatusDot({ status }: { status: MilestoneItem["status"] }) {
-  if (status === "Done")
-    return <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />;
-  if (status === "On Track")
-    return (
-      <div className="h-3.75 w-3.75 shrink-0 rounded-full border-[2.5px] border-[#427AB5] bg-[#EEF4FB]" />
-    );
-  if (status === "At Risk")
-    return (
-      <div className="h-3.75 w-3.75 shrink-0 rounded-full border-[2.5px] border-amber-400 bg-amber-50" />
-    );
-  if (status === "Overdue")
-    return (
-      <div className="h-3.75 w-3.75 shrink-0 rounded-full border-[2.5px] border-rose-500 bg-rose-50" />
-    );
-  return (
-    <div className="h-3.75 w-3.75 shrink-0 rounded-full border-2 border-zinc-300 bg-white" />
-  );
-}
-
-function AssigneeChip({ name }: { name: string }) {
-  const initials = name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-100 px-1.5 py-0.5 body-font text-[11px] text-zinc-600">
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-[8px] font-bold text-white">
-        {initials}
-      </span>
-      {name}
-    </span>
-  );
-}
-
 export default function CalendarSettingsSketch() {
   const milestoneCounter = useRef(200);
-  const [selectedTerm, setSelectedTerm] = useState<TermKey>("term2_2026");
+  const [timelines, setTimelines] = useState<AcademicTimeline[]>([]);
+  const [academicYears, setAcademicYears] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedYear, setSelectedYear] = useState<string>("");
+  const [selectedTerm, setSelectedTerm] = useState<string>("");
   const [isRulesDialogOpen, setIsRulesDialogOpen] = useState(false);
   const [selectedWindowId, setSelectedWindowId] = useState<string | null>(null);
   const [detailVisible, setDetailVisible] = useState(false);
-  const [milestonesByWindow, setMilestonesByWindow] = useState<
-    Record<string, MilestoneItem[]>
-  >(initialMilestonesByWindow);
+  const [milestonesByWindow, setMilestonesByWindow] = useState<Record<string, MilestoneItem[]>>({});
   const [showAddForm, setShowAddForm] = useState(false);
   const [newMilestoneTitle, setNewMilestoneTitle] = useState("");
   const [newMilestoneDue, setNewMilestoneDue] = useState("");
-  const [newMilestoneAssignee, setNewMilestoneAssignee] = useState(
-    assigneeOptions[0],
-  );
+  const [newMilestoneAssignee, setNewMilestoneAssignee] = useState("");
   const [newMilestoneNotes, setNewMilestoneNotes] = useState("");
+  // Create window form
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createType, setCreateType] = useState("GRADE_SUBMISSION");
+  const [createAcademicYear, setCreateAcademicYear] = useState("");
+  const [createTerm, setCreateTerm] = useState("");
+  const [createStart, setCreateStart] = useState("");
+  const [createEnd, setCreateEnd] = useState("");
+  const [createDesc, setCreateDesc] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const term = termMeta[selectedTerm];
-  const allWindowCards = sprintLanes.flatMap((l) => l.cards);
-  const selectedWindow =
-    allWindowCards.find((c) => c.id === selectedWindowId) ?? null;
+  // Load academic years and timelines
+  useEffect(() => {
+    setIsLoading(true);
+    api.get<string[]>('/academics/timelines/academic-years')
+      .then((res) => {
+        const years: string[] = Array.isArray(res.data) ? res.data : [];
+        setAcademicYears(years);
+        if (years.length > 0) {
+          setSelectedYear(years[0]);
+          setCreateAcademicYear(years[0]);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedYear) return;
+    api.get<AcademicTimeline[]>('/academics/timelines', { academicYear: selectedYear, term: selectedTerm || undefined })
+      .then((res) => {
+        const items = Array.isArray(res.data) ? res.data : [];
+        setTimelines(items);
+      })
+      .catch(() => setTimelines([]));
+  }, [selectedYear, selectedTerm]);
+
+  // Derive unique terms for selected year
+  const termsForYear = [...new Set(timelines.map((t) => t.term).filter(Boolean) as string[])].sort();
+
+  // Group timelines into lanes by status
+  const laneGroups: Record<LaneStatus, AcademicTimeline[]> = {
+    open: timelines.filter((t) => t.status === 'DRAFT'),
+    risk: [],
+    locked: timelines.filter((t) => t.status === 'ACTIVE'),
+    done: timelines.filter((t) => t.status === 'CLOSED' || t.status === 'CANCELLED'),
+  };
+
+  const statusCounts = {
+    locked: laneGroups.locked.length,
+    dueSoon: timelines.filter((t) => {
+      const end = new Date(t.endDate);
+      const diff = (end.getTime() - Date.now()) / 86400000;
+      return diff >= 0 && diff <= 7;
+    }).length,
+    overdue: timelines.filter((t) => new Date(t.endDate) < new Date() && t.status === 'ACTIVE').length,
+  };
+
+  const allTimelines = timelines;
+  const selectedWindow = allTimelines.find((c) => c.id === selectedWindowId) ?? null;
   const selectedWindowMilestones = selectedWindowId
     ? (milestonesByWindow[selectedWindowId] ?? [])
     : [];
@@ -345,7 +173,7 @@ export default function CalendarSettingsSketch() {
   const resetAddForm = () => {
     setNewMilestoneTitle("");
     setNewMilestoneDue("");
-    setNewMilestoneAssignee(assigneeOptions[0]);
+    setNewMilestoneAssignee("");
     setNewMilestoneNotes("");
   };
 
@@ -394,7 +222,7 @@ export default function CalendarSettingsSketch() {
               <Settings2 size={13} />
               Timeline Rules
             </button>
-            <AcademicsActionButton icon={Plus} tone="dark">
+            <AcademicsActionButton icon={Plus} tone="dark" onClick={() => setShowCreateForm(true)}>
               Add Timeline Window
             </AcademicsActionButton>
           </>
@@ -408,37 +236,42 @@ export default function CalendarSettingsSketch() {
           <section className="rounded-2xl bg-[#F8FAFD] p-4 sm:p-5">
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
               <div className="flex flex-wrap items-center gap-2">
-                <label className="sr-only" htmlFor="calendar-term-select">
-                  Select term
-                </label>
                 <select
-                  id="calendar-term-select"
-                  value={selectedTerm}
-                  onChange={(e) => setSelectedTerm(e.target.value as TermKey)}
-                  className="rounded-full border border-zinc-200 bg-white px-3 py-1 body-font text-xs font-semibold text-[#1A1020] outline-none focus:border-[#427AB5]"
+                  value={selectedYear}
+                  onChange={(e) => { setSelectedYear(e.target.value); setSelectedTerm(""); }}
+                  disabled={isLoading}
+                  className="rounded-full border border-zinc-200 bg-white px-3 py-1 body-font text-xs font-semibold text-[#1A1020] outline-none focus:border-[#427AB5] disabled:opacity-60"
                 >
-                  {termOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
+                  {academicYears.length === 0 && <option value="">No years found</option>}
+                  {academicYears.map((y) => (
+                    <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
-                <span className="rounded-full bg-white px-3 py-1 body-font text-xs text-zinc-600">
-                  {term.rebVersion}
-                </span>
+                {termsForYear.length > 0 && (
+                  <select
+                    value={selectedTerm}
+                    onChange={(e) => setSelectedTerm(e.target.value)}
+                    className="rounded-full border border-zinc-200 bg-white px-3 py-1 body-font text-xs font-semibold text-[#1A1020] outline-none focus:border-[#427AB5]"
+                  >
+                    <option value="">All terms</option>
+                    {termsForYear.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                )}
                 <span className="rounded-full bg-white px-3 py-1 body-font text-xs text-zinc-500">
-                  {term.weekRange}
+                  {timelines.length} window{timelines.length !== 1 ? "s" : ""}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-zinc-200 px-2.5 py-1 body-font text-[11px] font-semibold text-zinc-700">
-                  Locked windows: {term.windowsLocked}
+                  Active: {statusCounts.locked}
                 </span>
                 <span className="rounded-full bg-amber-100 px-2.5 py-1 body-font text-[11px] font-semibold text-amber-700">
-                  Due soon: {term.dueSoon}
+                  Due soon: {statusCounts.dueSoon}
                 </span>
                 <span className="rounded-full bg-rose-100 px-2.5 py-1 body-font text-[11px] font-semibold text-rose-700">
-                  Overdue: {term.overdue}
+                  Overdue: {statusCounts.overdue}
                 </span>
               </div>
             </div>
@@ -452,74 +285,83 @@ export default function CalendarSettingsSketch() {
                   Term Timeline Board
                 </h2>
                 <p className="body-font mt-1 text-xs text-zinc-500">
-                  Drag-style lane organization inspired by sprint boards.
+                  Academic windows grouped by status.
                 </p>
               </div>
               <AcademicsStatusBadge tone="neutral">
-                Baseline lock enabled
+                {isLoading ? "Loading..." : `${timelines.length} windows`}
               </AcademicsStatusBadge>
             </div>
 
-            <div className="overflow-x-auto pb-1">
-              <div className="grid min-w-240 grid-cols-4 gap-3">
-                {sprintLanes.map((lane) => (
-                  <article
-                    key={lane.id}
-                    className="rounded-xl bg-[#F8FAFD] p-3"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div>
-                        <h3 className="atlas-font text-sm font-black text-[#1A1020]">
-                          {lane.title}
-                        </h3>
-                        <p className="body-font text-[11px] text-zinc-500">
-                          {lane.subtitle}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-2 py-1 body-font text-[10px] font-semibold ${laneTone(lane.state)}`}
-                      >
-                        {lane.state === "open"
-                          ? "Open"
-                          : lane.state === "risk"
-                            ? "Attention"
-                            : lane.state === "locked"
-                              ? "Locked"
-                              : "Done"}
-                      </span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {lane.cards.map((card) => (
-                        <button
-                          key={card.id}
-                          onClick={() => openDetail(card.id)}
-                          className="w-full rounded-lg bg-white p-2.5 text-left transition-colors hover:bg-[#EEF4FB]"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="body-font text-xs font-semibold text-[#1A1020]">
-                              {card.title}
-                            </p>
-                            <AcademicsStatusBadge tone={card.statusTone}>
-                              {card.statusLabel}
-                            </AcademicsStatusBadge>
-                          </div>
-                          <p className="body-font mt-1 text-[11px] text-zinc-500">
-                            {card.id}
-                          </p>
-                          <p className="body-font mt-1 text-[11px] text-zinc-500">
-                            {card.window}
-                          </p>
-                          <p className="body-font text-[11px] text-zinc-500">
-                            {card.owner} · {card.scope}
-                          </p>
-                        </button>
-                      ))}
-                    </div>
-                  </article>
-                ))}
+            {isLoading ? (
+              <p className="py-8 text-center body-font text-sm text-zinc-400">Loading timelines…</p>
+            ) : timelines.length === 0 ? (
+              <div className="py-12 text-center">
+                <p className="body-font text-sm text-zinc-400">No timeline windows for this year.</p>
+                <button
+                  onClick={() => setShowCreateForm(true)}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white"
+                >
+                  <Plus size={13} /> Add first window
+                </button>
               </div>
-            </div>
+            ) : (
+              <div className="overflow-x-auto pb-1">
+                <div className="grid min-w-240 grid-cols-3 gap-3">
+                  {(
+                    [
+                      { id: "draft", title: "Draft", subtitle: "Planned windows", state: "open" as LaneStatus, items: laneGroups.open },
+                      { id: "active", title: "Active", subtitle: "Open & enforceable", state: "locked" as LaneStatus, items: laneGroups.locked },
+                      { id: "closed", title: "Closed / Cancelled", subtitle: "Completed windows", state: "done" as LaneStatus, items: laneGroups.done },
+                    ] as const
+                  ).map((lane) => (
+                    <article key={lane.id} className="rounded-xl bg-[#F8FAFD] p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="atlas-font text-sm font-black text-[#1A1020]">{lane.title}</h3>
+                          <p className="body-font text-[11px] text-zinc-500">{lane.subtitle}</p>
+                        </div>
+                        <span className={`rounded-full px-2 py-1 body-font text-[10px] font-semibold ${laneTone(lane.state)}`}>
+                          {lane.items.length}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {lane.items.length === 0 && (
+                          <p className="py-4 text-center body-font text-[11px] text-zinc-400">No windows</p>
+                        )}
+                        {lane.items.map((window) => {
+                          const start = new Date(window.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+                          const end = new Date(window.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+                          const tone: "success" | "primary" | "neutral" | "warning" | "danger" =
+                            window.status === "ACTIVE" ? "success"
+                            : window.status === "DRAFT" ? "primary"
+                            : window.status === "CANCELLED" ? "danger"
+                            : "neutral";
+                          return (
+                            <button
+                              key={window.id}
+                              onClick={() => openDetail(window.id)}
+                              className="w-full rounded-lg bg-white p-2.5 text-left transition-colors hover:bg-[#EEF4FB]"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="body-font text-xs font-semibold text-[#1A1020]">{window.name}</p>
+                                <AcademicsStatusBadge tone={tone}>{window.status}</AcademicsStatusBadge>
+                              </div>
+                              <p className="body-font mt-1 text-[11px] text-zinc-500">{window.type}</p>
+                              <p className="body-font mt-0.5 text-[11px] text-zinc-500">{start} – {end}</p>
+                              {window.term && (
+                                <p className="body-font text-[11px] text-zinc-400">{window.term}</p>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         </>
       ) : null}
@@ -528,35 +370,53 @@ export default function CalendarSettingsSketch() {
       {detailOpen && selectedWindow ? (
         <section
           className={`rounded-2xl bg-white p-5 sm:p-6 transition-all duration-200 ease-out ${
-            detailVisible
-              ? "opacity-100 translate-y-0"
-              : "opacity-0 translate-y-3"
+            detailVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
           }`}
         >
           {/* Page header */}
           <div className="mb-6 border-b border-zinc-200/80 pb-5">
             <div className="mb-3">
-              <button
-                onClick={closeDetail}
-                className="body-font text-xs font-semibold text-zinc-400 transition-colors hover:text-[#1A1020]"
-              >
-                {selectedWindow.id}
+              <button onClick={closeDetail} className="body-font text-xs font-semibold text-zinc-400 transition-colors hover:text-[#1A1020]">
+                ← Back to board
               </button>
             </div>
 
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="atlas-font text-xl font-black tracking-tight text-[#1A1020]">
-                  {selectedWindow.title}
+                  {selectedWindow.name}
                 </h2>
                 <p className="body-font mt-1 text-xs text-zinc-500">
-                  {selectedWindow.window} &middot; {selectedWindow.owner}{" "}
-                  &middot; {selectedWindow.scope}
+                  {new Date(selectedWindow.startDate).toLocaleDateString()} – {new Date(selectedWindow.endDate).toLocaleDateString()}
+                  {selectedWindow.term ? ` · ${selectedWindow.term}` : ""}
+                  {selectedWindow.description ? ` · ${selectedWindow.description}` : ""}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <AcademicsStatusBadge tone={selectedWindow.statusTone}>
-                  {selectedWindow.statusLabel}
+                {selectedWindow.status === 'DRAFT' && (
+                  <button
+                    onClick={async () => {
+                      await api.patch(`/academics/timelines/${selectedWindow.id}/activate`, {});
+                      setTimelines((prev) => prev.map((t) => t.id === selectedWindow.id ? { ...t, status: 'ACTIVE' as const } : t));
+                    }}
+                    className="rounded-md bg-emerald-600 px-2.5 py-1.5 body-font text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Activate
+                  </button>
+                )}
+                {selectedWindow.status === 'ACTIVE' && (
+                  <button
+                    onClick={async () => {
+                      await api.patch(`/academics/timelines/${selectedWindow.id}/close`, {});
+                      setTimelines((prev) => prev.map((t) => t.id === selectedWindow.id ? { ...t, status: 'CLOSED' as const } : t));
+                    }}
+                    className="rounded-md bg-zinc-700 px-2.5 py-1.5 body-font text-xs font-semibold text-white hover:bg-zinc-800"
+                  >
+                    Close
+                  </button>
+                )}
+                <AcademicsStatusBadge tone={selectedWindow.status === 'ACTIVE' ? 'success' : selectedWindow.status === 'DRAFT' ? 'primary' : selectedWindow.status === 'CANCELLED' ? 'danger' : 'neutral'}>
+                  {selectedWindow.status}
                 </AcademicsStatusBadge>
                 <button
                   onClick={closeDetail}
@@ -659,17 +519,10 @@ export default function CalendarSettingsSketch() {
                       />
                       <select
                         value={newMilestoneAssignee}
-                        onChange={(e) =>
-                          setNewMilestoneAssignee(e.target.value)
-                        }
+                        onChange={(e) => setNewMilestoneAssignee(e.target.value)}
+                        placeholder="Assignee name"
                         className="rounded-md border border-zinc-200 px-2.5 py-1.5 body-font text-xs text-zinc-600 outline-none focus:border-[#427AB5]"
-                      >
-                        {assigneeOptions.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <textarea
                       value={newMilestoneNotes}
@@ -716,145 +569,121 @@ export default function CalendarSettingsSketch() {
                 </p>
                 <div className="space-y-3 body-font text-xs">
                   <div>
-                    <p className="text-zinc-400">Owner</p>
-                    <p className="mt-0.5 font-medium text-[#1A1020]">
-                      {selectedWindow.owner}
-                    </p>
+                    <p className="text-zinc-400">Type</p>
+                    <p className="mt-0.5 font-medium text-[#1A1020]">{selectedWindow.type}</p>
                   </div>
                   <div>
-                    <p className="text-zinc-400">Scope</p>
-                    <p className="mt-0.5 font-medium text-[#1A1020]">
-                      {selectedWindow.scope}
-                    </p>
+                    <p className="text-zinc-400">Academic Year</p>
+                    <p className="mt-0.5 font-medium text-[#1A1020]">{selectedWindow.academicYear}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Term</p>
+                    <p className="mt-0.5 font-medium text-[#1A1020]">{selectedWindow.term || "—"}</p>
                   </div>
                   <div>
                     <p className="text-zinc-400">Window</p>
                     <p className="mt-0.5 font-medium text-[#1A1020]">
-                      {selectedWindow.window}
+                      {new Date(selectedWindow.startDate).toLocaleDateString()} – {new Date(selectedWindow.endDate).toLocaleDateString()}
                     </p>
                   </div>
                   <div>
                     <p className="text-zinc-400">Status</p>
                     <div className="mt-1">
-                      <AcademicsStatusBadge tone={selectedWindow.statusTone}>
-                        {selectedWindow.statusLabel}
+                      <AcademicsStatusBadge tone={selectedWindow.status === 'ACTIVE' ? 'success' : selectedWindow.status === 'DRAFT' ? 'primary' : 'neutral'}>
+                        {selectedWindow.status}
                       </AcademicsStatusBadge>
                     </div>
                   </div>
                 </div>
               </div>
-
-              <div className="rounded-xl border border-zinc-100 bg-[#F8FAFD] p-4">
-                <p className="atlas-font mb-3 text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                  Members
-                </p>
-                {uniqueMembers.length > 0 ? (
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {uniqueMembers.map((member) => (
-                      <AssigneeChip key={member} name={member} />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mb-3 body-font text-xs text-zinc-400">
-                    No members assigned yet.
-                  </p>
-                )}
-                <button className="inline-flex items-center gap-1.5 body-font text-xs text-zinc-400 transition-colors hover:text-zinc-600">
-                  <Plus size={12} />
-                  Assign member
-                </button>
-              </div>
             </div>
           </div>
         </section>
       ) : null}
 
-      {/* Calendar grid — board view only */}
-      {!detailOpen ? (
-        <section className="rounded-2xl bg-white p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-3">
-            <div>
-              <h2 className="atlas-font text-lg font-black tracking-tight text-[#1A1020]">
-                Locked Calendar Grid
-              </h2>
-              <p className="body-font mt-1 text-xs text-zinc-500">
-                Week-by-week term windows with lock-safe baseline timeline.
-              </p>
+      {/* Create timeline window dialog */}
+      {showCreateForm && (
+        <div className="fixed inset-0 z-50 bg-[#1A1020]/45 p-4 sm:p-6" onClick={() => setShowCreateForm(false)}>
+          <div className="mx-auto max-w-xl rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-start justify-between gap-3 border-b border-zinc-200/80 pb-3">
+              <h3 className="atlas-font text-lg font-black tracking-tight text-[#1A1020]">New Timeline Window</h3>
+              <button onClick={() => setShowCreateForm(false)} className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:bg-zinc-50"><X size={13} /></button>
             </div>
-            <div className="flex items-center gap-2">
-              <AcademicsStatusBadge tone="primary">
-                Sprint View
-              </AcademicsStatusBadge>
-              <AcademicsStatusBadge tone="neutral">
-                12-week timeline
-              </AcademicsStatusBadge>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-240 body-font text-xs">
-              <thead>
-                <tr className="text-left text-zinc-400">
-                  <th className="px-3 py-2 font-medium">Timeline Item</th>
-                  <th className="px-3 py-2 font-medium">Owner</th>
-                  {Array.from({ length: 12 }, (_, i) => (
-                    <th key={i} className="px-2 py-2 text-center font-medium">
-                      W{i + 1}
-                    </th>
+            {saveError && <p className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 body-font text-xs text-rose-700">{saveError}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="body-font text-xs text-zinc-500">Name</label>
+                <input value={createName} onChange={(e) => setCreateName(e.target.value)} placeholder="e.g. Term 1 Grade Submission" className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">Type</label>
+                <select value={createType} onChange={(e) => setCreateType(e.target.value)} className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]">
+                  {["GRADE_SUBMISSION","EXAM_SCHEDULING","TIMETABLE_EDITING","REPORT_PUBLISHING","ENROLLMENT","GENERAL"].map((t) => (
+                    <option key={t} value={t}>{t.replace(/_/g," ")}</option>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {weekGridRows.map((row) => (
-                  <tr
-                    key={row.item}
-                    className="border-t border-zinc-200/80 text-[#1A1020]"
-                  >
-                    <td className="px-3 py-2.5 font-medium">{row.item}</td>
-                    <td className="px-3 py-2.5 text-zinc-500">{row.owner}</td>
-                    {row.weeks.map((state, idx) => (
-                      <td key={idx} className="px-1.5 py-2">
-                        <div
-                          className={`h-6 rounded-md ${
-                            state === "active" ? "bg-[#406AAF]" : "bg-zinc-100"
-                          }`}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </select>
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">Academic Year</label>
+                <input value={createAcademicYear} onChange={(e) => setCreateAcademicYear(e.target.value)} placeholder="e.g. 2025-2026" className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">Term (optional)</label>
+                <input value={createTerm} onChange={(e) => setCreateTerm(e.target.value)} placeholder="e.g. T1" className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">Start Date</label>
+                <input type="date" value={createStart} onChange={(e) => setCreateStart(e.target.value)} className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              </div>
+              <div>
+                <label className="body-font text-xs text-zinc-500">End Date</label>
+                <input type="date" value={createEnd} onChange={(e) => setCreateEnd(e.target.value)} className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="body-font text-xs text-zinc-500">Description (optional)</label>
+                <textarea value={createDesc} onChange={(e) => setCreateDesc(e.target.value)} rows={2} className="mt-1 w-full rounded-md border border-zinc-200 px-2.5 py-2 body-font text-sm resize-none outline-none focus:border-[#406AAF]" />
+              </div>
+            </div>
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                disabled={isSaving}
+                onClick={async () => {
+                  if (!createName.trim() || !createAcademicYear || !createStart || !createEnd) {
+                    setSaveError("Name, academic year, start and end dates are required.");
+                    return;
+                  }
+                  setSaveError(""); setIsSaving(true);
+                  try {
+                    const res = await api.post<AcademicTimeline>('/academics/timelines', {
+                      name: createName.trim(),
+                      type: createType,
+                      academicYear: createAcademicYear,
+                      term: createTerm || undefined,
+                      startDate: new Date(createStart).toISOString(),
+                      endDate: new Date(createEnd).toISOString(),
+                      description: createDesc || undefined,
+                    });
+                    setTimelines((prev) => [...prev, res.data]);
+                    if (!academicYears.includes(createAcademicYear)) {
+                      setAcademicYears((prev) => [...prev, createAcademicYear]);
+                    }
+                    setShowCreateForm(false);
+                    setCreateName(""); setCreateTerm(""); setCreateStart(""); setCreateEnd(""); setCreateDesc("");
+                  } catch (err) {
+                    setSaveError(err instanceof Error ? err.message : "Failed to create window.");
+                  } finally {
+                    setIsSaving(false);
+                  }
+                }}
+                className="rounded-md bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {isSaving ? "Creating…" : "Create Window"}
+              </button>
+              <button onClick={() => setShowCreateForm(false)} className="rounded-md border border-zinc-200 px-3 py-2 body-font text-xs text-zinc-600 hover:bg-zinc-50">Cancel</button>
+            </div>
           </div>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-4">
-            <div className="rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
-              <div className="inline-flex items-center gap-1.5">
-                <CalendarDays size={13} className="text-[#406AAF]" />
-                Baseline windows
-              </div>
-            </div>
-            <div className="rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
-              <div className="inline-flex items-center gap-1.5">
-                <Lock size={13} className="text-zinc-700" />
-                Lock enforced
-              </div>
-            </div>
-            <div className="rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
-              <div className="inline-flex items-center gap-1.5">
-                <AlertTriangle size={13} className="text-amber-600" />
-                Risk signal active
-              </div>
-            </div>
-            <div className="rounded-lg bg-zinc-50 px-3 py-2 body-font text-xs text-zinc-600">
-              <div className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={13} className="text-emerald-700" />
-                Publish-ready windows
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : null}
+        </div>
+      )}
 
       {/* Timeline Rules dialog */}
       {isRulesDialogOpen ? (

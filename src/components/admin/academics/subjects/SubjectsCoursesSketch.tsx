@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
 import {
   FileSpreadsheet,
   Plus,
@@ -56,122 +57,26 @@ type TermOffering = {
   notes: string;
 };
 
-const initialCourses: Course[] = [
-  {
-    code: "CRS-2026-001",
-    name: "Mathematics",
-    levelBand: "Cross-Level",
-    department: "Sciences",
-    isCore: true,
-    pathwayTags: "General",
-    defaultPeriods: 6,
-    materialCategory: "Core Textbook",
-    source: "Excel",
-  },
-  {
-    code: "CRS-2026-002",
-    name: "English Language",
-    levelBand: "Cross-Level",
-    department: "Languages",
-    isCore: true,
-    pathwayTags: "General",
-    defaultPeriods: 5,
-    materialCategory: "Core Textbook",
-    source: "Excel",
-  },
-  {
-    code: "CRS-2026-003",
-    name: "Integrated Science",
-    levelBand: "O-Level",
-    department: "Sciences",
-    isCore: true,
-    pathwayTags: "Foundation",
-    defaultPeriods: 4,
-    materialCategory: "Lab + Textbook",
-    source: "Excel",
-  },
-  {
-    code: "CRS-2026-004",
-    name: "Fine Arts",
-    levelBand: "Primary",
-    department: "Arts",
-    isCore: false,
-    pathwayTags: "Creative",
-    defaultPeriods: 3,
-    materialCategory: "Studio Materials",
-    source: "Manual",
-  },
-  {
-    code: "CRS-2026-005",
-    name: "Economics",
-    levelBand: "A-Level",
-    department: "Business",
-    isCore: false,
-    pathwayTags: "MCE",
-    defaultPeriods: 4,
-    materialCategory: "Workbook",
-    source: "Excel",
-  },
-];
-
-const initialClassStreams: ClassStream[] = [
-  {
-    id: "CLS-001",
-    category: "Primary",
-    stage: "Primary",
-    className: "P4 North",
-    stream: "",
-    model: "General",
-    combination: undefined,
-    courseCodes: ["CRS-2026-001", "CRS-2026-002", "CRS-2026-004"],
-  },
-  {
-    id: "CLS-002",
-    category: "Secondary",
-    stage: "Ordinary Level",
-    className: "S2",
-    stream: "",
-    model: "Foundation",
-    combination: undefined,
-    courseCodes: [],
-  },
-  {
-    id: "CLS-003",
-    category: "Secondary",
-    stage: "Advanced Level",
-    className: "S5 MCE A",
-    stream: "MCE",
-    model: "Combination",
-    combination: "MCE",
-    courseCodes: ["CRS-2026-001", "CRS-2026-002", "CRS-2026-005"],
-  },
-];
-
-const termOptions = ["Term 1, 2026", "Term 2, 2026", "Term 3, 2026"];
-
-interface SubjectsCoursesSketchProps {
+type SubjectsCoursesSketchProps = {
   initialTab?: BuilderTab;
   lockedTab?: BuilderTab;
   title?: string;
   subtitle?: string;
   breadcrumbs?: string[];
+};
+
+const termOptions = ["Term 1, 2026", "Term 2, 2026", "Term 3, 2026"];
+
+function getClassLevel(className: string) {
+  return className.split(" ").slice(0, 2).join(" ");
 }
 
 function nextCourseCode(courses: Course[]) {
-  const nextNum = courses.length + 1;
-  return `CRS-2026-${String(nextNum).padStart(3, "0")}`;
+  return `CRS-${String(courses.length + 1).padStart(3, "0")}`;
 }
 
-function nextClassCode(classes: ClassStream[]) {
-  const nextNum = classes.length + 1;
-  return `CLS-${String(nextNum).padStart(3, "0")}`;
-}
-
-function getClassLevel(className: string) {
-  const cleaned = className.trim().toUpperCase();
-  const match = cleaned.match(/(P\d+|S\d+)/);
-  if (match) return match[1];
-  return cleaned.split(/\s+/)[0] || "UNSPECIFIED";
+function nextClassCode(classStreams: ClassStream[]) {
+  return `CLS-${String(classStreams.length + 1).padStart(3, "0")}`;
 }
 
 export default function SubjectsCoursesSketch({
@@ -182,11 +87,57 @@ export default function SubjectsCoursesSketch({
   breadcrumbs,
 }: SubjectsCoursesSketchProps) {
   const [activeTab, setActiveTab] = useState<BuilderTab>(lockedTab ?? initialTab);
-  const [courses, setCourses] = useState<Course[]>(initialCourses);
-  const [classStreams, setClassStreams] =
-    useState<ClassStream[]>(initialClassStreams);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [isLoadingCourses, setIsLoadingCourses] = useState(true);
+  const [classStreams, setClassStreams] = useState<ClassStream[]>([]);
   const [offerings, setOfferings] = useState<TermOffering[]>([]);
   const [selectedTerm, setSelectedTerm] = useState(termOptions[1]);
+
+  // Load subjects from API (maps to Courses in the UI)
+  useEffect(() => {
+    setIsLoadingCourses(true);
+    api.get<any[]>('/subjects')
+      .then((res) => {
+        const items: any[] = Array.isArray(res.data) ? res.data : [];
+        setCourses(items.map((s) => ({
+          code: s.code || s.id.slice(0, 8).toUpperCase(),
+          name: s.name,
+          levelBand: (s.grade?.name ? "Cross-Level" : "Cross-Level") as CourseLevelBand,
+          department: s.department || "General",
+          isCore: s.isCore ?? true,
+          pathwayTags: s.pathwayTags || "General",
+          defaultPeriods: s.periodsPerWeek || 4,
+          materialCategory: s.materialCategory || "Core Textbook",
+          source: "Manual" as const,
+        })));
+        // Load academics courses (broader)
+        return api.get<any[]>('/academics/courses');
+      })
+      .then((res) => {
+        const items: any[] = Array.isArray(res.data) ? res.data : [];
+        if (items.length > 0) {
+          setCourses((prev) => {
+            const names = new Set(prev.map((c) => c.name));
+            const extra = items
+              .filter((c) => !names.has(c.name || c.title))
+              .map((c) => ({
+                code: c.code || c.id.slice(0, 8).toUpperCase(),
+                name: c.name || c.title,
+                levelBand: "Cross-Level" as CourseLevelBand,
+                department: c.department || "General",
+                isCore: c.isCore ?? false,
+                pathwayTags: c.pathwayTags || "General",
+                defaultPeriods: c.periodsPerWeek || 4,
+                materialCategory: "Core Textbook",
+                source: "Manual" as const,
+              }));
+            return [...prev, ...extra];
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoadingCourses(false));
+  }, []);
 
   const [showCourseForm, setShowCourseForm] = useState(false);
   const [newCourseName, setNewCourseName] = useState("");
@@ -625,6 +576,12 @@ export default function SubjectsCoursesSketch({
                   </tr>
                 </thead>
                 <tbody>
+                  {isLoadingCourses && (
+                    <tr><td colSpan={8} className="py-8 text-center body-font text-sm text-zinc-400">Loading subjects…</td></tr>
+                  )}
+                  {!isLoadingCourses && courses.length === 0 && (
+                    <tr><td colSpan={8} className="py-8 text-center body-font text-sm text-zinc-400">No subjects found.</td></tr>
+                  )}
                   {courses.map((course) => (
                     <tr
                       key={course.code}
