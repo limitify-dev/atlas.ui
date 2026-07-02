@@ -1,37 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Building2, Plus, Search, ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Building2, Plus, Search, ChevronRight, Upload, X } from "lucide-react";
 import { api } from "@/lib/api";
-import SketchCard from "@/components/admin/common/SketchCard";
 
 interface Tenant {
   id: string;
   name: string;
   slug: string;
-  email?: string;
-  phone?: string;
   logo?: string;
   brandColor?: string;
+  email?: string;
+  phone?: string;
   timezone?: string;
+  status: string;
   createdAt: string;
+  studioSubscription?: { plan: string; status: string };
+  _count?: { users: number; teachers: number };
 }
+
+const STATUS_CONFIG: Record<string, { bg: string; text: string }> = {
+  ACTIVE:    { bg: "bg-emerald-50",  text: "text-emerald-700" },
+  TRIAL:     { bg: "bg-blue-50",     text: "text-blue-700" },
+  SUSPENDED: { bg: "bg-amber-50",    text: "text-amber-700" },
+  CANCELLED: { bg: "bg-zinc-100",    text: "text-zinc-500" },
+};
 
 export default function StudioTenantsPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [showCreate, setShowCreate] = useState(false);
-  const [formName, setFormName] = useState("");
-  const [formSlug, setFormSlug] = useState("");
-  const [formEmail, setFormEmail] = useState("");
+  const [form, setForm] = useState({
+    name: "", slug: "", adminEmail: "",
+    plan: "BASIC", trialDays: "30",
+  });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
   const load = () => {
     setIsLoading(true);
     api.get<any>("/studio/tenants")
-      .then((res) => setTenants(Array.isArray(res.data) ? res.data : []))
+      .then((r) => setTenants(Array.isArray(r.data) ? r.data : []))
       .catch(() => {})
       .finally(() => setIsLoading(false));
   };
@@ -39,136 +52,304 @@ export default function StudioTenantsPage() {
   useEffect(() => { load(); }, []);
 
   const filtered = tenants.filter((t) =>
-    !query || t.name.toLowerCase().includes(query.toLowerCase()) || t.slug.toLowerCase().includes(query.toLowerCase())
+    !query ||
+    t.name.toLowerCase().includes(query.toLowerCase()) ||
+    t.slug.toLowerCase().includes(query.toLowerCase())
   );
 
+  function handleLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoFile(file);
+    setLogoPreview(URL.createObjectURL(file));
+  }
+
+  function clearLogo() {
+    setLogoFile(null);
+    setLogoPreview(null);
+    if (logoInputRef.current) logoInputRef.current.value = "";
+  }
+
+  function resetCreate() {
+    setShowCreate(false);
+    setForm({ name: "", slug: "", adminEmail: "", plan: "BASIC", trialDays: "30" });
+    clearLogo();
+    setSaveError("");
+  }
+
   async function handleCreate() {
-    if (!formName.trim() || !formSlug.trim()) {
+    if (!form.name.trim() || !form.slug.trim()) {
       setSaveError("Name and slug are required.");
       return;
     }
     setIsSaving(true);
     setSaveError("");
     try {
-      await api.post("/studio/tenants", {
-        name: formName.trim(),
-        slug: formSlug.trim().toLowerCase().replace(/\s+/g, "-"),
-        adminEmail: formEmail.trim() || undefined,
+      const res = await api.post<{ tenant: { id: string } }>("/studio/tenants", {
+        name: form.name.trim(),
+        slug: form.slug.trim().toLowerCase().replace(/\s+/g, "-"),
+        adminEmail: form.adminEmail.trim() || undefined,
+        plan: form.plan,
+        trialDays: parseInt(form.trialDays) || 30,
       });
-      setShowCreate(false);
-      setFormName(""); setFormSlug(""); setFormEmail("");
+
+      // Upload logo if selected
+      if (logoFile) {
+        const tenantId = res.data?.tenant?.id;
+        if (tenantId) {
+          const fd = new FormData();
+          fd.append("logoFile", logoFile);
+          await api.patch(`/studio/tenants/${tenantId}`, fd);
+        }
+      }
+
+      resetCreate();
       load();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Failed to create tenant.");
+    } catch {
+      setSaveError("Failed to create tenant.");
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-4">
+    <div className="max-w-5xl space-y-5">
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="atlas-font text-xl font-black tracking-tight text-[#1A1020]">Tenants</h1>
-          <p className="body-font mt-0.5 text-sm text-zinc-500">Schools subscribed to Atlas.</p>
+          <h1 className="atlas-font text-xl font-black text-[#1A1020] tracking-tight">Tenants</h1>
+          <p className="body-font text-sm text-zinc-400 mt-0.5">Schools subscribed to Atlas.</p>
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F0A18] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-90 transition-opacity"
         >
-          <Plus size={13} /> New Tenant
+          <Plus size={12} /> New Tenant
         </button>
       </div>
 
       {/* Create form */}
       {showCreate && (
-        <SketchCard title="Create Tenant" className="bg-white rounded-xl">
-          {saveError && <p className="mb-3 body-font text-xs text-rose-600">{saveError}</p>}
-          <div className="grid gap-3 sm:grid-cols-3">
+        <div className="bg-white border border-zinc-100 rounded-xl p-5">
+          <p className="body-font text-xs font-semibold text-zinc-500 mb-3 uppercase tracking-wider">Register Tenant</p>
+          {saveError && <p className="body-font text-xs text-rose-600 mb-3">{saveError}</p>}
+
+          {/* Logo upload */}
+          <div className="mb-4 flex items-center gap-4">
+            <div className="shrink-0">
+              {logoPreview ? (
+                <div className="relative h-14 w-14">
+                  <img src={logoPreview} alt="Logo preview" className="h-14 w-14 rounded-xl object-cover border border-zinc-200" />
+                  <button
+                    onClick={clearLogo}
+                    className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-zinc-700 text-white flex items-center justify-center"
+                  >
+                    <X size={8} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => logoInputRef.current?.click()}
+                  className="h-14 w-14 rounded-xl border-2 border-dashed border-zinc-200 flex flex-col items-center justify-center gap-1 hover:border-zinc-300 transition-colors"
+                >
+                  <Upload size={13} className="text-zinc-300" />
+                  <span className="body-font text-[9px] text-zinc-400">Logo</span>
+                </button>
+              )}
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleLogoChange}
+              />
+            </div>
+            <p className="body-font text-[11px] text-zinc-400 leading-relaxed">
+              Upload a square logo (PNG, JPG, SVG).<br />Recommended: 256×256px or larger.
+            </p>
+          </div>
+
+          {/* Row 1 — identity */}
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="body-font text-xs text-zinc-500">School Name</label>
-              <input value={formName} onChange={(e) => { setFormName(e.target.value); setFormSlug(e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "")); }} placeholder="e.g. Saint Ignatius High School" className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              <label className="body-font text-xs text-zinc-400">School Name</label>
+              <input
+                value={form.name}
+                onChange={(e) => {
+                  const n = e.target.value;
+                  setForm({ ...form, name: n, slug: n.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "") });
+                }}
+                placeholder="Institution Name"
+                className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 body-font text-xs outline-none focus:border-zinc-400"
+              />
             </div>
             <div>
-              <label className="body-font text-xs text-zinc-500">Slug</label>
-              <input value={formSlug} onChange={(e) => setFormSlug(e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, ""))} placeholder="e.g. saint-ignatius" className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              <label className="body-font text-xs text-zinc-400">Slug</label>
+              <input
+                value={form.slug}
+                onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })}
+                placeholder="institution-name"
+                className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 body-font text-xs outline-none focus:border-zinc-400 font-mono"
+              />
             </div>
             <div>
-              <label className="body-font text-xs text-zinc-500">Admin Email (optional)</label>
-              <input value={formEmail} onChange={(e) => setFormEmail(e.target.value)} placeholder="admin@school.com" className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]" />
+              <label className="body-font text-xs text-zinc-400">Admin Email <span className="text-zinc-300">(optional)</span></label>
+              <input
+                value={form.adminEmail}
+                onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
+                placeholder="admin@school.com"
+                className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 body-font text-xs outline-none focus:border-zinc-400"
+              />
+            </div>
+          </div>
+
+          {/* Row 2 — billing */}
+          <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-zinc-100">
+            <div>
+              <label className="body-font text-xs text-zinc-400">Billing Plan</label>
+              <select
+                value={form.plan}
+                onChange={(e) => setForm({ ...form, plan: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs outline-none focus:border-zinc-400"
+              >
+                <option value="FREE">Free</option>
+                <option value="BASIC">Basic</option>
+                <option value="PREMIUM">Premium</option>
+                <option value="ENTERPRISE">Enterprise</option>
+              </select>
+            </div>
+            <div>
+              <label className="body-font text-xs text-zinc-400">Trial Period <span className="text-zinc-300">(days)</span></label>
+              <input
+                type="number"
+                min="0"
+                max="365"
+                value={form.trialDays}
+                onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
+                placeholder="30"
+                className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 body-font text-xs outline-none focus:border-zinc-400"
+              />
+            </div>
+            <div className="flex items-end pb-0.5">
+              <p className="body-font text-[10px] text-zinc-400 leading-relaxed">
+                Trial starts immediately. Subscription activates after the trial period ends.
+              </p>
             </div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button disabled={isSaving} onClick={handleCreate} className="rounded-lg bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white disabled:opacity-60">
+            <button disabled={isSaving} onClick={handleCreate} className="rounded-lg bg-[#0F0A18] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-60">
               {isSaving ? "Creating…" : "Create Tenant"}
             </button>
-            <button onClick={() => setShowCreate(false)} className="rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs text-zinc-600 hover:bg-zinc-50">Cancel</button>
+            <button onClick={resetCreate} className="rounded-lg border border-zinc-200 px-3 py-1.5 body-font text-xs text-zinc-500 hover:bg-zinc-50">Cancel</button>
           </div>
-        </SketchCard>
+        </div>
       )}
 
       {/* Search */}
       <div className="relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-300" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search tenants…"
-          className="w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-4 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+          className="w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-4 py-2 body-font text-sm outline-none focus:border-zinc-300"
         />
       </div>
 
       {/* Table */}
-      <SketchCard className="bg-white rounded-2xl overflow-hidden">
+      <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
         {isLoading ? (
-          <p className="py-8 text-center body-font text-sm text-zinc-400">Loading tenants…</p>
+          <p className="py-10 text-center body-font text-sm text-zinc-400">Loading…</p>
         ) : filtered.length === 0 ? (
-          <div className="py-12 text-center">
-            <Building2 size={32} className="mx-auto text-zinc-300 mb-3" />
-            <p className="body-font text-sm text-zinc-400">No tenants yet.</p>
+          <div className="py-14 text-center">
+            <Building2 size={28} className="mx-auto text-zinc-200 mb-3" />
+            <p className="body-font text-sm text-zinc-400">No tenants found.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full body-font text-sm text-left">
-              <thead>
-                <tr className="text-zinc-400 border-b border-zinc-100">
-                  <th className="px-4 py-3 font-medium">School</th>
-                  <th className="px-4 py-3 font-medium">Slug</th>
-                  <th className="px-4 py-3 font-medium">Timezone</th>
-                  <th className="px-4 py-3 font-medium">Created</th>
-                  <th className="px-4 py-3 font-medium"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((t) => (
-                  <tr key={t.id} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
+          <table className="w-full body-font text-sm text-left">
+            <thead>
+              <tr className="border-b border-zinc-100">
+                <th className="px-4 py-3 text-xs font-medium text-zinc-400">School</th>
+                <th className="px-4 py-3 text-xs font-medium text-zinc-400">Plan</th>
+                <th className="px-4 py-3 text-xs font-medium text-zinc-400">Users</th>
+                <th className="px-4 py-3 text-xs font-medium text-zinc-400">Status</th>
+                <th className="px-4 py-3 text-xs font-medium text-zinc-400">Created</th>
+                <th className="px-4 py-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((t) => {
+                const sc = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.TRIAL;
+                const plan = t.studioSubscription?.plan;
+                const subStatus = t.studioSubscription?.status;
+                return (
+                  <tr key={t.id} className="border-t border-zinc-50 hover:bg-zinc-50/50 transition-colors">
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         {t.logo ? (
-                          <img src={t.logo} alt="" className="h-6 w-6 rounded object-cover" />
+                          <img
+                            src={t.logo}
+                            alt={t.name}
+                            className="h-7 w-7 rounded-lg object-cover shrink-0 border border-zinc-100"
+                          />
                         ) : (
-                          <div className="h-6 w-6 rounded bg-zinc-100 flex items-center justify-center">
-                            <Building2 size={12} className="text-zinc-400" />
+                          <div
+                            className="h-7 w-7 rounded-lg shrink-0 flex items-center justify-center text-white text-[11px] font-bold"
+                            style={{ backgroundColor: t.brandColor ?? "#0F0A18" }}
+                          >
+                            {t.name.charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <span className="font-medium text-[#1A1020]">{t.name}</span>
+                        <div>
+                          <p className="text-xs font-semibold text-[#1A1020]">{t.name}</p>
+                          <p className="text-[10px] text-zinc-400 font-mono mt-0.5">{t.slug}</p>
+                        </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-zinc-500 font-mono text-xs">{t.slug}</td>
-                    <td className="px-4 py-3 text-zinc-500">{t.timezone || "—"}</td>
-                    <td className="px-4 py-3 text-zinc-400 text-xs">{new Date(t.createdAt).toLocaleDateString()}</td>
                     <td className="px-4 py-3">
-                      <a href={`/studio/tenants/${t.id}`} className="inline-flex items-center gap-1 body-font text-xs font-medium text-[#406AAF] hover:underline">
-                        Manage <ExternalLink size={11} />
+                      {plan ? (
+                        <div className="flex flex-col gap-0.5">
+                          <span className="body-font text-xs font-semibold text-[#1A1020]">{plan}</span>
+                          {subStatus && (
+                            <span className={`inline-block w-fit rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              subStatus === "ACTIVE"    ? "bg-emerald-50 text-emerald-700"
+                              : subStatus === "TRIAL"   ? "bg-blue-50 text-blue-700"
+                              : subStatus === "EXPIRED" ? "bg-rose-50 text-rose-700"
+                              : "bg-zinc-100 text-zinc-500"
+                            }`}>
+                              {subStatus.charAt(0) + subStatus.slice(1).toLowerCase()}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="body-font text-xs text-zinc-300">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-500">
+                      {t._count ? `${t._count.users} users` : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${sc.bg} ${sc.text}`}>
+                        {t.status.charAt(0) + t.status.slice(1).toLowerCase()}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-[11px] text-zinc-400">
+                      {new Date(t.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </td>
+                    <td className="px-4 py-3">
+                      <a
+                        href={`/studio/tenants/${t.id}`}
+                        className="inline-flex items-center gap-0.5 body-font text-[11px] font-medium text-zinc-400 hover:text-[#1A1020] transition-colors"
+                      >
+                        Manage <ChevronRight size={11} />
                       </a>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         )}
-      </SketchCard>
+      </div>
     </div>
   );
 }

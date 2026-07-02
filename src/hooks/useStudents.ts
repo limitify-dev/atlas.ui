@@ -2,13 +2,14 @@
  * Hook for fetching students
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getStudents, type StudentsResponse } from '@/lib/students';
 
 interface UseStudentsState {
   students: StudentsResponse | null;
   isLoading: boolean;
   error: string | null;
+  refetch?: () => Promise<void>;
 }
 
 export function useStudents(page = 1, limit = 50, status?: string): UseStudentsState {
@@ -18,39 +19,38 @@ export function useStudents(page = 1, limit = 50, status?: string): UseStudentsS
     error: null,
   });
 
+  const fetchStudents = useCallback(async () => {
+    try {
+      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+      const students = await getStudents(page, limit, status);
+      setState({
+        students,
+        isLoading: false,
+        error: null,
+        refetch: fetchStudents,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load students';
+      setState({
+        students: null,
+        isLoading: false,
+        error: message,
+        refetch: fetchStudents,
+      });
+    }
+  }, [page, limit, status]);
+
   useEffect(() => {
     let isMounted = true;
 
-    const fetchStudents = async () => {
-      try {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        const students = await getStudents(page, limit, status);
-
-        if (isMounted) {
-          setState({
-            students,
-            isLoading: false,
-            error: null,
-          });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to load students';
-        if (isMounted) {
-          setState({
-            students: null,
-            isLoading: false,
-            error: message,
-          });
-        }
-      }
-    };
-
-    fetchStudents();
+    if (isMounted) {
+      fetchStudents();
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [page, limit, status]);
+  }, [fetchStudents]);
 
   return state;
 }

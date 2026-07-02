@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   FileText,
   CalendarCheck,
+  CalendarClock,
   Shield,
   School2,
   Users,
@@ -23,6 +24,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  ArrowLeft,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
@@ -46,39 +48,72 @@ type AcademicsNavGroup = {
 
 const ACADEMICS_NAV: AcademicsNavGroup[] = [
   {
-    items: [
-      { label: "Overview",   href: "/academics",              icon: LayoutDashboard },
-    ],
+    items: [{ label: "Overview", href: "/academics", icon: LayoutDashboard }],
   },
   {
     label: "Student Ops",
     items: [
-      { label: "Students",     href: "/academics/students",       icon: Users         },
-      { label: "Classrooms",   href: "/academics/classrooms",     icon: School2       },
-      { label: "Attendance",   href: "/academics/attendance",     icon: CalendarCheck },
-      { label: "Discipline",   href: "/academics/discipline",     icon: Shield        },
-      { label: "Report Cards", href: "/academics/report-cards",   icon: FileText      },
+      { label: "Students", href: "/academics/students", icon: Users },
+      { label: "Classrooms", href: "/academics/classrooms", icon: School2 },
+      {
+        label: "Attendance",
+        href: "/academics/attendance",
+        icon: CalendarCheck,
+      },
+      { label: "Discipline", href: "/academics/discipline", icon: Shield },
+      {
+        label: "Report Cards",
+        href: "/academics/report-cards",
+        icon: FileText,
+      },
     ],
   },
   {
     label: "Planning",
     items: [
-      { label: "Compliance", href: "/academics/curriculum",  icon: BookCopy,   premium: true },
-      { label: "Timeline",   href: "/academics/timeline",    icon: CalendarCog              },
+      {
+        label: "Compliance",
+        href: "/academics/curriculum",
+        icon: BookCopy,
+        premium: true,
+      },
+      { label: "Timeline", href: "/academics/timeline", icon: CalendarCog },
     ],
   },
   {
     label: "Instruction",
     items: [
-      { label: "Teachers",    href: "/academics/teacher-assignments", icon: UserCheck,  premium: true },
-      { label: "Subjects",    href: "/academics/subjects",            icon: BookOpen,   premium: true },
-      { label: "Assessments", href: "/academics/assessments",         icon: FileCheck2, premium: true },
+      {
+        label: "Teachers",
+        href: "/academics/teacher-assignments",
+        icon: UserCheck,
+      },
+      {
+        label: "Subjects",
+        href: "/academics/subjects",
+        icon: BookOpen,
+      },
+      {
+        label: "Timetable",
+        href: "/academics/timetable",
+        icon: CalendarClock,
+      },
+      {
+        label: "Assessments",
+        href: "/academics/assessments",
+        icon: FileCheck2,
+      },
     ],
   },
   {
     items: [
-      { label: "Reports",  href: "/academics/reports",  icon: BarChart3, premium: true },
-      { label: "Settings", href: "/academics/settings", icon: Settings2               },
+      {
+        label: "Reports",
+        href: "/academics/reports",
+        icon: BarChart3,
+        premium: true,
+      },
+      { label: "Settings", href: "/academics/settings", icon: Settings2 },
     ],
   },
 ];
@@ -128,7 +163,9 @@ function NavLink({
           <span
             className={cn(
               "body-font text-[13px] leading-none flex-1",
-              active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600",
+              active
+                ? "font-semibold text-[#1A1020]"
+                : "font-medium text-zinc-600",
             )}
           >
             {item.label}
@@ -146,11 +183,18 @@ function NavLink({
 
 /* ─── Shell ──────────────────────────────────────────────────── */
 
-export default function AcademicsModuleLayout({ children }: { children: React.ReactNode }) {
+export default function AcademicsModuleLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const isAdmin = user?.role === "ADMIN";
+  const [collapsedGroups, setCollapsedGroups] = useState<
+    Record<string, boolean>
+  >({});
 
   const toggleGroup = (key: string) =>
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -170,23 +214,60 @@ export default function AcademicsModuleLayout({ children }: { children: React.Re
           className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
-          {collapsed
-            ? <ChevronRight size={11} className="text-zinc-500" />
-            : <ChevronLeft  size={11} className="text-zinc-500" />}
+          {collapsed ? (
+            <ChevronRight size={11} className="text-zinc-500" />
+          ) : (
+            <ChevronLeft size={11} className="text-zinc-500" />
+          )}
         </button>
 
         {/* Logo */}
-        <div className={cn("flex h-16 shrink-0 items-center overflow-hidden", collapsed ? "justify-center px-0" : "gap-2.5 px-5")}>
-          <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
-          {!collapsed && <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>}
+        <div
+          className={cn(
+            "flex h-16 shrink-0 items-center overflow-hidden",
+            collapsed ? "justify-center px-0" : "gap-2.5 px-5",
+          )}
+        >
+          <Image
+            src={Logo}
+            alt="Atlas"
+            width={28}
+            height={28}
+            className="shrink-0"
+          />
+          {!collapsed && (
+            <span className="atlas-brand text-[19px] text-[#1A1020]">
+              Atlas
+            </span>
+          )}
         </div>
 
-        {/* Module label */}
+        {/* Module label + back button */}
         {!collapsed && (
-          <div className="px-5 pb-2">
+          <div className="px-5 pb-2 space-y-2">
             <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
               Academics
             </span>
+            {isAdmin && (
+              <Link
+                href="/dashboard"
+                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-zinc-300 hover:text-[#1A1020] transition-colors"
+              >
+                <ArrowLeft size={12} />
+                Back to Dashboard
+              </Link>
+            )}
+          </div>
+        )}
+        {collapsed && isAdmin && (
+          <div className="px-1.5 pb-2">
+            <Link
+              href="/dashboard"
+              title="Back to Dashboard"
+              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:text-[#1A1020] transition-colors"
+            >
+              <ArrowLeft size={12} />
+            </Link>
           </div>
         )}
 
@@ -200,7 +281,12 @@ export default function AcademicsModuleLayout({ children }: { children: React.Re
                   {gi > 0 && <div className="my-2 h-px bg-zinc-200/80 mx-1" />}
                   <div className="flex flex-col gap-0.5">
                     {group.items.map((item) => (
-                      <NavLink key={item.href} item={item} collapsed pathname={pathname} />
+                      <NavLink
+                        key={item.href}
+                        item={item}
+                        collapsed
+                        pathname={pathname}
+                      />
                     ))}
                   </div>
                 </div>
@@ -225,14 +311,22 @@ export default function AcademicsModuleLayout({ children }: { children: React.Re
                         </span>
                         <ChevronDown
                           size={12}
-                          className={cn("text-zinc-400 transition-transform", isGroupCollapsed && "-rotate-90")}
+                          className={cn(
+                            "text-zinc-400 transition-transform",
+                            isGroupCollapsed && "-rotate-90",
+                          )}
                         />
                       </button>
                     ) : null}
                     {!isGroupCollapsed && (
                       <div className="flex flex-col gap-0.5">
                         {group.items.map((item) => (
-                          <NavLink key={item.href} item={item} collapsed={false} pathname={pathname} />
+                          <NavLink
+                            key={item.href}
+                            item={item}
+                            collapsed={false}
+                            pathname={pathname}
+                          />
                         ))}
                       </div>
                     )}
@@ -244,7 +338,12 @@ export default function AcademicsModuleLayout({ children }: { children: React.Re
         </nav>
 
         {/* Bottom */}
-        <div className={cn("shrink-0 border-t border-zinc-100 py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
+        <div
+          className={cn(
+            "shrink-0 border-t border-zinc-100 py-3 space-y-0.5",
+            collapsed ? "px-1.5" : "px-3",
+          )}
+        >
           <button
             title={collapsed ? "Sign out" : undefined}
             onClick={logout}
@@ -268,9 +367,7 @@ export default function AcademicsModuleLayout({ children }: { children: React.Re
       {/* ── Main ── */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <AdminTopBar />
-        <main className="flex-1 overflow-y-auto p-5 lg:p-6">
-          {children}
-        </main>
+        <main className="flex-1 overflow-y-auto p-5 lg:p-6">{children}</main>
       </div>
     </div>
   );

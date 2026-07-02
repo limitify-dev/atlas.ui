@@ -43,11 +43,21 @@ export interface StudentStats {
   newThisMonth: number;
 }
 
+function normalizeStudent(s: any): Student {
+  return {
+    ...s,
+    gradeName: s.gradeName ?? s.grade?.name,
+    sectionName: s.sectionName ?? s.section?.name,
+    gradeId: s.gradeId ?? s.grade?.id,
+    sectionId: s.sectionId ?? s.section?.id,
+  };
+}
+
 export async function getStudents(page = 1, limit = 50, status?: string): Promise<StudentsResponse> {
   const response = await api.get<any>('/students', { page, limit, status });
-  // The API returns { data, total, page, limit }, normalize to items
+  const raw: any[] = response.data || [];
   return {
-    items: response.data || [],
+    items: raw.map(normalizeStudent),
     total: response.total || 0,
     page: response.page || 1,
     limit: response.limit || 50,

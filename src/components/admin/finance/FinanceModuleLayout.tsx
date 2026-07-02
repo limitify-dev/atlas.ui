@@ -13,6 +13,7 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  ArrowLeft,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
@@ -25,10 +26,14 @@ import { cn } from "@/lib/utils";
 type FinanceNavItem = { label: string; href: string; icon: LucideIcon };
 
 const FINANCE_NAV: FinanceNavItem[] = [
-  { label: "Overview",              href: "/finance",              icon: LayoutDashboard },
-  { label: "Outstanding Payments",  href: "/finance/outstanding",  icon: Wallet          },
-  { label: "Fee Reminders",         href: "/finance/reminders",    icon: BellRing        },
-  { label: "Follow-up Queue",       href: "/finance/follow-up",    icon: ClipboardCheck  },
+  { label: "Overview", href: "/finance", icon: LayoutDashboard },
+  { label: "Payments", href: "/finance/outstanding", icon: Wallet },
+  { label: "Fee Reminders", href: "/finance/reminders", icon: BellRing },
+  {
+    label: "Follow-up Queue",
+    href: "/finance/follow-up",
+    icon: ClipboardCheck,
+  },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -75,7 +80,9 @@ function NavLink({
         <span
           className={cn(
             "body-font text-[13px] leading-none",
-            active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600",
+            active
+              ? "font-semibold text-[#1A1020]"
+              : "font-medium text-zinc-600",
           )}
         >
           {item.label}
@@ -87,10 +94,15 @@ function NavLink({
 
 /* ─── Shell ──────────────────────────────────────────────────── */
 
-export default function FinanceModuleLayout({ children }: { children: React.ReactNode }) {
+export default function FinanceModuleLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const isAdmin = user?.role === "ADMIN";
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -107,37 +119,88 @@ export default function FinanceModuleLayout({ children }: { children: React.Reac
           className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
-          {collapsed
-            ? <ChevronRight size={11} className="text-zinc-500" />
-            : <ChevronLeft  size={11} className="text-zinc-500" />}
+          {collapsed ? (
+            <ChevronRight size={11} className="text-zinc-500" />
+          ) : (
+            <ChevronLeft size={11} className="text-zinc-500" />
+          )}
         </button>
 
         {/* Logo */}
-        <div className={cn("flex h-16 shrink-0 items-center overflow-hidden", collapsed ? "justify-center px-0" : "gap-2.5 px-5")}>
-          <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
-          {!collapsed && <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>}
+        <div
+          className={cn(
+            "flex h-16 shrink-0 items-center overflow-hidden",
+            collapsed ? "justify-center px-0" : "gap-2.5 px-5",
+          )}
+        >
+          <Image
+            src={Logo}
+            alt="Atlas"
+            width={28}
+            height={28}
+            className="shrink-0"
+          />
+          {!collapsed && (
+            <span className="atlas-brand text-[19px] text-[#1A1020]">
+              Atlas
+            </span>
+          )}
         </div>
 
-        {/* Module label */}
+        {/* Module label + back button */}
         {!collapsed && (
-          <div className="px-5 pb-2">
+          <div className="px-5 pb-2 space-y-2">
             <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
               Finance
             </span>
+            {isAdmin && (
+              <Link
+                href="/dashboard"
+                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-zinc-300 hover:text-[#1A1020] transition-colors"
+              >
+                <ArrowLeft size={12} />
+                Back to Dashboard
+              </Link>
+            )}
+          </div>
+        )}
+        {collapsed && isAdmin && (
+          <div className="px-1.5 pb-2">
+            <Link
+              href="/dashboard"
+              title="Back to Dashboard"
+              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:text-[#1A1020] transition-colors"
+            >
+              <ArrowLeft size={12} />
+            </Link>
           </div>
         )}
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto py-2 px-3 space-y-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {FINANCE_NAV.map((item) => (
-            <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
+            <NavLink
+              key={item.href}
+              item={item}
+              collapsed={collapsed}
+              pathname={pathname}
+            />
           ))}
         </nav>
 
         {/* Bottom */}
-        <div className={cn("shrink-0 border-t border-zinc-100 py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
+        <div
+          className={cn(
+            "shrink-0 border-t border-zinc-100 py-3 space-y-0.5",
+            collapsed ? "px-1.5" : "px-3",
+          )}
+        >
           <NavLink
-            item={{ label: "Settings", href: "/finance/settings", icon: Settings }}
+            item={{
+              label: "Settings",
+              href: "/finance/settings",
+              icon: Settings,
+            }}
             collapsed={collapsed}
             pathname={pathname}
           />
@@ -164,9 +227,7 @@ export default function FinanceModuleLayout({ children }: { children: React.Reac
       {/* ── Main ── */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <AdminTopBar />
-        <main className="flex-1 overflow-y-auto p-5 lg:p-6">
-          {children}
-        </main>
+        <main className="flex-1 overflow-y-auto p-5 lg:p-6">{children}</main>
       </div>
     </div>
   );

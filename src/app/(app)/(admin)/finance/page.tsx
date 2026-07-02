@@ -7,23 +7,36 @@ import {
   ClipboardCheck,
   Clock3,
   Wallet,
+  DollarSign,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import { useFinanceStats } from "@/hooks/useFinanceStats";
 import { cn } from "@/lib/utils";
 
-export default function FinanceOverviewPage() {
-  const { invoices, isLoading } = useFinanceStats();
+const fmtCurrency = (n: number, currency = "RWF") => {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M ${currency}`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k ${currency}`;
+  return `${n.toLocaleString()} ${currency}`;
+};
 
-  // Calculate stats from invoices
-  const outstandingTotal = invoices?.items?.reduce((sum, inv) => sum + (inv.amountOutstanding || 0), 0) || 0;
-  const overdueCount = invoices?.items?.filter(inv => inv.status === 'OVERDUE').length || 0;
+export default function FinanceOverviewPage() {
+  const { invoices, summary, isLoading } = useFinanceStats();
+
+  // Calculate stats from invoices (fallback when summary is null)
+  const outstandingTotal = summary?.outstandingTotal ?? invoices?.items?.reduce((sum, inv) => sum + (inv.amountOutstanding || 0), 0) ?? 0;
+  const overdueCount = summary?.overdueAccounts ?? invoices?.items?.filter(inv => inv.status === 'OVERDUE').length ?? 0;
+  const promiseToPay = summary?.promiseToPay ?? 0;
+  const reminderDelivery = summary?.reminderDeliveryRate ?? 0;
+  const totalInvoices = summary?.totalInvoices ?? invoices?.total ?? 0;
+  const paidAmount = summary?.paidAmount ?? 0;
+  const pendingAmount = summary?.pendingAmount ?? 0;
 
   const metrics = [
     {
       label: "Outstanding Total",
-      value: isLoading ? "—" : `${(outstandingTotal / 1000).toFixed(1)}k RWF`,
+      value: isLoading ? "—" : fmtCurrency(outstandingTotal),
       note: "Unpaid across all fee items",
       icon: Wallet,
       iconBg: "#406AAF",
@@ -39,7 +52,7 @@ export default function FinanceOverviewPage() {
     },
     {
       label: "Promise to Pay",
-      value: "2",
+      value: isLoading ? "—" : promiseToPay,
       note: "Pending payment verification",
       icon: Clock3,
       iconBg: "#F7DD7D",
@@ -47,8 +60,8 @@ export default function FinanceOverviewPage() {
     },
     {
       label: "Reminder Delivery",
-      value: "95%",
-      note: "SMS + Email this week",
+      value: isLoading ? "—" : `${reminderDelivery}%`,
+      note: "SMS + Email delivery rate",
       icon: CheckCircle2,
       iconBg: "#D8F3E6",
       iconFg: "#166534",
@@ -83,10 +96,50 @@ export default function FinanceOverviewPage() {
         </div>
       </section>
 
+      {/* Invoice summary bar */}
+      <section className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4">
+          <div className="flex items-center gap-2 text-zinc-500">
+            <DollarSign size={15} />
+            <span className="body-font text-xs uppercase tracking-wide">Total Collected</span>
+          </div>
+          <p className="atlas-font mt-1 text-xl font-black text-[#1A1020]">
+            {isLoading ? "—" : fmtCurrency(paidAmount)}
+          </p>
+          <p className="body-font text-xs text-zinc-400 mt-0.5">
+            {isLoading ? "" : `${invoices?.items?.filter(i => i.status === 'PAID').length ?? 0} paid invoices`}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4">
+          <div className="flex items-center gap-2 text-zinc-500">
+            <Clock3 size={15} />
+            <span className="body-font text-xs uppercase tracking-wide">Pending</span>
+          </div>
+          <p className="atlas-font mt-1 text-xl font-black text-[#1A1020]">
+            {isLoading ? "—" : fmtCurrency(pendingAmount)}
+          </p>
+          <p className="body-font text-xs text-zinc-400 mt-0.5">
+            {isLoading ? "" : `${totalInvoices} total invoice${totalInvoices !== 1 ? 's' : ''}`}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4">
+          <div className="flex items-center gap-2 text-zinc-500">
+            <Users size={15} />
+            <span className="body-font text-xs uppercase tracking-wide">Accounts with Balance</span>
+          </div>
+          <p className="atlas-font mt-1 text-xl font-black text-[#1A1020]">
+            {isLoading ? "—" : overdueCount + (invoices?.items?.filter(i => i.status === 'PARTIALLY_PAID').length ?? 0)}
+          </p>
+          <p className="body-font text-xs text-zinc-400 mt-0.5">
+            {isLoading ? "" : `${overdueCount} overdue · ${invoices?.items?.filter(i => i.status === 'PARTIALLY_PAID').length ?? 0} partial`}
+          </p>
+        </div>
+      </section>
+
       {/* Quick links */}
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          { icon: Wallet,         label: "Outstanding Payments", desc: "View and manage unpaid balances, import Excel, mark as paid.", href: "/finance/outstanding", bg: "#EEF4FB", fg: "text-[#427AB5]" },
+          { icon: Wallet,         label: "Outstanding Payments", desc: "View and manage unpaid balances, import Excel, approve submissions.", href: "/finance/outstanding", bg: "#EEF4FB", fg: "text-[#427AB5]" },
           { icon: BellRing,       label: "Fee Reminders",        desc: "Manage fee items and send SMS or email reminders to parents.", href: "/finance/reminders",   bg: "#EEFAF3", fg: "text-emerald-700" },
           { icon: ClipboardCheck, label: "Follow-up Queue",      desc: "Track payment promises and verify fulfilment.",               href: "/finance/follow-up",   bg: "#FFF8EC", fg: "text-amber-700" },
         ].map(({ icon: Icon, label, desc, href, bg, fg }) => (
@@ -99,6 +152,13 @@ export default function FinanceOverviewPage() {
           </Link>
         ))}
       </div>
+
+      {/* Loading/error state */}
+      {isLoading && (
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-center">
+          <p className="body-font text-xs text-zinc-400">Loading finance data...</p>
+        </div>
+      )}
     </div>
   );
 }

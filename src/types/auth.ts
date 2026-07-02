@@ -23,6 +23,8 @@ export interface AuthUser {
   status: UserStatus;
   emailVerified: boolean;
   lastLoginAt?: string | null;
+  /** Only present for STAFF users — their sub-role (e.g. "academic", "finance") */
+  staffRole?: string | null;
   // Tenant metadata embedded in the JWT / login response
   schoolName?: string | null;
   schoolLogo?: string | null;

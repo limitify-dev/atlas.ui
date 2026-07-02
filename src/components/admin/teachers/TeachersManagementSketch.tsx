@@ -1,34 +1,94 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
+import { api } from "@/lib/api";
 import { useTeachers } from "@/hooks/useTeachers";
+import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
+import RegisterTeacherDrawer from "./RegisterTeacherDrawer";
 
 type TeacherRow = {
-  id: string;
+  id: string; // UUID — used for routing & selection
+  teacherId: string;
   name: string;
   email?: string;
   gender?: string;
   department?: string;
   subject?: string;
-  joinDate?: string;
+  joiningDate?: string;
+  classes?: string;
   status: string;
 };
 
 const PAGE_SIZE = 10;
 
+function formatGender(g?: string): string {
+  if (!g) return "—";
+  const v = g.toUpperCase();
+  if (v === "MALE") return "Male";
+  if (v === "FEMALE") return "Female";
+  return g;
+}
+
+function formatDate(d?: string): string {
+  if (!d) return "—";
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export default function TeachersManagementSketch() {
   const router = useRouter();
-  const { teachers: apiTeachers, isLoading } = useTeachers(1, 500);
+  const { teachers: apiTeachers, isLoading, refetch } = useTeachers(1, 500);
   const [query, setQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("All Departments");
   const [selectedStatus, setSelectedStatus] = useState("All Status");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showRegisterDrawer, setShowRegisterDrawer] = useState(false);
+
+  // Real classes each teacher teaches (teacher UUID → class labels), from alignment
+  const [classMap, setClassMap] = useState<Record<string, string[]>>({});
+  const [classesLoading, setClassesLoading] = useState(false);
+
+  useEffect(() => {
+    const items = apiTeachers?.items ?? [];
+    if (items.length === 0) return;
+    let cancelled = false;
+    setClassesLoading(true);
+    Promise.allSettled(
+      items.map((t) =>
+        api.get<any>(`/academics/teacher-alignments/${t.id}`).then((res) => {
+          // Distinct grades the teacher teaches (not individual sections)
+          const byGrade = new Map<string, string>();
+          for (const s of res.data?.sections ?? []) {
+            const label = s.grade?.name || s.grade?.code || s.gradeId;
+            if (label) byGrade.set(s.gradeId ?? label, label);
+          }
+          return { id: t.id, labels: Array.from(byGrade.values()) };
+        }),
+      ),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        const map: Record<string, string[]> = {};
+        for (const r of results) {
+          if (r.status === "fulfilled") map[r.value.id] = r.value.labels;
+        }
+        setClassMap(map);
+      })
+      .finally(() => {
+        if (!cancelled) setClassesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiTeachers]);
 
   // Convert API teachers to TeacherRow format
   const teacherRows: TeacherRow[] = useMemo(() => {
@@ -37,13 +97,15 @@ export default function TeachersManagementSketch() {
     }
 
     return apiTeachers.items.map((t) => ({
-      id: t.employeeId || t.id,
+      id: t.id, // UUID for routing & selection
+      teacherId: t.teacherId || t.employeeId || "—",
       name: `${t.firstName} ${t.lastName}`,
       email: t.email,
-      gender: t.status || "Unknown",
+      gender: t.gender,
       department: t.department || "Unknown",
       subject: t.subject || "Unknown",
-      joinDate: t.joinDate,
+      joiningDate: t.joiningDate || t.joinDate,
+      classes: t.subject || "—",
       status: t.status,
     }));
   }, [apiTeachers]);
@@ -54,13 +116,13 @@ export default function TeachersManagementSketch() {
       (t) =>
         (!query ||
           t.name.toLowerCase().includes(q) ||
-          t.id.toLowerCase().includes(q)) &&
+          t.teacherId.toLowerCase().includes(q)) &&
         (selectedDept === "All Departments" || t.department === selectedDept),
     );
   }, [query, selectedDept, teacherRows]);
 
-  const totalMale = teacherRows.filter((t) => t.gender === "Male").length;
-  const totalFemale = teacherRows.filter((t) => t.gender === "Female").length;
+  const totalMale = teacherRows.filter((t) => t.gender?.toUpperCase() === "MALE").length;
+  const totalFemale = teacherRows.filter((t) => t.gender?.toUpperCase() === "FEMALE").length;
   const malePct = teacherRows.length > 0 ? Math.round((totalMale / teacherRows.length) * 100) : 0;
   const femalePct = 100 - malePct;
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -143,10 +205,16 @@ export default function TeachersManagementSketch() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600">
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors"
+          >
             <Upload size={13} /> Import
           </button>
-          <button className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white">
+          <button
+            onClick={() => setShowRegisterDrawer(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
+          >
             <Plus size={13} /> Register Teacher
           </button>
         </div>
@@ -163,7 +231,7 @@ export default function TeachersManagementSketch() {
               setQuery(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by teacher name or staff ID"
+            placeholder="Search by teacher name or teacher ID"
             className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-sm outline-none focus:border-[#406AAF] focus:bg-white"
           />
           <select
@@ -249,11 +317,10 @@ export default function TeachersManagementSketch() {
                     </th>
                     {[
                       "Teacher",
-                      "Staff ID",
-                      "Card Number",
+                      "Teacher ID",
                       "Gender",
                       "Department",
-                      "Classes",
+                      "Grades",
                       "Joining Date",
                       "",
                     ].map((col) => (
@@ -288,17 +355,27 @@ export default function TeachersManagementSketch() {
                             </span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-zinc-500">{t.id}</td>
-                        <td className="px-4 py-3 text-zinc-500">
-                          {t.cardNumber}
-                        </td>
-                        <td className="px-4 py-3 text-zinc-500">{t.gender}</td>
+                        <td className="px-4 py-3 text-zinc-500 font-mono text-xs">{t.teacherId}</td>
+                        <td className="px-4 py-3 text-zinc-500">{formatGender(t.gender)}</td>
                         <td className="px-4 py-3 text-zinc-500">
                           {t.department}
                         </td>
-                        <td className="px-4 py-3 text-zinc-500">{t.classes}</td>
                         <td className="px-4 py-3 text-zinc-500">
-                          {t.joiningDate}
+                          {classMap[t.id]?.length ? (
+                            <span
+                              className="block max-w-52 truncate"
+                              title={classMap[t.id].join(", ")}
+                            >
+                              {classMap[t.id].join(", ")}
+                            </span>
+                          ) : classesLoading ? (
+                            "…"
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-500">
+                          {formatDate(t.joiningDate)}
                         </td>
 
                         <td className="px-4 py-3">
@@ -354,6 +431,26 @@ export default function TeachersManagementSketch() {
           </>
         )}
       </SketchCard>
+
+      <BulkUploadModal
+        type="teachers"
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        onSuccess={() => {
+          setShowUploadModal(false);
+          refetch?.();
+        }}
+      />
+
+      {showRegisterDrawer && (
+        <RegisterTeacherDrawer
+          onClose={() => setShowRegisterDrawer(false)}
+          onSuccess={() => {
+            setShowRegisterDrawer(false);
+            refetch?.();
+          }}
+        />
+      )}
     </div>
   );
 }

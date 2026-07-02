@@ -1,109 +1,112 @@
 'use client';
 
-import { AlertTriangle, ArrowUpRight, CalendarClock, CircleAlert } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CalendarClock, CheckCircle2, Clock3 } from "lucide-react";
+import Link from "next/link";
 import SketchCard from "@/components/admin/common/SketchCard";
 import type { DashboardStatsProps } from "./DashboardSketch";
 
-type Priority = "critical" | "high" | "medium";
-
-const priorityClass: Record<Priority, string> = {
-  critical: "bg-rose-100 text-rose-700",
-  high: "bg-amber-100 text-amber-700",
-  medium: "bg-sky-100 text-sky-700",
-};
-
-// Static queue items (can be enhanced with API integration)
-const staticQueue = [
-  {
-    id: "AQ-208",
-    title: "Approve mid-term blueprint for S1-S6",
-    area: "Academics",
-    owner: "Academics Lead",
-    due: "Due in 3 days",
-    priority: "critical" as Priority,
-  },
-  {
-    id: "FN-044",
-    title: "Overdue fees above $300 (12 students)",
-    area: "Finance",
-    owner: "Finance Office",
-    due: "Due today",
-    priority: "high" as Priority,
-  },
-  {
-    id: "HR-119",
-    title: "2 teachers marked on leave, class coverage pending",
-    area: "Staffing",
-    owner: "HR + Timetabling",
-    due: "Due tomorrow",
-    priority: "high" as Priority,
-  },
-  {
-    id: "SC-031",
-    title: "Permission change pending secondary approval",
-    area: "Compliance",
-    owner: "System Admin",
-    due: "Due in 2 days",
-    priority: "medium" as Priority,
-  },
-];
-
-const areaColorMap: Record<string, string> = {
-  Academics: "text-[#406AAF]",
-  Finance: "text-emerald-700",
-  Staffing: "text-indigo-700",
-  Compliance: "text-zinc-700",
-};
+function fmt(d: string) {
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 export default function UrgentActionQueueWidget({ stats, isLoading }: DashboardStatsProps) {
   const pendingCount = stats?.pendingPermissions ?? 0;
+  const permissions = stats?.recentPermissions ?? [];
+  const pendingItems = permissions.filter(p => p.status === "PENDING");
 
   return (
     <SketchCard title="Urgent Action Queue" className="bg-transparent p-0 shadow-none">
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2">
-        <AlertTriangle size={14} className="text-rose-600" />
-        <p className="body-font text-xs text-rose-700">
-          {isLoading ? "Loading..." : `${pendingCount} ${pendingCount === 1 ? "task" : "tasks"} pending approval`}
+      {/* Summary banner */}
+      <div className={`mb-3 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ${
+        pendingCount > 0 ? "bg-rose-50" : "bg-emerald-50"
+      }`}>
+        {pendingCount > 0
+          ? <AlertTriangle size={14} className="text-rose-600" />
+          : <CheckCircle2 size={14} className="text-emerald-600" />
+        }
+        <p className={`body-font text-xs ${pendingCount > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+          {isLoading
+            ? "Loading…"
+            : pendingCount > 0
+              ? `${pendingCount} permission${pendingCount !== 1 ? "s" : ""} pending approval`
+              : "No pending approvals — all clear"
+          }
         </p>
       </div>
 
-      <div className="divide-y divide-zinc-200/80 rounded-2xl bg-[#F8FAFD] px-3">
-        {staticQueue.map((item) => (
-          <article key={item.id} className="py-3">
+      {/* Permission items */}
+      {isLoading ? (
+        <div className="space-y-2">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="h-16 rounded-xl bg-zinc-100 animate-pulse" />
+          ))}
+        </div>
+      ) : pendingItems.length > 0 ? (
+        <div className="divide-y divide-zinc-200/80 rounded-2xl bg-[#F8FAFD] px-3">
+          {pendingItems.slice(0, 5).map(item => (
+            <article key={item.id} className="py-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="body-font text-sm font-semibold text-[#1A1020]">
+                    {item.studentName}
+                  </p>
+                  <p className="body-font mt-0.5 text-xs text-zinc-500 truncate max-w-xs">
+                    {item.reason || item.permissionType}
+                  </p>
+                </div>
+                <span className="rounded-full px-2 py-1 body-font text-[11px] font-semibold bg-amber-100 text-amber-700 shrink-0">
+                  Pending
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between">
+                <div className="inline-flex items-center gap-1.5 body-font text-xs text-zinc-500">
+                  <CalendarClock size={13} />
+                  {fmt(item.fromDate)} – {fmt(item.toDate)}
+                </div>
+                <Link
+                  href="/academics"
+                  className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]"
+                >
+                  Review <ArrowUpRight size={13} />
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : stats?.activeIncidents ? (
+        <div className="divide-y divide-zinc-200/80 rounded-2xl bg-[#F8FAFD] px-3">
+          <article className="py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
+              <div>
                 <p className="body-font text-sm font-semibold text-[#1A1020]">
-                  {item.title}
+                  Active conduct incidents
                 </p>
-                <p className="body-font mt-1 text-xs text-zinc-500">
-                  {item.id} · <span className={areaColorMap[item.area]}>{item.area}</span> · {item.owner}
+                <p className="body-font mt-0.5 text-xs text-zinc-500">
+                  {stats.activeIncidents} incident{stats.activeIncidents !== 1 ? "s" : ""} require attention
                 </p>
               </div>
-              <span
-                className={`rounded-full px-2 py-1 body-font text-[11px] font-semibold capitalize ${priorityClass[item.priority]}`}
-              >
-                {item.priority}
+              <span className="rounded-full px-2 py-1 body-font text-[11px] font-semibold bg-rose-100 text-rose-700 shrink-0">
+                Active
               </span>
             </div>
-
             <div className="mt-2 flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 body-font text-xs text-zinc-500">
-                <CalendarClock size={13} />
-                {item.due}
+                <Clock3 size={13} /> Requires review
               </div>
-              <button className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]">
-                Open
-                <ArrowUpRight size={13} />
-              </button>
+              <Link
+                href="/academics/discipline"
+                className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]"
+              >
+                View <ArrowUpRight size={13} />
+              </Link>
             </div>
           </article>
-        ))}
-      </div>
-
-      <div className="mt-3 inline-flex items-center gap-1.5 body-font text-xs text-zinc-500">
-        <CircleAlert size={13} className="text-amber-500" />
-        Updated every 15 minutes
-      </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-[#F8FAFD] px-3 py-6 text-center">
+          <p className="body-font text-sm text-zinc-400">No urgent items right now.</p>
+        </div>
+      )}
     </SketchCard>
   );
 }

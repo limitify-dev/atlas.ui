@@ -1,77 +1,204 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, CreditCard, TrendingUp, AlertTriangle } from "lucide-react";
+import {
+  Building2,
+  CreditCard,
+  TrendingUp,
+  AlertTriangle,
+  UserCheck,
+  GraduationCap,
+  Briefcase,
+  Users,
+  UserRound,
+  ShieldCheck,
+} from "lucide-react";
 import { api } from "@/lib/api";
-import SketchCard from "@/components/admin/common/SketchCard";
 
-interface PlatformStats {
-  totalTenants: number;
-  activeTenants: number;
-  activeSubscriptions: number;
-  trialSubscriptions: number;
-  expiredSubscriptions: number;
-  monthlyRevenue: number;
+interface Stats {
+  tenants: { total: number; active: number; trial: number; suspended: number };
+  users: {
+    total: number;
+    admins: number;
+    teachers: number;
+    staff: number;
+    parents: number;
+    students: number;
+  };
+  devices: { total: number; active: number };
+}
+
+interface Metric {
+  label: string;
+  value: string | number;
+  sub?: string;
+  icon: React.ElementType;
+  accent: string;
 }
 
 export default function StudioOverviewPage() {
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    api.get<PlatformStats>("/platform-analytics/stats")
-      .then((res) => setStats(res.data))
-      .catch(() => {})
-      .finally(() => setIsLoading(false));
+    api
+      .get<Stats>("/platform-analytics/stats")
+      .then((r) => setStats(r.data))
+      .catch(() => {});
   }, []);
 
-  const metrics = [
-    { label: "Total Tenants",        value: stats?.totalTenants,         icon: Building2,    iconBg: "#406AAF", iconFg: "#fff" },
-    { label: "Active Tenants",       value: stats?.activeTenants,        icon: TrendingUp,   iconBg: "#D8F3E6", iconFg: "#166534" },
-    { label: "Active Subscriptions", value: stats?.activeSubscriptions,  icon: CreditCard,   iconBg: "#F7DD7D", iconFg: "#1A1020" },
-    { label: "Expiring / Expired",   value: stats?.expiredSubscriptions, icon: AlertTriangle, iconBg: "#FFE8BE", iconFg: "#8A4B00" },
+  const metrics: Metric[] = [
+    {
+      label: "Total Tenants",
+      value: stats?.tenants.total ?? "—",
+      sub: `${stats?.tenants.active ?? 0} active · ${stats?.tenants.trial ?? 0} trial`,
+      icon: Building2,
+      accent: "#7BA7D4",
+    },
+    {
+      label: "Login Accounts",
+      value: stats?.users.total ?? "—",
+      sub: "admins, teachers & staff",
+      icon: TrendingUp,
+      accent: "#6EBF8B",
+    },
+    {
+      label: "Suspended",
+      value: stats?.tenants.suspended ?? "—",
+      sub: "tenants currently suspended",
+      icon: AlertTriangle,
+      accent: "#E07B7B",
+    },
+  ];
+
+  const people: Metric[] = [
+    { label: "Teachers", value: stats?.users.teachers ?? "—", icon: GraduationCap, accent: "#7BA7D4" },
+    { label: "Staff", value: stats?.users.staff ?? "—", icon: Briefcase, accent: "#6EBF8B" },
+    { label: "Parents", value: stats?.users.parents ?? "—", icon: Users, accent: "#A78FD4" },
+    { label: "Students", value: stats?.users.students ?? "—", icon: UserRound, accent: "#E4A95C" },
+    { label: "Admins", value: stats?.users.admins ?? "—", icon: ShieldCheck, accent: "#D47B9A" },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-5xl space-y-6">
       <div>
-        <h1 className="atlas-font text-2xl font-black tracking-tight text-[#1A1020]">Atlas Studio</h1>
-        <p className="body-font mt-1 text-sm text-zinc-500">Platform management for tenant onboarding, subscriptions, and analytics.</p>
+        <h1 className="atlas-font text-xl font-black text-[#1A1020] tracking-tight">
+          Overview
+        </h1>
+        <p className="body-font text-sm text-zinc-400 mt-0.5">
+          Platform health at a glance.
+        </p>
       </div>
 
-      {/* Metric cards */}
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-b from-white to-[#F7FAFF]">
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4">
-          {metrics.map((m, idx) => (
+      {/* Metric grid */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {metrics.map((m) => {
+          const Icon = m.icon;
+          return (
             <div
               key={m.label}
-              className={[
-                "p-4 sm:p-5",
-                idx < 2 ? "sm:border-b sm:border-zinc-200/80 xl:border-b-0" : "",
-                idx < 3 ? "xl:border-r xl:border-zinc-200/80" : "",
-              ].filter(Boolean).join(" ")}
+              className="bg-white rounded-xl border border-zinc-100 p-4"
             >
-              <p className="body-font text-sm text-zinc-500">{m.label}</p>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-                  {isLoading ? "—" : (m.value ?? 0)}
-                </p>
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: m.iconBg, color: m.iconFg }}>
-                  <m.icon size={18} strokeWidth={2.1} />
-                </div>
+              <div className="flex items-center justify-between mb-3">
+                <span className="body-font text-xs text-zinc-400 font-medium">
+                  {m.label}
+                </span>
+                <span
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: `${m.accent}18`, color: m.accent }}
+                >
+                  <Icon size={13} strokeWidth={2} />
+                </span>
               </div>
+              <p className="atlas-font text-2xl font-black text-[#1A1020] leading-none">
+                {m.value}
+              </p>
+              {m.sub && (
+                <p className="body-font text-[11px] text-zinc-400 mt-1.5">
+                  {m.sub}
+                </p>
+              )}
             </div>
-          ))}
-        </div>
-      </section>
+          );
+        })}
+      </div>
 
-      {/* Revenue */}
-      <SketchCard title="Monthly Revenue" className="bg-white rounded-2xl">
-        <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-          {isLoading ? "—" : `$${(stats?.monthlyRevenue ?? 0).toLocaleString()}`}
-        </p>
-        <p className="body-font mt-1 text-xs text-zinc-400">Total active subscription revenue this month</p>
-      </SketchCard>
+      {/* People breakdown */}
+      <div>
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2 className="atlas-font text-sm font-black text-[#1A1020] tracking-tight">
+            People across the platform
+          </h2>
+          <span className="body-font text-[11px] text-zinc-400">
+            By role — teachers, staff, parents, students, admins
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+          {people.map((m) => {
+            const Icon = m.icon;
+            return (
+              <div key={m.label} className="bg-white rounded-xl border border-zinc-100 p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="body-font text-xs text-zinc-400 font-medium">{m.label}</span>
+                  <span
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: `${m.accent}18`, color: m.accent }}
+                  >
+                    <Icon size={13} strokeWidth={2} />
+                  </span>
+                </div>
+                <p className="atlas-font text-2xl font-black text-[#1A1020] leading-none">
+                  {m.value}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Quick links */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          {
+            label: "Manage Tenants",
+            href: "/studio/tenants",
+            icon: Building2,
+            desc: "View and manage all schools",
+          },
+          {
+            label: "Billing Records",
+            href: "/studio/billing",
+            icon: CreditCard,
+            desc: "Track billing periods and payments",
+          },
+          {
+            label: "Admin Approvals",
+            href: "/studio/approvals",
+            icon: UserCheck,
+            desc: "Review pending account requests",
+          },
+        ].map((link) => {
+          const Icon = link.icon;
+          return (
+            <a
+              key={link.href}
+              href={link.href}
+              className="group bg-white border border-zinc-100 rounded-xl p-4 hover:border-zinc-200 hover:shadow-sm transition-all"
+            >
+              <Icon
+                size={16}
+                className="text-zinc-300 group-hover:text-[#7BA7D4] transition-colors mb-3"
+                strokeWidth={1.8}
+              />
+              <p className="body-font text-sm font-semibold text-[#1A1020]">
+                {link.label}
+              </p>
+              <p className="body-font text-xs text-zinc-400 mt-0.5">
+                {link.desc}
+              </p>
+            </a>
+          );
+        })}
+      </div>
     </div>
   );
 }

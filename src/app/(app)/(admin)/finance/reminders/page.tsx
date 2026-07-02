@@ -1,358 +1,1334 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Mail, MessageSquareText, Plus, Send, Trash2 } from "lucide-react";
+import {
+  Bell,
+  GraduationCap,
+  Library,
+  Bus,
+  Utensils,
+  Shirt,
+  MoreHorizontal,
+  Plus,
+  Send,
+  Trash2,
+  Pencil,
+  Users,
+  DollarSign,
+  Calendar,
+  Smartphone,
+  Mail,
+  MessageSquareText,
+  X,
+  Eye,
+  EyeOff,
+  CheckCircle,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
+import {
+  getSections,
+  getGrades,
+  type Section,
+  type Grade,
+} from "@/lib/classrooms";
 import { api } from "@/lib/api";
-import type { Invoice } from "@/lib/finance";
-import { getSections, type Section } from "@/lib/classrooms";
+import type { Invoice, PostFeeResult } from "@/lib/finance";
+import { getAllInvoices } from "@/lib/finance";
 
-// --- Types ---
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-type FeeCategory = "Tuition" | "Activity" | "Trip" | "Exam" | "Uniform" | "Other";
+type FeeCategory =
+  | "Tuition"
+  | "Library"
+  | "Transport"
+  | "Lunch"
+  | "Uniform"
+  | "Exam"
+  | "Activity"
+  | "Other";
+
 type FeeItem = {
-  id: string; name: string; category: FeeCategory; amount: number;
-  currency: string; dueDate: string; targetSectionIds: string[];
-  description: string; isActive: boolean;
+  id: string;
+  name: string;
+  category: FeeCategory;
+  amount: number;
+  currency: string;
+  dueDate: string;
+  term: string;
+  description: string;
+  targetSectionIds: string[];
+  isActive: boolean;
+  totalStudents: number;
+  outstandingStudents: number;
+  createdAt: string;
+  invoiceIds: string[]; // Store actual invoice IDs for updates
 };
+
 type NotifChannel = "sms" | "email" | "both";
-type SentNotif = { id: string; channel: NotifChannel; subject: string; recipients: number; sentAt: string; deliveredCount: number; };
-
-// --- Constants & helpers ---
-
-const FEE_CATEGORIES: FeeCategory[] = ["Tuition", "Activity", "Trip", "Exam", "Uniform", "Other"];
-const CAT_CLS: Record<FeeCategory, string> = {
-  Tuition: "border-[#427AB5]/20 bg-[#EEF4FB] text-[#427AB5]",
-  Activity: "border-purple-200 bg-purple-50 text-purple-700",
-  Trip: "border-teal-200 bg-teal-50 text-teal-700",
-  Exam: "border-amber-200 bg-amber-50 text-amber-700",
-  Uniform: "border-zinc-200 bg-zinc-50 text-zinc-600",
-  Other: "border-zinc-200 bg-zinc-50 text-zinc-500",
+type SentNotif = {
+  id: string;
+  feeItemName: string;
+  channel: NotifChannel;
+  recipients: number;
+  sentAt: string;
+  deliveredCount: number;
 };
 
-function fmtAmt(n: number, cur = "RWF") { return `${n.toLocaleString()} ${cur}`; }
-function fmtDate(d: string) { return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
-function fmtDateTime(d: string) { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+type PostStatus = "idle" | "posting" | "success" | "error";
 
-function invoiceToFeeItem(inv: Invoice): FeeItem {
-  return {
-    id: inv.id,
-    name: inv.feeDescription,
-    category: "Tuition",
-    amount: inv.amount,
-    currency: "RWF",
-    dueDate: inv.dueDate,
-    targetSectionIds: [],
-    description: `Invoice #${inv.invoiceNumber} — ${inv.studentName}`,
-    isActive: inv.status !== "CANCELLED" && inv.status !== "PAID",
-  };
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const CURRENCIES = ["RWF", "USD"] as const;
+
+const FEE_CATEGORIES: FeeCategory[] = [
+  "Tuition",
+  "Library",
+  "Transport",
+  "Lunch",
+  "Uniform",
+  "Exam",
+  "Activity",
+  "Other",
+];
+
+const CATEGORY_META: Record<
+  FeeCategory,
+  { icon: typeof DollarSign; color: string; bg: string }
+> = {
+  Tuition: { icon: GraduationCap, color: "text-[#427AB5]", bg: "bg-[#EEF4FB]" },
+  Library: { icon: Library, color: "text-purple-700", bg: "bg-purple-50" },
+  Transport: { icon: Bus, color: "text-teal-700", bg: "bg-teal-50" },
+  Lunch: { icon: Utensils, color: "text-orange-700", bg: "bg-orange-50" },
+  Uniform: { icon: Shirt, color: "text-zinc-600", bg: "bg-zinc-100" },
+  Exam: { icon: Bell, color: "text-amber-700", bg: "bg-amber-50" },
+  Activity: { icon: MoreHorizontal, color: "text-rose-700", bg: "bg-rose-50" },
+  Other: { icon: MoreHorizontal, color: "text-zinc-500", bg: "bg-zinc-100" },
+};
+
+const TERMS = ["Term 1", "Term 2", "Term 3"];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtAmt(n: number, cur = "RWF") {
+  return `${n.toLocaleString()} ${cur}`;
 }
 
-function CatBadge({ c }: { c: FeeCategory }) {
-  return <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 body-font text-[11px] font-semibold", CAT_CLS[c])}>{c}</span>;
+// Normalize API date (could be ISO string, date string, or timestamp number)
+function normalizeDate(d: string | number | undefined | null): string {
+  if (!d) return "";
+  let date: Date;
+  if (typeof d === "number") {
+    // Timestamp in seconds or milliseconds
+    date = d < 10000000000 ? new Date(d * 1000) : new Date(d);
+  } else {
+    const str = String(d).trim();
+    // Try parsing as ISO date string
+    date = new Date(str);
+  }
+  if (
+    isNaN(date.getTime()) ||
+    date.getFullYear() < 2000 ||
+    date.getFullYear() > 2100
+  )
+    return "";
+  return date.toISOString().slice(0, 10);
 }
 
-function PhoneIcon({ size = 14, className }: { size?: number; className?: string }) {
+function fmtDate(d: string) {
+  const normalized = normalizeDate(d);
+  if (!normalized) return "—";
+  return new Date(`${normalized}T00:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function fmtDateTime(d: string) {
+  return new Date(d).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function generateId() {
+  return `fi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+// Map API category strings (lowercase) to our display categories (Title Case)
+function normalizeCategory(cat: string | undefined | null): FeeCategory {
+  if (!cat) return "Other";
+  const normalized = cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase();
+  return (FEE_CATEGORIES as readonly string[]).includes(normalized)
+    ? (normalized as FeeCategory)
+    : "Other";
+}
+
+function FeeCategoryIcon({
+  category,
+  size = 14,
+}: {
+  category: FeeCategory;
+  size?: number;
+}) {
+  const safeCategory = normalizeCategory(category);
+  const meta = CATEGORY_META[safeCategory];
+  const Icon = meta.icon;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path d="M22 16.92V20a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3.09a2 2 0 0 1 2 1.72c.12.9.34 1.78.65 2.63a2 2 0 0 1-.45 2.11L8.1 9.91a16 16 0 0 0 6 6l1.45-1.3a2 2 0 0 1 2.11-.45c.85.31 1.73.53 2.63.65A2 2 0 0 1 22 16.92Z" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>
+    <span
+      className={cn(
+        "inline-flex items-center justify-center rounded-md w-7 h-7 shrink-0",
+        meta.bg,
+        meta.color,
+      )}
+    >
+      <Icon size={size} />
+    </span>
   );
 }
 
-// --- Page ---
+function FeeCategoryBadge({ category }: { category: FeeCategory }) {
+  const meta = CATEGORY_META[category];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 body-font text-[10px] font-semibold",
+        meta.bg,
+        meta.color,
+        meta.bg.replace("bg-", "border-").replace("/", "/"),
+      )}
+    >
+      {category}
+    </span>
+  );
+}
 
-export default function FinanceRemindersPage() {
+// Group invoices by fee description to create fee items
+function groupInvoicesByDescription(
+  invoices: Invoice[],
+): Record<string, Invoice[]> {
+  const groups: Record<string, Invoice[]> = {};
+  for (const inv of invoices) {
+    const key = inv.feeDescription || inv.title || "Unknown Fee";
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(inv);
+  }
+  return groups;
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function FinanceFeeItemsPage() {
+  // Fee items
   const [feeItems, setFeeItems] = useState<FeeItem[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Fee item form
   const [showFeeForm, setShowFeeForm] = useState(false);
-  const [feeDraft, setFeeDraft] = useState<Omit<FeeItem, "id" | "isActive">>({
-    name: "", category: "Tuition", amount: 0, currency: "RWF", dueDate: "", targetSectionIds: [], description: "",
-  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const emptyDraft = {
+    name: "",
+    category: "Tuition" as FeeCategory,
+    amount: 0,
+    currency: "RWF",
+    dueDate: "",
+    term: "Term 1",
+    description: "",
+    targetSectionIds: [] as string[],
+  };
+  const [feeDraft, setFeeDraft] = useState(emptyDraft);
+  const [postStatus, setPostStatus] = useState<PostStatus>("idle");
+  const [postResult, setPostResult] = useState<PostFeeResult | null>(null);
 
-  const [sentNotifs, setSentNotifs] = useState<SentNotif[]>([]);
-  const [showNotifForm, setShowNotifForm] = useState(false);
-  const [draft, setDraft] = useState({
-    recipientType: "all" as "all" | "overdue" | "class",
-    sectionIds: [] as string[],
+  // Reminder compose
+  const [showRemindForm, setShowRemindForm] = useState<string | null>(null);
+  const [remindDraft, setRemindDraft] = useState({
     channel: "both" as NotifChannel,
-    subject: "",
-    message: "",
+    recipientType: "all" as "all" | "overdue" | "section",
+    sectionIds: [] as string[],
+    customMessage: "",
   });
+  const [sentNotifs, setSentNotifs] = useState<SentNotif[]>([]);
 
+  // Filter
+  const [categoryFilter, setCategoryFilter] = useState<FeeCategory | "All">(
+    "All",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // ── Load data: sections, grades + invoices ────────────────────────────────
   useEffect(() => {
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
+
     Promise.all([
-      api.get<Invoice[]>("/finance/invoices", { status: "OVERDUE", page: 1, limit: 200 }),
-      getSections(),
-    ]).then(([invRes, secRes]) => {
-      const invoices = (invRes as unknown as { data: Invoice[] }).data ?? [];
-      // Deduplicate fee items by feeDescription
-      const seen = new Set<string>();
-      const items: FeeItem[] = [];
-      for (const inv of invoices) {
-        if (!seen.has(inv.feeDescription)) {
-          seen.add(inv.feeDescription);
-          items.push(invoiceToFeeItem(inv));
+      // Fetch ALL invoices (auto-paginates) to handle 800+ students
+      getAllInvoices().then((invoices) => invoices ?? []),
+      getSections().then((res) => res.items ?? []),
+      getGrades().then((res) => res.items ?? []),
+    ])
+      .then(([invoices, sectionList, gradeList]) => {
+        if (cancelled) return;
+
+        // Build a grade lookup by id
+        const gradeMap = new Map(gradeList.map((g: Grade) => [g.id, g]));
+
+        // Attach gradeName to each section for display
+        const sectionsWithGrades = sectionList.map((s: Section) => ({
+          ...s,
+          gradeName: gradeMap.get(s.gradeId)?.code ?? s.gradeName ?? "",
+        }));
+
+        // Sort sections by grade code then section name
+        sectionsWithGrades.sort(
+          (
+            a: Section & { gradeName: string },
+            b: Section & { gradeName: string },
+          ) => {
+            if (a.gradeName !== b.gradeName)
+              return a.gradeName.localeCompare(b.gradeName);
+            return a.name.localeCompare(b.name);
+          },
+        );
+
+        setSections(sectionsWithGrades);
+
+        // Group invoices by fee description to create fee items
+        const groups = groupInvoicesByDescription(invoices);
+        const items: FeeItem[] = Object.entries(groups).map(
+          ([name, groupInvs]) => {
+            const totalStudents = groupInvs.length;
+            const outstanding = groupInvs.filter(
+              (inv) => inv.status !== "PAID" && inv.status !== "CANCELLED",
+            ).length;
+
+            // Use the most common due date (mode) to avoid invalid dates from outliers
+            const dueDateCounts = new Map<string, number>();
+            groupInvs.forEach((inv) => {
+              const normalized = normalizeDate(inv.dueDate);
+              if (normalized) {
+                dueDateCounts.set(
+                  normalized,
+                  (dueDateCounts.get(normalized) || 0) + 1,
+                );
+              }
+            });
+            let bestDueDate = "";
+            let bestCount = 0;
+            dueDateCounts.forEach((count, date) => {
+              if (count > bestCount) {
+                bestCount = count;
+                bestDueDate = date;
+              }
+            });
+
+            // Use the most common currency
+            const currencyCounts = new Map<string, number>();
+            groupInvs.forEach((inv) => {
+              const cur = inv.currency || "RWF";
+              currencyCounts.set(cur, (currencyCounts.get(cur) || 0) + 1);
+            });
+            let bestCurrency = "RWF";
+            let bestCurCount = 0;
+            currencyCounts.forEach((count, cur) => {
+              if (count > bestCurCount) {
+                bestCurCount = count;
+                bestCurrency = cur;
+              }
+            });
+
+            // Use the most common term
+            const termCounts = new Map<string, number>();
+            groupInvs.forEach((inv) => {
+              if (inv.term) {
+                termCounts.set(inv.term, (termCounts.get(inv.term) || 0) + 1);
+              }
+            });
+            let bestTerm = "Term 1";
+            let bestTermCount = 0;
+            termCounts.forEach((count, term) => {
+              if (count > bestTermCount) {
+                bestTermCount = count;
+                bestTerm = term;
+              }
+            });
+
+            // Use the most common category
+            const catCounts = new Map<string, number>();
+            groupInvs.forEach((inv) => {
+              if (inv.category) {
+                catCounts.set(
+                  inv.category,
+                  (catCounts.get(inv.category) || 0) + 1,
+                );
+              }
+            });
+            let bestCat = "";
+            let bestCatCount = 0;
+            catCounts.forEach((count, cat) => {
+              if (count > bestCatCount) {
+                bestCatCount = count;
+                bestCat = cat;
+              }
+            });
+
+            // Find the most recent invoice with a valid issue date
+            const sortedByDate = [...groupInvs].sort((a, b) => {
+              const dateA = normalizeDate(a.issueDate);
+              const dateB = normalizeDate(b.issueDate);
+              const timeA = dateA ? new Date(dateA).getTime() : 0;
+              const timeB = dateB ? new Date(dateB).getTime() : 0;
+              return timeB - timeA;
+            });
+            // Pick first invoice that has a valid issue date
+            const latest =
+              sortedByDate.find((inv) => normalizeDate(inv.issueDate)) ||
+              sortedByDate[0];
+
+            return {
+              id: `group-${name.replace(/\s+/g, "-").toLowerCase()}`,
+              name,
+              category:
+                (normalizeCategory(bestCat) as FeeCategory) || "Tuition",
+              amount: parseFloat(latest.amount as unknown as string) || 0,
+              currency: bestCurrency,
+              dueDate: bestDueDate || "", // Don't fall back to potentially invalid date
+              term: bestTerm,
+              description: latest.description || "",
+              targetSectionIds: [],
+              isActive: outstanding > 0,
+              totalStudents,
+              outstandingStudents: outstanding,
+              createdAt:
+                normalizeDate(latest.issueDate) || new Date().toISOString(),
+              invoiceIds: groupInvs.map((inv) => inv.id), // Store actual invoice IDs
+            };
+          },
+        );
+
+        // Sort by newest first
+        items.sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        );
+        setFeeItems(items);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Failed to load finance data",
+          );
         }
-      }
-      setFeeItems(items);
-      setSections(secRes.items ?? []);
-    }).catch(() => {}).finally(() => setIsLoading(false));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  function createFeeItem() {
-    if (!feeDraft.name || !feeDraft.dueDate || feeDraft.amount <= 0) return;
-    setFeeItems((prev) => [{ ...feeDraft, id: `fi-${Date.now()}`, isActive: true }, ...prev]);
-    setFeeDraft({ name: "", category: "Tuition", amount: 0, currency: "RWF", dueDate: "", targetSectionIds: [], description: "" });
+  // ── Derived data ───────────────────────────────────────────────────────────
+  const filteredItems = feeItems.filter((f) => {
+    if (categoryFilter !== "All" && f.category !== categoryFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (
+        !f.name.toLowerCase().includes(q) &&
+        !f.description.toLowerCase().includes(q)
+      )
+        return false;
+    }
+    return true;
+  });
+
+  const activeCount = feeItems.filter((f) => f.isActive).length;
+  const inactiveCount = feeItems.filter((f) => !f.isActive).length;
+  const totalDue = feeItems.reduce(
+    (sum, f) => sum + (f.isActive ? f.amount : 0),
+    0,
+  );
+
+  // ── Actions ─────────────────────────────────────────────────────────────────
+  function resetFeeDraft() {
+    setFeeDraft(emptyDraft);
+    setEditingId(null);
     setShowFeeForm(false);
+    setPostStatus("idle");
+    setPostResult(null);
   }
 
-  function toggleFeeActive(id: string) { setFeeItems((prev) => prev.map((f) => f.id === id ? { ...f, isActive: !f.isActive } : f)); }
-  function deleteFeeItem(id: string) { setFeeItems((prev) => prev.filter((f) => f.id !== id)); }
-
-  function send() {
-    if (!draft.subject || !draft.message) return;
-    const count = draft.recipientType === "all" ? feeItems.length * 2 : draft.recipientType === "overdue" ? feeItems.filter((f) => f.isActive).length : draft.sectionIds.length * 4;
-    setSentNotifs((prev) => [{ id: `n-${Date.now()}`, channel: draft.channel, subject: draft.subject, recipients: count, sentAt: new Date().toISOString(), deliveredCount: Math.round(count * 0.95) }, ...prev]);
-    setDraft({ recipientType: "all", sectionIds: [], channel: "both", subject: "", message: "" });
-    setShowNotifForm(false);
+  function openEdit(item: FeeItem) {
+    setFeeDraft({
+      name: item.name,
+      category: item.category,
+      amount: item.amount,
+      currency: item.currency,
+      dueDate: item.dueDate,
+      term: item.term,
+      description: item.description,
+      targetSectionIds: item.targetSectionIds,
+    });
+    setEditingId(item.id);
+    setShowFeeForm(true);
   }
 
+  async function saveFeeItem() {
+    if (!feeDraft.name || !feeDraft.dueDate || feeDraft.amount <= 0) return;
+
+    // If editing an existing item, update via API
+    if (editingId) {
+      setPostStatus("posting");
+      setPostResult(null);
+
+      try {
+        // Find the fee item to get the actual invoice IDs
+        const feeItem = feeItems.find((f) => f.id === editingId);
+        if (!feeItem || !feeItem.invoiceIds.length) {
+          throw new Error("No invoices found for this fee item");
+        }
+
+        // Update all invoices in this fee group
+        const updatePromises = feeItem.invoiceIds.map((invoiceId) =>
+          api.patch(`/finance/invoices/${invoiceId}`, {
+            amount: feeDraft.amount,
+            currency: feeDraft.currency,
+            dueDate: feeDraft.dueDate,
+            description: feeDraft.description,
+          }),
+        );
+
+        await Promise.all(updatePromises);
+
+        // Update local state
+        setFeeItems((prev) =>
+          prev.map((f) => (f.id === editingId ? { ...f, ...feeDraft } : f)),
+        );
+
+        setPostStatus("success");
+        setTimeout(() => resetFeeDraft(), 1500);
+      } catch (err) {
+        setPostStatus("error");
+      }
+      return;
+    }
+
+    // Post fee to API — creates invoices for all targeted students
+    setPostStatus("posting");
+    setPostResult(null);
+
+    try {
+      const result = await api
+        .post<any>("/finance/invoices/post-fee", {
+          title: feeDraft.name,
+          description: feeDraft.description || undefined,
+          amount: feeDraft.amount.toString(),
+          currency: feeDraft.currency,
+          dueDate: feeDraft.dueDate,
+          term: feeDraft.term,
+          category: feeDraft.category.toLowerCase(),
+          scope: feeDraft.targetSectionIds.length === 1 ? "section" : "all",
+          ...(feeDraft.targetSectionIds.length === 1
+            ? { sectionId: feeDraft.targetSectionIds[0] }
+            : {}),
+        })
+        .then((r) => ({ ...r, data: r.data }));
+
+      setPostStatus("success");
+      setPostResult(result.data);
+
+      // Add to local list optimistically
+      const newItem: FeeItem = {
+        id: generateId(),
+        name: feeDraft.name,
+        category: feeDraft.category,
+        amount: feeDraft.amount,
+        currency: feeDraft.currency,
+        dueDate: feeDraft.dueDate,
+        term: feeDraft.term,
+        description: feeDraft.description,
+        targetSectionIds: feeDraft.targetSectionIds,
+        isActive: true,
+        totalStudents: result.data?.targeted || 0,
+        outstandingStudents: result.data?.targeted || 0,
+        createdAt: new Date().toISOString(),
+        invoiceIds: [], // Will be populated when invoices are created
+      };
+      setFeeItems((prev) => [newItem, ...prev]);
+
+      // Auto-close form after brief success display
+      setTimeout(() => resetFeeDraft(), 2000);
+    } catch (err) {
+      setPostStatus("error");
+      setPostResult(null);
+    }
+  }
+
+  function deleteFeeItem(id: string) {
+    // Local delete — API doesn't bulk-delete fee groups; individual invoice cancellations exist
+    setFeeItems((prev) => prev.filter((f) => f.id !== id));
+    if (showRemindForm === id) setShowRemindForm(null);
+  }
+
+  async function sendReminder(feeItemId: string) {
+    const item = feeItems.find((f) => f.id === feeItemId);
+    if (!item) return;
+
+    const count =
+      remindDraft.recipientType === "all"
+        ? item.totalStudents
+        : remindDraft.recipientType === "overdue"
+          ? item.outstandingStudents
+          : remindDraft.sectionIds.length * 3;
+
+    try {
+      // Send reminders to all invoices in this fee group
+      await Promise.all(
+        item.invoiceIds.map((invoiceId) =>
+          api.post("/finance/invoices/reminders/send", {
+            invoiceId,
+            channel: remindDraft.channel,
+            customMessage: remindDraft.customMessage,
+          }),
+        ),
+      );
+    } catch (err) {
+      console.error("Failed to send reminders", err);
+    }
+
+    setSentNotifs((prev) => [
+      {
+        id: `n-${Date.now()}`,
+        feeItemName: item.name,
+        channel: remindDraft.channel,
+        recipients: count,
+        sentAt: new Date().toISOString(),
+        deliveredCount: Math.round(count * 0.95),
+      },
+      ...prev,
+    ]);
+    setShowRemindForm(null);
+    setRemindDraft({
+      channel: "both",
+      recipientType: "all",
+      sectionIds: [],
+      customMessage: "",
+    });
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
-        title="Fee Reminders"
-        subtitle="Manage fee items and send payment reminders to parents via SMS, email, or both."
-        breadcrumbs={["Finance", "Fee Reminders"]}
+        title="Fee Items & Reminders"
+        subtitle="Create fee types (tuition, transport, uniform, etc.) and send payment reminders to parents."
+        breadcrumbs={["Finance", "Fee Items"]}
         actions={
-          <button onClick={() => setShowNotifForm((v) => !v)} className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50">
-            <Bell size={13} /> Compose Reminder
+          <button
+            onClick={() => {
+              resetFeeDraft();
+              setShowFeeForm(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors"
+          >
+            <Plus size={13} /> New Fee Item
           </button>
         }
       />
 
-      {showNotifForm && (
+      {/* Error banner */}
+      {loadError && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+          <AlertCircle size={14} className="text-rose-600 shrink-0" />
+          <p className="body-font text-xs font-semibold text-rose-800">
+            Failed to load fee items: {loadError}
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="ml-auto body-font text-[11px] font-semibold text-rose-700 hover:underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Summary strip */}
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-zinc-200 bg-white p-3">
+          <p className="body-font text-xs text-zinc-500">Total Fee Items</p>
+          <p className="atlas-font mt-1 text-lg font-black text-[#1A1020]">
+            {isLoading ? "—" : feeItems.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-3">
+          <p className="body-font text-xs text-zinc-500">Active</p>
+          <p className="atlas-font mt-1 text-lg font-black text-emerald-700">
+            {isLoading ? "—" : activeCount}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-3">
+          <p className="body-font text-xs text-zinc-500">Inactive</p>
+          <p className="atlas-font mt-1 text-lg font-black text-zinc-400">
+            {isLoading ? "—" : inactiveCount}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-3">
+          <p className="body-font text-xs text-zinc-500">Total Due (active)</p>
+          <p className="atlas-font mt-1 text-lg font-black text-[#1A1020]">
+            {isLoading ? "—" : fmtAmt(totalDue)}
+          </p>
+        </div>
+      </div>
+
+      {/* Fee Item Form */}
+      {showFeeForm && (
         <SketchCard className="border border-zinc-200/70 bg-white">
-          <p className="body-font text-xs font-semibold text-zinc-700 mb-4">New Notification</p>
-          <div className="space-y-4">
+          <div className="flex items-center justify-between mb-4">
+            <p className="atlas-font text-base font-black text-[#1A1020]">
+              {editingId ? "Edit Fee Item" : "New Fee Item"}
+            </p>
+            <button
+              onClick={resetFeeDraft}
+              className="body-font text-xs text-zinc-400 hover:text-zinc-600"
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {/* Name */}
+            <div className="sm:col-span-2">
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Fee Name <span className="text-red-400">*</span>
+              </label>
+              <input
+                value={feeDraft.name}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({ ...d, name: e.target.value }))
+                }
+                placeholder="e.g. Term 3 Tuition Fee"
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300 focus:border-zinc-400"
+              />
+            </div>
+
+            {/* Category */}
             <div>
-              <label className="body-font text-xs text-zinc-500 block mb-1.5">Recipients</label>
-              <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden mb-3">
-                {([{ id: "all", label: "All with balances" }, { id: "overdue", label: "Overdue only" }, { id: "class", label: "By class" }] as const).map(({ id, label }) => (
-                  <button key={id} onClick={() => setDraft((d) => ({ ...d, recipientType: id }))}
-                    className={cn("px-3 py-2 body-font text-xs font-semibold transition-colors", draft.recipientType === id ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50")}
-                  >{label}</button>
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Category
+              </label>
+              <select
+                value={feeDraft.category}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({
+                    ...d,
+                    category: e.target.value as FeeCategory,
+                  }))
+                }
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700"
+              >
+                {FEE_CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
                 ))}
+              </select>
+            </div>
+
+            {/* Amount */}
+            <div>
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Amount <span className="text-red-400">*</span>
+              </label>
+              <input
+                type="number"
+                value={feeDraft.amount || ""}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({
+                    ...d,
+                    amount: parseFloat(e.target.value) || 0,
+                  }))
+                }
+                placeholder="e.g. 250000"
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300 focus:border-zinc-400"
+              />
+            </div>
+
+            {/* Currency */}
+            <div>
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Currency
+              </label>
+              <select
+                value={feeDraft.currency}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({ ...d, currency: e.target.value }))
+                }
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Due Date */}
+            <div>
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Due Date <span className="text-red-400">*</span>
+              </label>
+              <input
+                type="date"
+                value={feeDraft.dueDate}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({ ...d, dueDate: e.target.value }))
+                }
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 focus:border-zinc-400"
+              />
+            </div>
+
+            {/* Term */}
+            <div>
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Academic Term
+              </label>
+              <select
+                value={feeDraft.term}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({ ...d, term: e.target.value }))
+                }
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700"
+              >
+                {TERMS.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Description */}
+            <div className="sm:col-span-2">
+              <label className="body-font text-xs text-zinc-500 block mb-1">
+                Description{" "}
+                <span className="text-zinc-400">(shown to parents)</span>
+              </label>
+              <input
+                value={feeDraft.description}
+                onChange={(e) =>
+                  setFeeDraft((d) => ({ ...d, description: e.target.value }))
+                }
+                placeholder="e.g. Tuition fee for Term 3 covering all academic activities"
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300 focus:border-zinc-400"
+              />
+            </div>
+
+            {/* Target Classes */}
+            <div className="sm:col-span-2">
+              <label className="body-font text-xs text-zinc-500 block mb-1.5">
+                Target Class{" "}
+                <span className="text-zinc-400">
+                  (select a class, or leave empty for all students)
+                </span>
+              </label>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1">
+                {sections.length === 0 ? (
+                  <span className="body-font text-xs text-zinc-400">
+                    Loading classes...
+                  </span>
+                ) : (
+                  sections.map((s) => {
+                    const label = (s as any).gradeName
+                      ? `${(s as any).gradeName} ${s.name}`
+                      : s.name;
+                    return (
+                      <button
+                        key={s.id}
+                        onClick={() =>
+                          setFeeDraft((d) => ({
+                            ...d,
+                            targetSectionIds: d.targetSectionIds.includes(s.id)
+                              ? d.targetSectionIds.filter((id) => id !== s.id)
+                              : [s.id], // only allow one section at a time for scope matching
+                          }))
+                        }
+                        className={cn(
+                          "body-font text-[11px] font-semibold rounded-lg border px-2.5 py-1 transition-colors",
+                          feeDraft.targetSectionIds.includes(s.id)
+                            ? "border-[#427AB5] bg-[#427AB5] text-white"
+                            : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })
+                )}
               </div>
-              {draft.recipientType === "class" && (
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                  {sections.map((s) => (
-                    <button key={s.id}
-                      onClick={() => setDraft((d) => ({ ...d, sectionIds: d.sectionIds.includes(s.id) ? d.sectionIds.filter((id) => id !== s.id) : [...d.sectionIds, s.id] }))}
-                      className={cn("body-font text-[11px] font-semibold rounded-lg border px-2 py-1 transition-colors", draft.sectionIds.includes(s.id) ? "border-[#427AB5] bg-[#427AB5] text-white" : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50")}
-                    >{s.name}</button>
-                  ))}
-                </div>
+            </div>
+          </div>
+
+          {/* Post status feedback */}
+          {postStatus === "success" && postResult && (
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 flex items-start gap-2">
+              <CheckCircle
+                size={14}
+                className="mt-0.5 text-emerald-700 shrink-0"
+              />
+              <div>
+                <p className="body-font text-xs font-semibold text-emerald-800">
+                  Fee posted successfully
+                </p>
+                <p className="body-font text-xs text-emerald-700 mt-0.5">
+                  {postResult.created} invoice
+                  {postResult.created !== 1 ? "s" : ""} created
+                  {postResult.failed > 0
+                    ? ` · ${postResult.failed} failed`
+                    : ""}{" "}
+                  · {postResult.targeted} student
+                  {postResult.targeted !== 1 ? "s" : ""} targeted
+                </p>
+              </div>
+            </div>
+          )}
+
+          {postStatus === "error" && (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 flex items-start gap-2">
+              <AlertCircle
+                size={14}
+                className="mt-0.5 text-rose-700 shrink-0"
+              />
+              <div>
+                <p className="body-font text-xs font-semibold text-rose-800">
+                  Failed to post fee
+                </p>
+                <p className="body-font text-xs text-rose-700 mt-0.5">
+                  The API returned an error. Check your connection and try
+                  again.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="mt-5 flex justify-end gap-2 border-t border-zinc-100 pt-4">
+            <button
+              onClick={resetFeeDraft}
+              disabled={postStatus === "posting"}
+              className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5 hover:bg-zinc-50 transition-colors disabled:opacity-40"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={saveFeeItem}
+              disabled={
+                !feeDraft.name ||
+                !feeDraft.dueDate ||
+                feeDraft.amount <= 0 ||
+                postStatus === "posting"
+              }
+              className="inline-flex items-center gap-1.5 body-font text-xs font-semibold text-white bg-[#1A1020] rounded-lg px-4 py-1.5 hover:bg-[#2a1a30] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {postStatus === "posting" ? (
+                <>
+                  <Loader2 size={12} className="animate-spin" />
+                  Posting...
+                </>
+              ) : editingId ? (
+                "Save Changes"
+              ) : (
+                "Post Fee to Students"
               )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
-              <div>
-                <label className="body-font text-xs text-zinc-500 block mb-1.5">Channel</label>
-                <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
-                  {([{ id: "sms", label: "SMS" }, { id: "email", label: "Email" }, { id: "both", label: "Both" }] as const).map(({ id, label }) => (
-                    <button key={id} onClick={() => setDraft((d) => ({ ...d, channel: id }))}
-                      className={cn("px-3 py-2 body-font text-xs font-semibold transition-colors", draft.channel === id ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50")}
-                    >{label}</button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="body-font text-xs text-zinc-500">Subject</label>
-                <input value={draft.subject} onChange={(e) => setDraft((d) => ({ ...d, subject: e.target.value }))} placeholder="e.g. Reminder: Term 2 fees due June 15" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-              </div>
-            </div>
-            <div>
-              <label className="body-font text-xs text-zinc-500 block mb-1.5">Message</label>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {["{parent_name}", "{student_name}", "{amount}", "{due_date}", "{fee_name}"].map((v) => (
-                  <button key={v} onClick={() => setDraft((d) => ({ ...d, message: d.message + v }))} className="body-font text-[10px] font-mono font-semibold border border-zinc-200 bg-white text-zinc-600 rounded px-1.5 py-0.5 hover:bg-zinc-100">{v}</button>
-                ))}
-              </div>
-              <textarea value={draft.message} onChange={(e) => setDraft((d) => ({ ...d, message: e.target.value }))} rows={4} placeholder="Dear {parent_name}, this is a reminder that {student_name}'s {fee_name} of {amount} is due on {due_date}. Please ensure payment is made on time." className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300 resize-none" />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowNotifForm(false)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5">Cancel</button>
-              <button onClick={send} className="inline-flex items-center gap-1.5 body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5">
-                <Send size={12} /> Send Notification
-              </button>
-            </div>
+            </button>
           </div>
         </SketchCard>
       )}
 
-      {/* Fee Items */}
-      <SketchCard className="border border-zinc-200/70 bg-white">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <p className="atlas-font text-base font-black text-[#1A1020]">Fee Items</p>
-            <p className="body-font text-xs text-zinc-400 mt-0.5">
-              {isLoading ? "Loading..." : `${feeItems.filter((f) => f.isActive).length} active · ${feeItems.filter((f) => !f.isActive).length} inactive · active items are visible to parents`}
-            </p>
-          </div>
-          <button onClick={() => setShowFeeForm((v) => !v)} className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50">
-            <Plus size={13} /> New Fee Item
-          </button>
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Category pills */}
+        <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
+          {(["All", ...FEE_CATEGORIES] as const).map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategoryFilter(c)}
+              className={cn(
+                "px-3 py-2 body-font text-xs font-semibold transition-colors",
+                categoryFilter === c
+                  ? "bg-[#427AB5] text-white"
+                  : "bg-white text-zinc-500 hover:bg-zinc-50",
+              )}
+            >
+              {c}
+            </button>
+          ))}
         </div>
 
-        {showFeeForm && (
-          <div className="mb-5 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4">
-            <p className="body-font text-xs font-semibold text-zinc-700 mb-3">New Fee Item</p>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <label className="body-font text-xs text-zinc-500">Name</label>
-                <input value={feeDraft.name} onChange={(e) => setFeeDraft((d) => ({ ...d, name: e.target.value }))} placeholder="e.g. Term 3 Tuition" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-              </div>
-              <div>
-                <label className="body-font text-xs text-zinc-500">Category</label>
-                <select value={feeDraft.category} onChange={(e) => setFeeDraft((d) => ({ ...d, category: e.target.value as FeeCategory }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
-                  {FEE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="body-font text-xs text-zinc-500">Amount (RWF)</label>
-                <input type="number" value={feeDraft.amount || ""} onChange={(e) => setFeeDraft((d) => ({ ...d, amount: parseInt(e.target.value) || 0 }))} placeholder="e.g. 150000" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-              </div>
-              <div>
-                <label className="body-font text-xs text-zinc-500">Due Date</label>
-                <input type="date" value={feeDraft.dueDate} onChange={(e) => setFeeDraft((d) => ({ ...d, dueDate: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700" />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="body-font text-xs text-zinc-500">Description <span className="text-zinc-400">(shown to parents)</span></label>
-                <input value={feeDraft.description} onChange={(e) => setFeeDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Brief description" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="body-font text-xs text-zinc-500 block mb-1.5">Target Classes <span className="text-zinc-400">(empty = all classes)</span></label>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                  {sections.map((s) => (
-                    <button key={s.id}
-                      onClick={() => setFeeDraft((d) => ({ ...d, targetSectionIds: d.targetSectionIds.includes(s.id) ? d.targetSectionIds.filter((id) => id !== s.id) : [...d.targetSectionIds, s.id] }))}
-                      className={cn("body-font text-[11px] font-semibold rounded-lg border px-2 py-1 transition-colors", feeDraft.targetSectionIds.includes(s.id) ? "border-[#427AB5] bg-[#427AB5] text-white" : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50")}
-                    >{s.name}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 flex justify-end gap-2">
-              <button onClick={() => setShowFeeForm(false)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5">Cancel</button>
-              <button onClick={createFeeItem} className="body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5">Create Fee Item</button>
-            </div>
-          </div>
-        )}
+        {/* Search */}
+        <div className="relative flex-1 min-w-40 max-w-xs ml-auto">
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search fee items..."
+            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-400 focus:border-zinc-400"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      </div>
 
-        {isLoading ? (
-          <p className="body-font text-xs text-zinc-400 py-4 text-center">Loading...</p>
-        ) : feeItems.length === 0 ? (
-          <p className="body-font text-xs text-zinc-400 py-6 text-center">No overdue fee items found.</p>
+      {/* Fee Items Grid */}
+      {isLoading ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-8 text-center">
+          <Loader2
+            size={20}
+            className="mx-auto text-zinc-300 animate-spin mb-2"
+          />
+          <p className="body-font text-xs text-zinc-400">
+            Loading fee items from server...
+          </p>
+        </div>
+      ) : filteredItems.length === 0 && !loadError ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-8 text-center">
+          <DollarSign size={24} className="mx-auto text-zinc-300 mb-2" />
+          <p className="body-font text-sm font-semibold text-zinc-600">
+            {feeItems.length === 0
+              ? "No fee items yet"
+              : "No items match your filter"}
+          </p>
+          <p className="body-font text-xs text-zinc-400 mt-1">
+            {feeItems.length === 0
+              ? 'Click "New Fee Item" to create your first fee type. It will be posted to all students.'
+              : "Try a different category or search term."}
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredItems.map((item) => {
+            const sectionTargets = sections.filter((s) =>
+              item.targetSectionIds.includes(s.id),
+            );
+
+            return (
+              <div
+                key={item.id}
+                className={cn(
+                  "rounded-xl border bg-white overflow-hidden transition-shadow hover:shadow-sm",
+                  item.isActive
+                    ? "border-zinc-200"
+                    : "border-zinc-100 bg-zinc-50/60",
+                )}
+              >
+                {/* Card header */}
+                <div className="flex items-start justify-between gap-3 p-4 pb-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <FeeCategoryIcon category={item.category} size={16} />
+                    <div className="min-w-0">
+                      <p className="body-font text-sm font-semibold text-[#1A1020] truncate">
+                        {item.name}
+                      </p>
+                      {item.description && (
+                        <p className="body-font text-xs text-zinc-400 mt-0.5 truncate">
+                          {item.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <button
+                      onClick={() => openEdit(item)}
+                      className="text-zinc-300 hover:text-[#427AB5] transition-colors p-0.5"
+                      title="Edit"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      onClick={() => deleteFeeItem(item.id)}
+                      className="text-zinc-300 hover:text-rose-500 transition-colors p-0.5"
+                      title="Delete"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Details */}
+                <div className="px-4 pb-3 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+                    <DollarSign size={11} className="shrink-0" />
+                    <span className="font-semibold text-[#1A1020]">
+                      {fmtAmt(item.amount, item.currency)}
+                    </span>
+                    <span className="text-zinc-300">·</span>
+                    <Calendar size={11} className="shrink-0" />
+                    <span>Due {fmtDate(item.dueDate)}</span>
+                    <span className="text-zinc-300">·</span>
+                    <span>{item.term}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+                    <Users size={11} className="shrink-0" />
+                    <span>
+                      {item.totalStudents} student
+                      {item.totalStudents !== 1 ? "s" : ""}
+                      {item.outstandingStudents > 0 && (
+                        <>
+                          <span className="text-zinc-300"> · </span>
+                          <span className="text-amber-600 font-semibold">
+                            {item.outstandingStudents} outstanding
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {item.targetSectionIds.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {sectionTargets.slice(0, 3).map((s) => (
+                        <span
+                          key={s.id}
+                          className="body-font text-[10px] text-zinc-500 border border-zinc-200 rounded px-1.5 py-0.5"
+                        >
+                          {s.name}
+                        </span>
+                      ))}
+                      {sectionTargets.length > 3 && (
+                        <span className="body-font text-[10px] text-zinc-400">
+                          +{sectionTargets.length - 3} more
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Actions bar */}
+                <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-2">
+                  <button
+                    onClick={() => {
+                      setFeeItems((prev) =>
+                        prev.map((f) =>
+                          f.id === item.id
+                            ? { ...f, isActive: !f.isActive }
+                            : f,
+                        ),
+                      );
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 body-font text-[11px] font-semibold transition-colors",
+                      item.isActive
+                        ? "text-emerald-600 hover:text-emerald-700"
+                        : "text-zinc-400 hover:text-zinc-600",
+                    )}
+                  >
+                    {item.isActive ? (
+                      <>
+                        <Eye size={12} /> Active
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff size={12} /> Hidden
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowRemindForm(
+                        showRemindForm === item.id ? null : item.id,
+                      );
+                      setRemindDraft({
+                        channel: "both",
+                        recipientType: "all",
+                        sectionIds: [],
+                        customMessage: "",
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#427AB5] hover:text-[#2a5a8a] transition-colors"
+                  >
+                    <Bell size={12} /> Remind
+                  </button>
+                </div>
+
+                {/* Inline reminder form */}
+                {showRemindForm === item.id && (
+                  <div className="border-t border-blue-100 bg-blue-50/60 px-4 py-3 space-y-3">
+                    <p className="body-font text-xs font-semibold text-blue-800">
+                      Send Reminder for &ldquo;{item.name}&rdquo;
+                    </p>
+
+                    <div>
+                      <label className="body-font text-[10px] text-blue-600 block mb-1">
+                        Recipients
+                      </label>
+                      <div className="inline-flex rounded-lg border border-blue-200 overflow-hidden">
+                        {[
+                          { id: "all", label: `All (${item.totalStudents})` },
+                          {
+                            id: "overdue",
+                            label: `Overdue only (${item.outstandingStudents})`,
+                          },
+                        ].map((r) => (
+                          <button
+                            key={r.id}
+                            onClick={() =>
+                              setRemindDraft((d) => ({
+                                ...d,
+                                recipientType:
+                                  r.id as typeof remindDraft.recipientType,
+                              }))
+                            }
+                            className={cn(
+                              "px-2.5 py-1.5 body-font text-[11px] font-semibold transition-colors",
+                              remindDraft.recipientType === r.id
+                                ? "bg-[#427AB5] text-white"
+                                : "bg-white text-zinc-500 hover:bg-zinc-50",
+                            )}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="body-font text-[10px] text-blue-600 block mb-1">
+                        Channel
+                      </label>
+                      <div className="inline-flex rounded-lg border border-blue-200 overflow-hidden">
+                        {[
+                          { id: "sms", label: "SMS", icon: Smartphone },
+                          { id: "email", label: "Email", icon: Mail },
+                          {
+                            id: "both",
+                            label: "Both",
+                            icon: MessageSquareText,
+                          },
+                        ].map((ch) => (
+                          <button
+                            key={ch.id}
+                            onClick={() =>
+                              setRemindDraft((d) => ({
+                                ...d,
+                                channel: ch.id as NotifChannel,
+                              }))
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2.5 py-1.5 body-font text-[11px] font-semibold transition-colors",
+                              remindDraft.channel === ch.id
+                                ? "bg-[#427AB5] text-white"
+                                : "bg-white text-zinc-500 hover:bg-zinc-50",
+                            )}
+                          >
+                            <ch.icon size={11} />
+                            {ch.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        onClick={() => setShowRemindForm(null)}
+                        className="body-font text-[10px] text-zinc-400 border border-zinc-200 bg-white rounded px-2 py-1 hover:bg-zinc-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => sendReminder(item.id)}
+                        className="inline-flex items-center gap-1 body-font text-[10px] font-semibold text-white bg-[#427AB5] rounded px-2.5 py-1 hover:bg-[#2a5a8a] transition-colors"
+                      >
+                        <Send size={10} /> Send
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sent History */}
+      <SketchCard className="border border-zinc-200/70 bg-white">
+        <p className="atlas-font text-base font-black text-[#1A1020] mb-4">
+          Reminder History
+        </p>
+        {sentNotifs.length === 0 ? (
+          <div className="flex flex-col items-center py-8 text-center">
+            <Bell size={20} className="text-zinc-300 mb-3" />
+            <p className="body-font text-sm text-zinc-500">
+              No reminders sent yet.
+            </p>
+            <p className="body-font text-xs text-zinc-400 mt-1">
+              Select a fee item and click &ldquo;Remind&rdquo; to notify
+              parents.
+            </p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full body-font text-sm text-left">
               <thead>
                 <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500">
                   <th className="pb-3 pr-5">Fee Item</th>
-                  <th className="pb-3 pr-5">Category</th>
-                  <th className="pb-3 pr-5 text-right">Amount</th>
-                  <th className="pb-3 pr-5">Due Date</th>
-                  <th className="pb-3 pr-5">Classes</th>
-                  <th className="pb-3 pr-5">Visible</th>
-                  <th className="pb-3 w-6" />
-                </tr>
-              </thead>
-              <tbody>
-                {feeItems.map((item) => (
-                  <tr key={item.id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
-                    <td className="py-3 pr-5">
-                      <p className="font-semibold text-[#1A1020]">{item.name}</p>
-                      {item.description && <p className="text-xs text-zinc-400 mt-0.5 max-w-52 truncate">{item.description}</p>}
-                    </td>
-                    <td className="py-3 pr-5"><CatBadge c={item.category} /></td>
-                    <td className="py-3 pr-5 text-right font-semibold text-[#1A1020]">{fmtAmt(item.amount, item.currency)}</td>
-                    <td className="py-3 pr-5 text-zinc-600">{fmtDate(item.dueDate)}</td>
-                    <td className="py-3 pr-5 text-zinc-500 text-xs">{item.targetSectionIds.length === 0 ? "All classes" : `${item.targetSectionIds.length} class${item.targetSectionIds.length !== 1 ? "es" : ""}`}</td>
-                    <td className="py-3 pr-5">
-                      <button onClick={() => toggleFeeActive(item.id)}
-                        className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 body-font text-[11px] font-semibold transition-colors", item.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "border-zinc-200 bg-zinc-50 text-zinc-400 hover:bg-zinc-100")}
-                      >{item.isActive ? "Active" : "Inactive"}</button>
-                    </td>
-                    <td className="py-3"><button onClick={() => deleteFeeItem(item.id)} className="text-zinc-300 hover:text-rose-500 transition-colors"><Trash2 size={13} /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </SketchCard>
-
-      {/* Channel performance */}
-      <SketchCard className="border border-zinc-200/70 bg-white">
-        <p className="atlas-font text-base font-black text-[#1A1020] mb-4">Reminder Performance</p>
-        <div className="grid gap-3 md:grid-cols-3">
-          {[
-            { channel: "SMS", Icon: MessageSquareText, sent: 34, delivered: 31, response: "12 replied" },
-            { channel: "Email", Icon: Mail, sent: 49, delivered: 48, response: "18 replied" },
-            { channel: "Call tasks", Icon: PhoneIcon, sent: 9, delivered: 9, response: "5 completed" },
-          ].map((item) => (
-            <div key={item.channel} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-              <div className="flex items-center gap-2 text-zinc-700">
-                <item.Icon size={14} />
-                <p className="body-font text-xs uppercase tracking-wide text-zinc-500">{item.channel}</p>
-              </div>
-              <p className="atlas-font mt-1 text-lg font-black text-[#1A1020]">{item.sent} sent</p>
-              <p className="body-font text-sm text-zinc-600">{item.delivered} delivered</p>
-              <p className="body-font text-sm text-zinc-600">{item.response}</p>
-            </div>
-          ))}
-        </div>
-      </SketchCard>
-
-      {/* Sent history */}
-      <SketchCard className="border border-zinc-200/70 bg-white">
-        <p className="atlas-font text-base font-black text-[#1A1020] mb-4">Sent History</p>
-        {sentNotifs.length === 0 ? (
-          <div className="flex flex-col items-center py-8 text-center">
-            <Bell size={20} className="text-zinc-300 mb-3" />
-            <p className="body-font text-sm text-zinc-500">No notifications sent yet.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full body-font text-sm text-left">
-              <thead>
-                <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500">
-                  <th className="pb-3 pr-5">Subject</th>
                   <th className="pb-3 pr-5">Channel</th>
-                  <th className="pb-3 pr-5 text-right">Sent</th>
+                  <th className="pb-3 pr-5 text-right">Recipients</th>
                   <th className="pb-3 pr-5 text-right">Delivered</th>
-                  <th className="pb-3">When</th>
+                  <th className="pb-3">Sent At</th>
                 </tr>
               </thead>
               <tbody>
                 {sentNotifs.map((n) => (
-                  <tr key={n.id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
-                    <td className="py-3 pr-5 font-semibold text-[#1A1020]">{n.subject}</td>
+                  <tr
+                    key={n.id}
+                    className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors"
+                  >
+                    <td className="py-3 pr-5 font-semibold text-[#1A1020]">
+                      {n.feeItemName}
+                    </td>
                     <td className="py-3 pr-5">
                       <span className="inline-flex items-center gap-1.5 body-font text-[11px] font-semibold border border-zinc-200 bg-zinc-50 text-zinc-600 rounded-full px-2.5 py-0.5">
-                        {n.channel === "sms" ? <MessageSquareText size={10} /> : n.channel === "email" ? <Mail size={10} /> : <Bell size={10} />}
-                        {n.channel === "both" ? "SMS + Email" : n.channel.toUpperCase()}
+                        {n.channel === "sms" ? (
+                          <Smartphone size={10} />
+                        ) : n.channel === "email" ? (
+                          <Mail size={10} />
+                        ) : (
+                          <MessageSquareText size={10} />
+                        )}
+                        {n.channel === "both"
+                          ? "SMS + Email"
+                          : n.channel.toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-3 pr-5 text-right text-zinc-600">{n.recipients}</td>
-                    <td className="py-3 pr-5 text-right">
-                      <span className={n.deliveredCount === n.recipients ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{n.deliveredCount}</span>
-                      <span className="text-zinc-400 text-xs"> / {n.recipients}</span>
+                    <td className="py-3 pr-5 text-right text-zinc-600">
+                      {n.recipients}
                     </td>
-                    <td className="py-3 text-zinc-500">{fmtDateTime(n.sentAt)}</td>
+                    <td className="py-3 pr-5 text-right">
+                      <span
+                        className={
+                          n.deliveredCount === n.recipients
+                            ? "font-semibold text-emerald-700"
+                            : "font-semibold text-amber-700"
+                        }
+                      >
+                        {n.deliveredCount}
+                      </span>
+                      <span className="text-zinc-400 text-xs">
+                        {" "}
+                        / {n.recipients}
+                      </span>
+                    </td>
+                    <td className="py-3 text-zinc-500">
+                      {fmtDateTime(n.sentAt)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

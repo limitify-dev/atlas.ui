@@ -1,446 +1,389 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import {
-  ChevronDown,
-  ChevronLeft,
-  BookOpen,
-  CalendarCheck,
-  Clock3,
-  Users,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import TeacherBioSketch from "@/components/admin/teachers/TeacherBioSketch";
-import SketchPill from "@/components/admin/common/SketchPill";
+import { useParams } from "next/navigation";
+import {
+  BookOpen,
+  CalendarClock,
+  ChevronLeft,
+  ClipboardList,
+  CreditCard,
+  GraduationCap,
+  Mail,
+  Phone,
+  School2,
+  UserRound,
+  X,
+} from "lucide-react";
+import { api } from "@/lib/api";
+import {
+  WEEK_DAYS,
+  createEntry,
+  deleteEntry,
+  getEntries,
+  getPeriods,
+  updateEntry,
+  type DayOfWeek,
+  type TimetableEntry,
+  type TimetablePeriod,
+} from "@/lib/timetable";
 
-function Pills({
-  options,
-  value,
-  onChange,
-}: {
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex gap-1.5 flex-wrap">
-      {options.map((o) => (
-        <button
-          key={o}
-          onClick={() => onChange(o)}
-          className={`px-3 py-1 rounded-full text-xs font-medium body-font transition-all ${
-            value === o
-              ? "bg-[#406AAF] text-white"
-              : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
-          }`}
-        >
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-function Select({
-  options,
-  value,
-  onChange,
-}: {
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="relative">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="appearance-none body-font text-xs border border-zinc-200 rounded-lg pl-3 pr-7 py-1.5 text-zinc-600 bg-white outline-none focus:border-[#406AAF] cursor-pointer transition-colors"
-      >
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-      </select>
-      <ChevronDown
-        size={12}
-        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-      />
-    </div>
-  );
-}
+type ApiTeacher = {
+  id: string;
+  teacherId?: string;
+  firstName: string;
+  lastName: string;
+  email?: string | null;
+  phone?: string | null;
+  photoUrl?: string | null;
+  department?: string | null;
+  specialization?: string | null;
+  qualification?: string | null;
+  gender?: string | null;
+  joiningDate?: string | null;
+  status?: string;
+  card?: { cardNumber?: string; status?: string } | null;
+};
 
-function CardShell({
-  title,
-  filters,
-  children,
-}: {
+type AlignmentSection = {
+  id: string;
+  name: string;
+  gradeId: string;
+  grade?: { id: string; name: string; code?: string };
+};
+type AlignmentSubject = { id: string; name: string; code: string; gradeId: string };
+
+type Assessment = {
+  id: string;
   title: string;
-  filters?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">
-          {title}
-        </h3>
-        {filters}
-      </div>
-      {children}
-    </div>
-  );
-}
+  kind: "Exam" | "Assignment";
+  className: string;
+  subject: string;
+  date: string;
+  status: string;
+  sectionId?: string;
+  subjectId?: string;
+  teacherId?: string;
+};
 
-function DataTable({
-  columns,
-  rows,
-  minWidth = "560px",
-}: {
-  columns: string[];
-  rows: ReactNode[][];
-  minWidth?: string;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full body-font text-sm" style={{ minWidth }}>
-        <thead>
-          <tr className="text-left text-zinc-400">
-            {columns.map((col) => (
-              <th key={col} className="px-4 py-2.5 font-medium">
-                {col}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-t border-zinc-100 text-[#1A1020]">
-              {row.map((cell, j) => (
-                <td key={j} className="px-4 py-3 align-middle">
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function OverviewTab() {
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            label: "Lesson Completion",
-            value: "94%",
-            sub: "Of planned syllabus",
-            dot: "#406AAF",
-          },
-          {
-            label: "Student Feedback",
-            value: "4.6 / 5",
-            sub: "From 128 responses",
-            dot: "#F7DD7D",
-          },
-          {
-            label: "Assessment Turnaround",
-            value: "2.1 days",
-            sub: "Avg grading time",
-            dot: "#F7DD7D",
-          },
-          {
-            label: "Class Pass Rate",
-            value: "86%",
-            sub: "+4% vs last term",
-            dot: "#427AB5",
-          },
-        ].map((s) => (
-          <div key={s.label} className="rounded-2xl bg-white border border-zinc-200/70 p-4">
-            <div className="flex items-start justify-between gap-2">
-              <p className="body-font text-xs text-zinc-400">{s.label}</p>
-              <span className="mt-0.5 h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: s.dot }} />
-            </div>
-            <p className="atlas-font mt-2 text-2xl font-black text-[#1A1020]">{s.value}</p>
-            <p className="body-font mt-1 text-xs text-zinc-400">{s.sub}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
-          <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020] mb-4">Academic Overview</h3>
-          <div className="space-y-3.5">
-            {[
-              { name: "Class 10 Blue - Physics", avg: 88, target: 85, color: "#406AAF" },
-              { name: "Class 11 Pink - Physics", avg: 84, target: 82, color: "#427AB5" },
-              { name: "Class 10 Blue - Math Support", avg: 79, target: 80, color: "#F7DD7D" },
-              { name: "Lab Practical Outcomes", avg: 91, target: 88, color: "#F7DD7D" },
-            ].map((s) => {
-              const reached = s.avg >= s.target;
-              return (
-                <div key={s.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between body-font text-xs gap-3">
-                    <span className="text-zinc-500 truncate">{s.name}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-zinc-400">{s.avg}%</span>
-                      {reached ? (
-                        <SketchPill tone="good">Target Reached</SketchPill>
-                      ) : (
-                        <SketchPill tone="warn">Target {s.target}%</SketchPill>
-                      )}
-                    </div>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-zinc-100">
-                    <div className="h-1.5 rounded-full" style={{ width: `${s.avg}%`, backgroundColor: s.color }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
-          <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020] mb-4">Teacher Highlights</h3>
-          <div className="divide-y divide-zinc-100">
-            {[
-              ["Mentorship sessions", "12 this month", "good"],
-              ["Lesson plans submitted", "100% on time", "good"],
-              ["Parent meeting completion", "8 / 10", "warn"],
-              ["Professional development", "2 workshops completed", "good"],
-            ].map(([label, value, tone], i) => (
-              <div key={i} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                <div>
-                  <p className="body-font text-xs font-medium text-[#1A1020]">{label}</p>
-                  <p className="body-font text-xs text-zinc-400">{value}</p>
-                </div>
-                <SketchPill tone={tone as "good" | "warn"}>{tone === "good" ? "On Track" : "Review"}</SketchPill>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AcademicsTab() {
-  const [term, setTerm] = useState("Term 2");
-
-  return (
-    <div className="space-y-4">
-      <CardShell
-        title="Class Exam Outcomes"
-        filters={
-          <Select
-            options={["Term 2", "Term 1", "Term 3"]}
-            value={term}
-            onChange={setTerm}
-          />
-        }
-      >
-        <DataTable
-          columns={["Class", "Subject", "Avg Score", "Pass Rate", "Target", "Status"]}
-          rows={[
-            ["10 Blue", "Physics", "88%", "91%", "85%", <SketchPill key="1" tone="good">Reached</SketchPill>],
-            ["11 Pink", "Physics", "84%", "86%", "82%", <SketchPill key="2" tone="good">Reached</SketchPill>],
-            ["10 Blue", "Math Support", "79%", "74%", "80%", <SketchPill key="3" tone="warn">Below</SketchPill>],
-          ]}
-          minWidth="760px"
-        />
-      </CardShell>
-
-      <CardShell title="Assignments & Feedback Cycle">
-        <DataTable
-          columns={["Class", "Assigned", "Graded", "Avg Turnaround", "Completion", "Notes"]}
-          rows={[
-            ["10 Blue", "14", "14", "1.8 days", "96%", "Strong response"],
-            ["11 Pink", "10", "9", "2.4 days", "90%", "1 pending review"],
-            ["10 Blue (Support)", "8", "8", "2.1 days", "84%", "Needs follow-up"],
-          ]}
-          minWidth="760px"
-        />
-      </CardShell>
-    </div>
-  );
-}
-
-function PerformanceTab() {
-  const [period, setPeriod] = useState("This Term");
-
-  return (
-    <div className="space-y-4">
-      <CardShell
-        title="Performance Indicators"
-        filters={<Select options={["This Term", "Last Term", "Year"]} value={period} onChange={setPeriod} />}
-      >
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Observation Score", "4.5 / 5", "Pedagogy + delivery"],
-            ["Student Engagement", "87%", "Average participation"],
-            ["Learning Growth", "+6%", "Compared to baseline"],
-          ].map(([k, v, d]) => (
-            <div key={k} className="rounded-xl bg-zinc-50 p-3">
-              <p className="body-font text-xs text-zinc-500">{k}</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">{v}</p>
-              <p className="body-font mt-1 text-xs text-zinc-400">{d}</p>
-            </div>
-          ))}
-        </div>
-      </CardShell>
-
-      <CardShell title="Coaching & Development Goals">
-        <DataTable
-          columns={["Goal", "Owner", "Target Date", "Progress", "Status"]}
-          rows={[
-            ["Increase class participation", "Teacher", "30 Mar 2026", "75%", <SketchPill key="g1" tone="warn">In Progress</SketchPill>],
-            ["Improve lab report quality", "Teacher + Dept", "15 Apr 2026", "62%", <SketchPill key="g2" tone="warn">In Progress</SketchPill>],
-            ["Complete digital assessment training", "Teacher", "10 Feb 2026", "100%", <SketchPill key="g3" tone="good">Completed</SketchPill>],
-          ]}
-          minWidth="760px"
-        />
-      </CardShell>
-    </div>
-  );
-}
-
-function AttendanceTab() {
-  const [month, setMonth] = useState("Feb 2026");
-
-  return (
-    <div className="space-y-4">
-      <CardShell
-        title="Attendance & Workload"
-        filters={<Select options={["Feb 2026", "Jan 2026", "Dec 2025"]} value={month} onChange={setMonth} />}
-      >
-        <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
-          <div className="mx-auto h-44 w-44 rounded-full border-[28px] border-[#406AAF] border-r-[#F7DD7D] border-b-[#F7DD7D] border-l-[#FFE8BE]" />
-
-          <div className="space-y-3">
-            {[
-              ["Present", "94%", "18 days", "#406AAF"],
-              ["Late", "4%", "1 day", "#F7DD7D"],
-              ["Leave", "2%", "1 day", "#FFE8BE"],
-            ].map(([name, pct, days, color]) => (
-              <div key={name} className="flex items-center justify-between body-font text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color as string }} />
-                  <span className="text-zinc-600">{name}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-zinc-400 text-xs">{days}</span>
-                  <span className="font-semibold text-[#1A1020]">{pct}</span>
-                </div>
-              </div>
-            ))}
-            <div className="pt-1">
-              <div className="flex items-center justify-between body-font text-xs text-zinc-500">
-                <span>Weekly Load</span>
-                <span>24 / 28 periods</span>
-              </div>
-              <div className="mt-1 h-2 rounded-full bg-zinc-100 overflow-hidden">
-                <div className="h-full rounded-full bg-[#406AAF]" style={{ width: "86%" }} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </CardShell>
-
-      <CardShell title="Check-in Log">
-        <DataTable
-          columns={["Date", "Time In", "Time Out", "Status", "Notes"]}
-          rows={[
-            ["20 Feb 2026", "07:42", "16:11", <SketchPill key="a1" tone="good">Present</SketchPill>, "On time"],
-            ["19 Feb 2026", "08:09", "15:58", <SketchPill key="a2" tone="warn">Late</SketchPill>, "Traffic delay"],
-            ["18 Feb 2026", "07:46", "16:07", <SketchPill key="a3" tone="good">Present</SketchPill>, "On time"],
-            ["17 Feb 2026", "—", "—", <SketchPill key="a4" tone="bad">Leave</SketchPill>, "Medical leave"],
-          ]}
-          minWidth="700px"
-        />
-      </CardShell>
-    </div>
-  );
-}
-
-function LogisticsTab() {
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl bg-white border border-zinc-200/70 p-3.5">
-          <p className="body-font text-xs text-zinc-400">Staff Card</p>
-          <p className="atlas-font mt-1.5 text-xl font-black text-[#1A1020]">Active</p>
-          <p className="body-font mt-1 text-xs text-zinc-400">TC-204-SCI</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-zinc-200/70 p-3.5">
-          <p className="body-font text-xs text-zinc-400">Assigned Classroom</p>
-          <p className="atlas-font mt-1.5 text-xl font-black text-[#1A1020]">Lab 2</p>
-          <p className="body-font mt-1 text-xs text-zinc-400">Mon-Fri schedule</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-zinc-200/70 p-3.5">
-          <p className="body-font text-xs text-zinc-400">Club Duty</p>
-          <p className="atlas-font mt-1.5 text-xl font-black text-[#1A1020]">Science Club</p>
-          <p className="body-font mt-1 text-xs text-zinc-400">Weekly mentor</p>
-        </div>
-      </div>
-
-      <CardShell title="Assigned Resources">
-        <DataTable
-          columns={["Resource", "Tag", "Assigned", "Return", "Status"]}
-          rows={[
-            ["Laptop", "LP-44", "12 Jan 2026", "—", <SketchPill key="r1" tone="good">In Use</SketchPill>],
-            ["Projector", "PJ-12", "14 Jan 2026", "—", <SketchPill key="r2" tone="good">In Use</SketchPill>],
-            ["Lab Kit", "LB-02", "20 Jan 2026", "30 Apr 2026", <SketchPill key="r3" tone="warn">Due</SketchPill>],
-          ]}
-          minWidth="700px"
-        />
-      </CardShell>
-
-      <CardShell title="Administrative Notes">
-        <DataTable
-          columns={["Date", "Type", "Details", "Owner"]}
-          rows={[
-            ["05 Feb 2026", "Classroom Change", "Moved from Lab 1 to Lab 2", "Admin"],
-            ["18 Jan 2026", "Duty Update", "Added science club mentor role", "Principal"],
-            ["09 Jan 2026", "ID Renewed", "Staff card renewed for 12 months", "HR"],
-          ]}
-          minWidth="700px"
-        />
-      </CardShell>
-    </div>
-  );
-}
-
-const TABS = ["Overview", "Academics", "Performance", "Attendance", "Logistics"] as const;
+const TABS = ["Overview", "Timetable", "Assessments"] as const;
 type Tab = (typeof TABS)[number];
 
+function fmtDate(d?: string | null) {
+  if (!d) return "—";
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
 export default function TeachersSectionSketch() {
+  const params = useParams();
+  const teacherId = (Array.isArray(params?.id) ? params.id[0] : params?.id) ?? "";
+
+  const [teacher, setTeacher] = useState<ApiTeacher | null>(null);
+  const [sections, setSections] = useState<AlignmentSection[]>([]);
+  const [subjects, setSubjects] = useState<AlignmentSubject[]>([]);
+  const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
+  const [periods, setPeriods] = useState<TimetablePeriod[]>([]);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+
+  // Timetable cell editor
+  const [editingCell, setEditingCell] = useState<{ periodId: string; day: DayOfWeek } | null>(null);
+  const [cellDraft, setCellDraft] = useState<{ sectionId: string; subjectId: string; room: string }>({
+    sectionId: "",
+    subjectId: "",
+    room: "",
+  });
+  const [cellBusy, setCellBusy] = useState(false);
+  const [cellError, setCellError] = useState<string | null>(null);
+
+  function reloadTimetable() {
+    return getEntries({ teacherId })
+      .then(setTimetable)
+      .catch(() => setTimetable([]));
+  }
+
+  useEffect(() => {
+    if (!teacherId) return;
+    setIsLoading(true);
+    setError(null);
+
+    api
+      .get<ApiTeacher>(`/teachers/${teacherId}`)
+      .then((res) => setTeacher(res.data))
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load teacher."))
+      .finally(() => setIsLoading(false));
+
+    api
+      .get<any>(`/academics/teacher-alignments/${teacherId}`)
+      .then((res) => {
+        setSections(res.data?.sections ?? []);
+        setSubjects(res.data?.subjects ?? []);
+      })
+      .catch(() => {
+        setSections([]);
+        setSubjects([]);
+      });
+
+    getEntries({ teacherId })
+      .then(setTimetable)
+      .catch(() => setTimetable([]));
+
+    getPeriods()
+      .then(setPeriods)
+      .catch(() => setPeriods([]));
+  }, [teacherId]);
+
+  // Assessments scoped to the teacher's classes/subjects
+  useEffect(() => {
+    if (sections.length === 0 && subjects.length === 0) {
+      setAssessments([]);
+      return;
+    }
+    const secIds = new Set(sections.map((s) => s.id));
+    const subIds = new Set(subjects.map((s) => s.id));
+    Promise.allSettled([
+      api.get<any[]>("/academics/exams"),
+      api.get<any[]>("/academics/assignments"),
+    ]).then(([examsRes, assignmentsRes]) => {
+      const buildClassName = (item: any): string => {
+        const gradeCode = item.grade?.code ?? "";
+        const gradeName = item.grade?.name ?? "";
+        const sectionName = item.section?.name ?? "";
+        if (gradeCode && sectionName) return `${gradeCode}${sectionName}`;
+        if (gradeName && sectionName) return `${gradeName} ${sectionName}`;
+        if (gradeName) return gradeName;
+        return "—";
+      };
+
+      const exams =
+        examsRes.status === "fulfilled" && Array.isArray(examsRes.value.data)
+          ? examsRes.value.data.map((e: any): Assessment => ({
+              id: e.id,
+              title: e.title,
+              kind: "Exam",
+              className: buildClassName(e),
+              subject: e.subject?.name || subjects.find((s) => s.id === e.subjectId)?.name || "General",
+              date: (e.examDate || e.createdAt || "").slice(0, 10),
+              status: e.status || "DRAFT",
+              sectionId: e.sectionId,
+              subjectId: e.subjectId,
+              teacherId: e.teacherId,
+            }))
+          : [];
+      const assignments =
+        assignmentsRes.status === "fulfilled" && Array.isArray(assignmentsRes.value.data)
+          ? assignmentsRes.value.data.map((a: any): Assessment => ({
+              id: a.id,
+              title: a.title,
+              kind: "Assignment",
+              className: buildClassName(a),
+              subject: a.subject?.name || subjects.find((s) => s.id === a.subjectId)?.name || "General",
+              date: (a.dueDate || a.createdAt || "").slice(0, 10),
+              status: a.status || "DRAFT",
+              sectionId: a.sectionId,
+              subjectId: a.subjectId,
+              teacherId: a.teacherId,
+            }))
+          : [];
+      const mine = [...exams, ...assignments].filter((a) => {
+        // Prefer direct teacherId match if available
+        if (a.teacherId) return a.teacherId === teacherId;
+        // Fallback: section must be one this teacher teaches, AND subject must match (if specified)
+        return (
+          !!a.sectionId &&
+          secIds.has(a.sectionId) &&
+          (!a.subjectId || subIds.has(a.subjectId))
+        );
+      });
+      setAssessments(mine);
+    });
+  }, [sections, subjects]);
+
+  const name = teacher ? `${teacher.firstName} ${teacher.lastName}`.trim() : "";
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((n) => n[0]?.toUpperCase() ?? "")
+    .join("");
+
+  const entryByCell = useMemo(() => {
+    const map = new Map<string, TimetableEntry>();
+    for (const e of timetable) map.set(`${e.dayOfWeek}|${e.periodId}`, e);
+    return map;
+  }, [timetable]);
+
+  const sectionLabel = (s: AlignmentSection) =>
+    `${s.grade?.code ? `${s.grade.code} ` : ""}${s.name}`;
+
+  const draftSection = sections.find((s) => s.id === cellDraft.sectionId);
+  const subjectsForDraft = useMemo(
+    () => (draftSection ? subjects.filter((s) => s.gradeId === draftSection.gradeId) : subjects),
+    [subjects, draftSection],
+  );
+
+  function openCell(periodId: string, day: DayOfWeek) {
+    const existing = entryByCell.get(`${day}|${periodId}`);
+    setEditingCell({ periodId, day });
+    setCellError(null);
+    setCellDraft({
+      sectionId: existing?.sectionId ?? "",
+      subjectId: existing?.subjectId ?? "",
+      room: existing?.room ?? "",
+    });
+  }
+
+  async function saveCell() {
+    if (!editingCell) return;
+    if (!cellDraft.sectionId) {
+      setCellError("Choose one of this teacher's classes.");
+      return;
+    }
+    setCellBusy(true);
+    setCellError(null);
+    const existing = entryByCell.get(`${editingCell.day}|${editingCell.periodId}`);
+    try {
+      if (existing) {
+        await updateEntry(existing.id, {
+          subjectId: cellDraft.subjectId || null,
+          room: cellDraft.room || null,
+          periodId: editingCell.periodId,
+          dayOfWeek: editingCell.day,
+        });
+      } else {
+        await createEntry({
+          sectionId: cellDraft.sectionId,
+          periodId: editingCell.periodId,
+          dayOfWeek: editingCell.day,
+          subjectId: cellDraft.subjectId || undefined,
+          teacherId: teacherId, // schedule this teacher
+          room: cellDraft.room || undefined,
+        });
+      }
+      setEditingCell(null);
+      await reloadTimetable();
+    } catch (err) {
+      setCellError(err instanceof Error ? err.message : "Failed to save lesson.");
+    } finally {
+      setCellBusy(false);
+    }
+  }
+
+  async function clearCell() {
+    if (!editingCell) return;
+    const existing = entryByCell.get(`${editingCell.day}|${editingCell.periodId}`);
+    if (!existing) {
+      setEditingCell(null);
+      return;
+    }
+    setCellBusy(true);
+    try {
+      await deleteEntry(existing.id);
+      setEditingCell(null);
+      await reloadTimetable();
+    } finally {
+      setCellBusy(false);
+    }
+  }
+
+  if (isLoading && !teacher) {
+    return (
+      <div className="p-4 sm:p-6">
+        <p className="body-font text-sm text-zinc-400">Loading teacher…</p>
+      </div>
+    );
+  }
+
+  if (error || !teacher) {
+    return (
+      <div className="p-4 sm:p-6 space-y-3">
+        <Link href="/teachers" className="inline-flex items-center gap-1.5 body-font text-sm text-zinc-400 hover:text-[#1A1020]">
+          <ChevronLeft size={15} /> Back to Teachers
+        </Link>
+        <p className="body-font text-sm text-zinc-600">{error ?? "Teacher not found."}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
       <Link href="/teachers" className="inline-flex items-center gap-1.5 body-font text-sm text-zinc-400 hover:text-[#1A1020] transition-colors">
-        <ChevronLeft size={15} />
-        Back to Teachers
+        <ChevronLeft size={15} /> Back to Teachers
       </Link>
 
       <div className="grid gap-4 xl:items-start xl:grid-cols-[330px_minmax(0,1fr)]">
+        {/* ── Bio card ─────────────────────────────────────────────────────── */}
         <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
-          <TeacherBioSketch />
+          <div className="rounded-2xl bg-white border border-zinc-200/70 p-5">
+            <div className="flex flex-col items-center text-center">
+              {teacher.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={teacher.photoUrl} alt={name} className="h-20 w-20 rounded-full object-cover border-2 border-zinc-100" />
+              ) : (
+                <div className="h-20 w-20 rounded-full bg-[#406AAF] flex items-center justify-center text-white text-2xl font-bold">
+                  {initials || <UserRound size={26} />}
+                </div>
+              )}
+              <p className="atlas-font mt-3 text-lg font-black text-[#1A1020]">{name}</p>
+              <p className="body-font text-xs text-zinc-400">
+                {teacher.teacherId ? `${teacher.teacherId} · ` : ""}
+                {teacher.department || "Teacher"}
+              </p>
+              <span
+                className={`mt-2 inline-flex items-center rounded-full border px-2.5 py-0.5 body-font text-[11px] font-semibold ${
+                  teacher.status === "ACTIVE" || !teacher.status
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-500"
+                }`}
+              >
+                {teacher.status ?? "ACTIVE"}
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-2.5 border-t border-zinc-100 pt-4">
+              {[
+                { Icon: GraduationCap, label: "Specialization", value: teacher.specialization },
+                { Icon: BookOpen, label: "Qualification", value: teacher.qualification },
+                { Icon: Mail, label: "Email", value: teacher.email },
+                { Icon: Phone, label: "Phone", value: teacher.phone },
+                { Icon: CalendarClock, label: "Joined", value: fmtDate(teacher.joiningDate) },
+                {
+                  Icon: CreditCard,
+                  label: "Staff Card",
+                  value: teacher.card?.cardNumber
+                    ? `${teacher.card.cardNumber}${teacher.card.status ? ` · ${teacher.card.status}` : ""}`
+                    : "Not issued",
+                },
+              ].map(({ Icon, label, value }) => (
+                <div key={label} className="flex items-start gap-2.5">
+                  <Icon size={13} className="mt-0.5 text-zinc-300 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="body-font text-[10px] uppercase tracking-wide text-zinc-400">{label}</p>
+                    <p className="body-font text-xs font-medium text-[#1A1020] truncate">{value || "—"}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </aside>
 
+        {/* ── Tabs ─────────────────────────────────────────────────────────── */}
         <section className="min-w-0 space-y-4">
-          <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-200/70 rounded-2xl p-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-200/70 rounded-2xl p-1">
             {TABS.map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
                 className={`whitespace-nowrap shrink-0 px-4 py-2 rounded-xl text-sm font-medium body-font transition-all ${
-                  activeTab === tab
-                    ? "bg-white text-[#1A1020] shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-600"
+                  activeTab === tab ? "bg-white text-[#1A1020] shadow-sm" : "text-zinc-400 hover:text-zinc-600"
                 }`}
               >
                 {tab}
@@ -448,13 +391,288 @@ export default function TeachersSectionSketch() {
             ))}
           </div>
 
-          {activeTab === "Overview" && <OverviewTab />}
-          {activeTab === "Academics" && <AcademicsTab />}
-          {activeTab === "Performance" && <PerformanceTab />}
-          {activeTab === "Attendance" && <AttendanceTab />}
-          {activeTab === "Logistics" && <LogisticsTab />}
+          {activeTab === "Overview" && (
+            <div className="space-y-4">
+              {/* Stat cards */}
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  { label: "Classes", value: sections.length, Icon: School2 },
+                  { label: "Subjects", value: subjects.length, Icon: BookOpen },
+                  { label: "Weekly Lessons", value: timetable.length, Icon: CalendarClock },
+                  { label: "Assessments", value: assessments.length, Icon: ClipboardList },
+                ].map((s) => (
+                  <div key={s.label} className="rounded-2xl bg-white border border-zinc-200/70 p-4">
+                    <div className="flex items-center justify-between">
+                      <p className="body-font text-xs text-zinc-400">{s.label}</p>
+                      <s.Icon size={15} className="text-[#406AAF]" />
+                    </div>
+                    <p className="atlas-font mt-2 text-2xl font-black text-[#1A1020]">{s.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Classes */}
+              <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
+                <h3 className="atlas-font text-md font-black text-[#1A1020] mb-3">Classes</h3>
+                {sections.length === 0 ? (
+                  <p className="body-font text-sm text-zinc-400">Not assigned to any classes yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {sections.map((s) => (
+                      <span key={s.id} className="rounded-full bg-zinc-50 border border-zinc-200 px-3 py-1.5 body-font text-xs font-semibold text-[#1A1020]">
+                        {s.grade?.code ? `${s.grade.code} ` : ""}
+                        {s.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Subjects */}
+              <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
+                <h3 className="atlas-font text-md font-black text-[#1A1020] mb-3">Subjects</h3>
+                {subjects.length === 0 ? (
+                  <p className="body-font text-sm text-zinc-400">No subjects assigned yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {subjects.map((s) => (
+                      <span key={s.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FB] px-3 py-1.5 body-font text-xs font-semibold text-[#406AAF]">
+                        <BookOpen size={11} /> {s.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "Timetable" && (
+            <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="atlas-font text-md font-black text-[#1A1020]">Weekly Timetable</h3>
+                <p className="body-font text-xs text-zinc-400">
+                  Schedule this teacher’s lessons — they appear on each classroom’s timetable automatically.
+                </p>
+              </div>
+              {sections.length === 0 ? (
+                <p className="body-font text-sm text-zinc-400">
+                  Assign this teacher to classes & subjects first (Overview tab → Academics → Teachers).
+                </p>
+              ) : periods.length === 0 ? (
+                <p className="body-font text-sm text-zinc-400">
+                  No time periods defined. Set up periods under Academics → Timetable first.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-200 border-collapse body-font text-xs">
+                    <thead>
+                      <tr>
+                        <th className="sticky left-0 z-10 border-b border-zinc-200 bg-white px-3 py-3 text-left font-semibold text-zinc-500">
+                          Period
+                        </th>
+                        {WEEK_DAYS.map((d) => (
+                          <th key={d.value} className="border-b border-l border-zinc-100 px-3 py-3 text-left font-semibold text-zinc-500">
+                            {d.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {periods.map((period) =>
+                        period.isBreak ? (
+                          <tr key={period.id} className="bg-amber-50/50">
+                            <td className="sticky left-0 z-10 border-b border-zinc-100 bg-amber-50/50 px-3 py-2 font-semibold text-amber-700">
+                              {period.label}
+                              <span className="block text-[10px] font-normal text-amber-600">
+                                {period.startTime}–{period.endTime}
+                              </span>
+                            </td>
+                            <td colSpan={WEEK_DAYS.length} className="border-b border-l border-zinc-100 px-3 py-2 text-amber-600">
+                              Break
+                            </td>
+                          </tr>
+                        ) : (
+                          <tr key={period.id}>
+                            <td className="sticky left-0 z-10 border-b border-zinc-100 bg-white px-3 py-2 font-semibold text-[#1A1020]">
+                              {period.label}
+                              <span className="block text-[10px] font-normal text-zinc-400">
+                                {period.startTime}–{period.endTime}
+                              </span>
+                            </td>
+                            {WEEK_DAYS.map((d) => {
+                              const entry = entryByCell.get(`${d.value}|${period.id}`);
+                              return (
+                                <td key={d.value} className="border-b border-l border-zinc-100 px-1.5 py-1.5 align-top">
+                                  <button
+                                    onClick={() => openCell(period.id, d.value)}
+                                    className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${
+                                      entry
+                                        ? "border border-[#CFE1F7] bg-[#EEF4FB] hover:bg-[#E3EEFB]"
+                                        : "border border-dashed border-zinc-200 text-zinc-400 hover:border-zinc-300 hover:bg-zinc-50"
+                                    }`}
+                                  >
+                                    {entry ? (
+                                      <>
+                                        <p className="font-semibold text-[#1A1020]">{entry.subject?.name ?? "Lesson"}</p>
+                                        <p className="text-[10px] text-zinc-500">
+                                          {entry.section
+                                            ? `${entry.section.grade?.code ? `${entry.section.grade.code} ` : ""}${entry.section.name}`
+                                            : ""}
+                                          {entry.room ? ` · ${entry.room}` : ""}
+                                        </p>
+                                      </>
+                                    ) : (
+                                      <span className="text-[11px]">+ Add</span>
+                                    )}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "Assessments" && (
+            <div className="rounded-2xl bg-white border border-zinc-200/70 p-0 overflow-hidden">
+              <div className="px-4 sm:px-5 py-3 border-b border-zinc-100">
+                <h3 className="atlas-font text-md font-black text-[#1A1020]">Assessments</h3>
+                <p className="body-font text-xs text-zinc-400 mt-0.5">Exams and assignments for this teacher’s classes and subjects.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-160 body-font text-sm">
+                  <thead>
+                    <tr className="text-left text-zinc-400">
+                      {["Assessment", "Class", "Subject", "Kind", "Date", "Status"].map((c) => (
+                        <th key={c} className="px-4 py-2.5 font-medium">{c}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assessments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center body-font text-sm text-zinc-400">
+                          No assessments for this teacher yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      assessments.map((a) => (
+                        <tr key={a.id} className="border-t border-zinc-100 text-[#1A1020]">
+                          <td className="px-4 py-3 font-semibold">{a.title}</td>
+                          <td className="px-4 py-3 text-zinc-500">{a.className}</td>
+                          <td className="px-4 py-3 text-zinc-500">{a.subject}</td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${a.kind === "Exam" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-[#CFE1F7] bg-[#EEF4FB] text-[#406AAF]"}`}>
+                              {a.kind}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-zinc-500">{a.date || "—"}</td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${a.status === "PUBLISHED" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-zinc-200 bg-zinc-50 text-zinc-500"}`}>
+                              {a.status === "PUBLISHED" ? "Published" : "Draft"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
       </div>
+
+      {/* ── Timetable cell editor ─────────────────────────────────────────────── */}
+      {editingCell && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-zinc-200/70 p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="atlas-font text-sm font-black text-[#1A1020]">
+                {WEEK_DAYS.find((d) => d.value === editingCell.day)?.label} ·{" "}
+                {periods.find((p) => p.id === editingCell.periodId)?.label}
+              </h3>
+              <button onClick={() => setEditingCell(null)} className="text-zinc-400 hover:text-zinc-600">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="body-font text-[11px] text-zinc-500">Class *</span>
+                <select
+                  value={cellDraft.sectionId}
+                  onChange={(e) => setCellDraft((d) => ({ ...d, sectionId: e.target.value, subjectId: "" }))}
+                  className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs outline-none focus:border-[#427AB5]"
+                >
+                  <option value="">— Select class —</option>
+                  {sections.map((s) => (
+                    <option key={s.id} value={s.id}>{sectionLabel(s)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="body-font text-[11px] text-zinc-500">Subject</span>
+                <select
+                  value={cellDraft.subjectId}
+                  onChange={(e) => setCellDraft((d) => ({ ...d, subjectId: e.target.value }))}
+                  className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs outline-none focus:border-[#427AB5]"
+                >
+                  <option value="">— Select subject —</option>
+                  {subjectsForDraft.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="body-font text-[11px] text-zinc-500">Room (optional)</span>
+                <input
+                  value={cellDraft.room}
+                  onChange={(e) => setCellDraft((d) => ({ ...d, room: e.target.value }))}
+                  placeholder="e.g. Lab 2"
+                  className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs outline-none focus:border-[#427AB5]"
+                />
+              </label>
+
+              {cellError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 body-font text-xs font-semibold text-rose-700">
+                  {cellError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <button
+                onClick={clearCell}
+                disabled={cellBusy}
+                className="rounded-lg border border-rose-200 px-3 py-2 body-font text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+              >
+                Clear slot
+              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setEditingCell(null)}
+                  className="rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs font-semibold text-zinc-500 hover:bg-zinc-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveCell}
+                  disabled={cellBusy}
+                  className="rounded-lg bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  {cellBusy ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

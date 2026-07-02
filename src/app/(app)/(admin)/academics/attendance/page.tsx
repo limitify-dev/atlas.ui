@@ -10,9 +10,15 @@ import {
   X,
 } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
+import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { api } from "@/lib/api";
-import { getPromotions, getGrades, getSections, type Promotion, type Grade, type Section } from "@/lib/classrooms";
+import {
+  getGrades,
+  getSections,
+  type Grade,
+  type Section,
+} from "@/lib/classrooms";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,7 +41,8 @@ const FROM_API_STATUS: Record<ApiAttendanceStatus, AttendanceStatus> = {
 };
 
 type AttendanceStudent = {
-  studentId: string;
+  studentId: string;   // UUID — used for API calls
+  displayId: string;   // e.g. "ST001" — shown in table
   studentName: string;
   status?: ApiAttendanceStatus;
   notes?: string;
@@ -62,25 +69,29 @@ const STATUS_CONFIG: {
   {
     value: "Present",
     short: "P",
-    classes: "border-zinc-200 text-zinc-500 hover:border-emerald-300 hover:text-emerald-700",
+    classes:
+      "border-zinc-200 text-zinc-500 hover:border-emerald-300 hover:text-emerald-700",
     activeClasses: "border-emerald-500 bg-emerald-500 text-white",
   },
   {
     value: "Absent",
     short: "A",
-    classes: "border-zinc-200 text-zinc-500 hover:border-rose-300 hover:text-rose-700",
+    classes:
+      "border-zinc-200 text-zinc-500 hover:border-rose-300 hover:text-rose-700",
     activeClasses: "border-rose-500 bg-rose-500 text-white",
   },
   {
     value: "Late",
     short: "L",
-    classes: "border-zinc-200 text-zinc-500 hover:border-amber-300 hover:text-amber-700",
+    classes:
+      "border-zinc-200 text-zinc-500 hover:border-amber-300 hover:text-amber-700",
     activeClasses: "border-amber-500 bg-amber-500 text-white",
   },
   {
     value: "Excused",
     short: "E",
-    classes: "border-zinc-200 text-zinc-500 hover:border-indigo-300 hover:text-indigo-700",
+    classes:
+      "border-zinc-200 text-zinc-500 hover:border-indigo-300 hover:text-indigo-700",
     activeClasses: "border-indigo-500 bg-indigo-500 text-white",
   },
 ];
@@ -100,16 +111,6 @@ function formatDateLabel(date: string) {
   });
 }
 
-function eachDayInRange(start: string, end: string): string[] {
-  const days: string[] = [];
-  const cur = new Date(`${start}T00:00:00`);
-  const last = new Date(`${end}T00:00:00`);
-  while (cur <= last) {
-    days.push(cur.toISOString().slice(0, 10));
-    cur.setDate(cur.getDate() + 1);
-  }
-  return days;
-}
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
@@ -120,10 +121,23 @@ function CircularProgress({ pct }: { pct: number }) {
   const color = pct >= 80 ? "#059669" : pct >= 60 ? "#d97706" : "#e11d48";
   return (
     <svg width="30" height="30" viewBox="0 0 30 30" className="shrink-0">
-      <circle cx="15" cy="15" r={r} fill="none" stroke="#e4e4e7" strokeWidth="3" />
       <circle
-        cx="15" cy="15" r={r} fill="none" stroke={color} strokeWidth="3"
-        strokeDasharray={`${dash} ${circ}`} strokeLinecap="round"
+        cx="15"
+        cy="15"
+        r={r}
+        fill="none"
+        stroke="#e4e4e7"
+        strokeWidth="3"
+      />
+      <circle
+        cx="15"
+        cy="15"
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth="3"
+        strokeDasharray={`${dash} ${circ}`}
+        strokeLinecap="round"
         transform="rotate(-90 15 15)"
       />
     </svg>
@@ -131,9 +145,15 @@ function CircularProgress({ pct }: { pct: number }) {
 }
 
 function PillButton({
-  label, sublabel, active, onClick,
+  label,
+  sublabel,
+  active,
+  onClick,
 }: {
-  label: string; sublabel?: string; active: boolean; onClick: () => void;
+  label: string;
+  sublabel?: string;
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
     <button
@@ -146,7 +166,9 @@ function PillButton({
     >
       <span>{label}</span>
       {sublabel && (
-        <span className={`text-[10px] font-normal mt-0.5 ${active ? "text-zinc-300" : "text-zinc-400"}`}>
+        <span
+          className={`text-[10px] font-normal mt-0.5 ${active ? "text-zinc-300" : "text-zinc-400"}`}
+        >
           {sublabel}
         </span>
       )}
@@ -154,7 +176,13 @@ function PillButton({
   );
 }
 
-function SelectorRow({ label, children }: { label: string; children: React.ReactNode }) {
+function SelectorRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex items-start gap-3">
       <span className="body-font text-xs text-zinc-400 whitespace-nowrap pt-2.5 w-16 shrink-0 text-right">
@@ -170,12 +198,10 @@ function SelectorRow({ label, children }: { label: string; children: React.React
 
 export default function AcademicsAttendancePage() {
   // ── Selector state ────────────────────────────────────────────────────────
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [isLoadingTree, setIsLoadingTree] = useState(true);
 
-  const [selectedPromotionId, setSelectedPromotionId] = useState<string>("");
   const [selectedGradeId, setSelectedGradeId] = useState<string | null>(null);
   const [selectedSectionId, setSelectedSectionId] = useState<string>("");
 
@@ -196,27 +222,19 @@ export default function AcademicsAttendancePage() {
   const [rangeSummary, setRangeSummary] = useState<RangeSummaryEntry[]>([]);
   const [isLoadingRange, setIsLoadingRange] = useState(false);
 
-  // ── Load promotion tree ───────────────────────────────────────────────────
+  // ── Load grades on mount ──────────────────────────────────────────────────
   useEffect(() => {
-    getPromotions()
-      .then((res) => {
-        const items = res.items ?? [];
-        setPromotions(items);
-        if (items.length > 0) setSelectedPromotionId(items[0].id);
-      })
-      .catch(() => {})
+    getGrades()
+      .then((res) => setGrades(res.items ?? []))
+      .catch(() => setGrades([]))
       .finally(() => setIsLoadingTree(false));
   }, []);
 
   useEffect(() => {
-    if (!selectedPromotionId) { setGrades([]); setSections([]); return; }
-    getGrades(selectedPromotionId)
-      .then((res) => setGrades(res.items ?? []))
-      .catch(() => setGrades([]));
-  }, [selectedPromotionId]);
-
-  useEffect(() => {
-    if (!selectedGradeId) { setSections([]); return; }
+    if (!selectedGradeId) {
+      setSections([]);
+      return;
+    }
     getSections(selectedGradeId)
       .then((res) => {
         const items = res.items ?? [];
@@ -231,9 +249,22 @@ export default function AcademicsAttendancePage() {
     if (!selectedSectionId || dateMode !== "single") return;
     setIsLoadingRoster(true);
     setSaveMsg("");
-    api.get<AttendanceStudent[]>("/attendance/students", { sectionId: selectedSectionId, date: singleDate })
+    api
+      .get<any>("/attendance/students", {
+        sectionId: selectedSectionId,
+        date: singleDate,
+      })
       .then((res) => {
-        const data = (res as unknown as { data: AttendanceStudent[] }).data ?? [];
+        const groups: any[] = (res as unknown as { data: any[] }).data ?? [];
+        const data: AttendanceStudent[] = groups.flatMap((group: any) =>
+          (group.students ?? []).map((s: any) => ({
+            studentId: s.id,
+            displayId: s.studentId ?? s.id,
+            studentName: `${s.firstName} ${s.lastName}`,
+            status: s.attendance?.status ?? undefined,
+            notes: s.attendance?.notes ?? "",
+          }))
+        );
         setRoster(data);
         const next: Record<string, DraftEntry> = {};
         for (const s of data) {
@@ -244,62 +275,60 @@ export default function AcademicsAttendancePage() {
         }
         setDraft(next);
       })
-      .catch(() => { setRoster([]); setDraft({}); })
+      .catch(() => {
+        setRoster([]);
+        setDraft({});
+      })
       .finally(() => setIsLoadingRoster(false));
   }, [selectedSectionId, singleDate, dateMode]);
 
   // ── Load range summary ────────────────────────────────────────────────────
+  // Uses the purpose-built analytics endpoint with an explicit custom range,
+  // which counts present/late over the marked days (not every calendar day).
   useEffect(() => {
     if (!selectedSectionId || dateMode !== "range") return;
-    const days = eachDayInRange(rangeStart, rangeEnd);
-    if (days.length === 0) { setRangeSummary([]); return; }
+    if (!rangeStart || !rangeEnd || rangeStart > rangeEnd) {
+      setRangeSummary([]);
+      return;
+    }
     setIsLoadingRange(true);
 
-    Promise.all(
-      days.map((day) =>
-        api.get<AttendanceStudent[]>("/attendance/students", { sectionId: selectedSectionId, date: day })
-          .then((res) => ({ day, data: (res as unknown as { data: AttendanceStudent[] }).data ?? [] }))
-          .catch(() => ({ day, data: [] }))
-      )
-    ).then((results) => {
-      // Collect all students from first day with data
-      const firstNonEmpty = results.find((r) => r.data.length > 0);
-      if (!firstNonEmpty) { setRangeSummary([]); return; }
-      const studentMap = new Map<string, { name: string; present: number }>();
-      for (const s of firstNonEmpty.data) {
-        studentMap.set(s.studentId, { name: s.studentName, present: 0 });
-      }
-      for (const { data } of results) {
-        for (const s of data) {
-          if (!studentMap.has(s.studentId)) {
-            studentMap.set(s.studentId, { name: s.studentName, present: 0 });
-          }
-          if (s.status === "PRESENT") {
-            studentMap.get(s.studentId)!.present += 1;
-          }
-        }
-      }
-      const summary: RangeSummaryEntry[] = Array.from(studentMap.entries()).map(([id, { name, present }]) => ({
-        studentId: id,
-        studentName: name,
-        present,
-        total: days.length,
-        pct: days.length > 0 ? Math.round((present / days.length) * 100) : 0,
-      }));
-      setRangeSummary(summary);
-    }).finally(() => setIsLoadingRange(false));
+    api
+      .get<any>("/attendance/analytics/students", {
+        sectionId: selectedSectionId,
+        period: "custom",
+        startDate: rangeStart,
+        endDate: rangeEnd,
+      })
+      .then((res) => {
+        const raw = (res as unknown as { data: any }).data;
+        const list: any[] = Array.isArray(raw)
+          ? raw
+          : (raw?.data ?? raw?.students ?? []);
+        const summary: RangeSummaryEntry[] = list.map((s: any) => {
+          const total = s.totalDays ?? 0;
+          const present = s.presentDays ?? 0;
+          const pct =
+            s.attendanceRate ??
+            (total > 0 ? Math.round((present / total) * 100) : 0);
+          return {
+            studentId: s.studentDbId ?? s.studentId ?? s.id,
+            studentName:
+              s.firstName || s.lastName
+                ? `${s.firstName ?? ""} ${s.lastName ?? ""}`.trim()
+                : (s.studentName ?? s.name ?? "—"),
+            present,
+            total,
+            pct,
+          };
+        });
+        setRangeSummary(summary);
+      })
+      .catch(() => setRangeSummary([]))
+      .finally(() => setIsLoadingRange(false));
   }, [selectedSectionId, dateMode, rangeStart, rangeEnd]);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-
-  function handlePromotionSelect(id: string) {
-    if (selectedPromotionId === id) return;
-    setSelectedPromotionId(id);
-    setSelectedGradeId(null);
-    setSelectedSectionId("");
-    setGrades([]);
-    setSections([]);
-  }
 
   function handleGradeSelect(grade: Grade) {
     if (selectedGradeId === grade.id) return;
@@ -315,11 +344,17 @@ export default function AcademicsAttendancePage() {
   }
 
   function setStatus(studentId: string, status: AttendanceStatus) {
-    setDraft((prev) => ({ ...prev, [studentId]: { ...prev[studentId], status } }));
+    setDraft((prev) => ({
+      ...prev,
+      [studentId]: { ...prev[studentId], status },
+    }));
   }
 
   function setNotes(studentId: string, notes: string) {
-    setDraft((prev) => ({ ...prev, [studentId]: { ...prev[studentId], notes } }));
+    setDraft((prev) => ({
+      ...prev,
+      [studentId]: { ...prev[studentId], notes },
+    }));
   }
 
   async function saveAttendance() {
@@ -354,8 +389,11 @@ export default function AcademicsAttendancePage() {
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
-  const selectedSection = sections.find((s) => s.id === selectedSectionId)
-    ?? (roster.length > 0 ? { id: selectedSectionId, name: selectedSectionId } as Section : null);
+  const selectedSection =
+    sections.find((s) => s.id === selectedSectionId) ??
+    (roster.length > 0
+      ? ({ id: selectedSectionId, name: selectedSectionId } as Section)
+      : null);
 
   const selectedGrade = grades.find((g) => g.id === selectedGradeId);
 
@@ -399,7 +437,9 @@ export default function AcademicsAttendancePage() {
       />
 
       {saveMsg && (
-        <div className={`rounded-xl border px-4 py-3 body-font text-xs font-semibold ${saveMsg.includes("successfully") ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
+        <div
+          className={`rounded-xl border px-4 py-3 body-font text-xs font-semibold ${saveMsg.includes("successfully") ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}
+        >
           {saveMsg}
         </div>
       )}
@@ -424,30 +464,15 @@ export default function AcademicsAttendancePage() {
           <p className="body-font text-xs text-zinc-400">Loading...</p>
         ) : (
           <div className="space-y-3">
-            {promotions.length > 1 && (
-              <SelectorRow label="Year">
-                {promotions.map((p) => (
-                  <PillButton
-                    key={p.id}
-                    label={p.name}
-                    active={selectedPromotionId === p.id}
-                    onClick={() => handlePromotionSelect(p.id)}
-                  />
-                ))}
-              </SelectorRow>
-            )}
-
             {grades.length > 0 && (
-              <SelectorRow label="Grade">
-                {grades.map((g) => (
-                  <PillButton
-                    key={g.id}
-                    label={g.name}
-                    active={selectedGradeId === g.id}
-                    onClick={() => handleGradeSelect(g)}
-                  />
-                ))}
-              </SelectorRow>
+              <GradeLevelPills
+                grades={grades}
+                value={selectedGradeId ?? ""}
+                onChange={(id) => {
+                  const g = grades.find((x) => x.id === id);
+                  if (g) handleGradeSelect(g);
+                }}
+              />
             )}
 
             {selectedGradeId && sections.length > 1 && (
@@ -465,16 +490,12 @@ export default function AcademicsAttendancePage() {
 
             {selectedSectionId && (
               <div className="mt-1 flex items-center gap-2 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2">
-                <span className="body-font text-xs text-zinc-500">Viewing:</span>
-                <span className="body-font text-xs font-semibold text-[#1A1020]">
-                  {selectedSection?.name ?? selectedSectionId}
+                <span className="body-font text-xs text-zinc-500">
+                  Viewing:
                 </span>
-                {selectedGrade && (
-                  <>
-                    <span className="body-font text-xs text-zinc-400">·</span>
-                    <span className="body-font text-xs text-zinc-500">{selectedGrade.name}</span>
-                  </>
-                )}
+                <span className="body-font text-xs font-semibold text-[#1A1020]">
+                  {selectedGrade?.name ?? ""}{selectedSection?.name ?? selectedSectionId}
+                </span>
               </div>
             )}
           </div>
@@ -492,7 +513,9 @@ export default function AcademicsAttendancePage() {
                   key={mode}
                   onClick={() => setDateMode(mode)}
                   className={`px-3 py-2 body-font text-sm font-semibold transition-colors ${
-                    dateMode === mode ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50"
+                    dateMode === mode
+                      ? "bg-[#427AB5] text-white"
+                      : "bg-white text-zinc-500 hover:bg-zinc-50"
                   }`}
                 >
                   {mode === "single" ? "Single date" : "Date range"}
@@ -541,13 +564,13 @@ export default function AcademicsAttendancePage() {
         <SketchCard className="rounded-xl bg-white border border-zinc-200/70 p-10">
           <div className="flex flex-col items-center justify-center text-center">
             <CalendarDays size={20} className="text-zinc-400" />
-            <p className="mt-2 text-sm font-semibold text-zinc-700">No classroom selected</p>
+            <p className="mt-2 text-sm font-semibold text-zinc-700">
+              No classroom selected
+            </p>
             <p className="mt-1 text-xs text-zinc-500">
-              {promotions.length === 0
-                ? "No promotions found."
-                : !selectedGradeId
-                  ? "Choose a grade above to get started."
-                  : "Choose a class to view attendance."}
+              {!selectedGradeId
+                ? "Choose a grade above to get started."
+                : "Choose a class to view attendance."}
             </p>
           </div>
         </SketchCard>
@@ -561,8 +584,12 @@ export default function AcademicsAttendancePage() {
         <SketchCard className="rounded-xl bg-white border border-zinc-200/70 p-10">
           <div className="flex flex-col items-center justify-center text-center">
             <CalendarDays size={20} className="text-zinc-400" />
-            <p className="mt-2 text-sm font-semibold text-zinc-700">No students enrolled</p>
-            <p className="mt-1 text-xs text-zinc-500">This classroom has no student roster yet.</p>
+            <p className="mt-2 text-sm font-semibold text-zinc-700">
+              No students enrolled
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              This classroom has no student roster yet.
+            </p>
           </div>
         </SketchCard>
       ) : dateMode === "single" ? (
@@ -571,32 +598,44 @@ export default function AcademicsAttendancePage() {
           <section className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Students</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">{singleSummary.total}</p>
+              <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">
+                {singleSummary.total}
+              </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Present</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-emerald-700">{singleSummary.present}</p>
+              <p className="atlas-font mt-1 text-2xl font-black text-emerald-700">
+                {singleSummary.present}
+              </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Absent</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-rose-700">{singleSummary.absent}</p>
+              <p className="atlas-font mt-1 text-2xl font-black text-rose-700">
+                {singleSummary.absent}
+              </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Late</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-amber-700">{singleSummary.late}</p>
+              <p className="atlas-font mt-1 text-2xl font-black text-amber-700">
+                {singleSummary.late}
+              </p>
             </SketchCard>
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Excused</p>
-              <p className="atlas-font mt-1 text-2xl font-black text-indigo-700">{singleSummary.excused}</p>
+              <p className="atlas-font mt-1 text-2xl font-black text-indigo-700">
+                {singleSummary.excused}
+              </p>
             </SketchCard>
           </section>
 
           <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/60 px-3 py-2">
               <span className="body-font text-sm font-semibold text-[#1A1020]">
-                {selectedSection?.name ?? selectedSectionId}
+                {selectedGrade?.name ?? ""}{selectedSection?.name ?? selectedSectionId}
               </span>
-              <span className="body-font text-xs text-zinc-500">{formatDateLabel(singleDate)}</span>
+              <span className="body-font text-xs text-zinc-500">
+                {formatDateLabel(singleDate)}
+              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -611,39 +650,50 @@ export default function AcademicsAttendancePage() {
                 </thead>
                 <tbody>
                   {roster.map((student) => {
-                    const entry = draft[student.studentId] ?? { status: null, notes: "" };
+                    const entry = draft[student.studentId] ?? {
+                      status: null,
+                      notes: "",
+                    };
                     return (
                       <tr
                         key={student.studentId}
                         className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
                       >
                         <td className="px-4 py-3 text-zinc-400 text-xs font-mono">
-                          {student.studentId.slice(0, 8)}...
+                          {student.displayId}
                         </td>
                         <td className="px-4 py-3 font-semibold text-[#1A1020]">
                           {student.studentName}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex gap-1">
-                            {STATUS_CONFIG.map(({ value, short, classes, activeClasses }) => (
-                              <button
-                                key={value}
-                                title={value}
-                                onClick={() => setStatus(student.studentId, value)}
-                                className={`w-7 h-7 rounded-lg border text-xs font-bold transition-colors ${
-                                  entry.status === value ? activeClasses : classes
-                                }`}
-                              >
-                                {short}
-                              </button>
-                            ))}
+                            {STATUS_CONFIG.map(
+                              ({ value, short, classes, activeClasses }) => (
+                                <button
+                                  key={value}
+                                  title={value}
+                                  onClick={() =>
+                                    setStatus(student.studentId, value)
+                                  }
+                                  className={`w-7 h-7 rounded-lg border text-xs font-bold transition-colors ${
+                                    entry.status === value
+                                      ? activeClasses
+                                      : classes
+                                  }`}
+                                >
+                                  {short}
+                                </button>
+                              ),
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3">
                           <input
                             type="text"
                             value={entry.notes}
-                            onChange={(e) => setNotes(student.studentId, e.target.value)}
+                            onChange={(e) =>
+                              setNotes(student.studentId, e.target.value)
+                            }
                             placeholder="Add a note…"
                             className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-zinc-700 placeholder-zinc-300 outline-none focus:border-zinc-400"
                           />
@@ -661,7 +711,7 @@ export default function AcademicsAttendancePage() {
         <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/60 px-3 py-2">
             <span className="body-font text-sm font-semibold text-[#1A1020]">
-              {selectedSection?.name ?? selectedSectionId}
+              {selectedGrade?.name ?? ""}{selectedSection?.name ?? selectedSectionId}
             </span>
             <span className="body-font text-xs text-zinc-500">
               {formatDateLabel(rangeStart)} – {formatDateLabel(rangeEnd)}
@@ -669,9 +719,13 @@ export default function AcademicsAttendancePage() {
           </div>
 
           {isLoadingRange ? (
-            <p className="body-font text-xs text-zinc-400 py-6 text-center">Loading...</p>
+            <p className="body-font text-xs text-zinc-400 py-6 text-center">
+              Loading...
+            </p>
           ) : rangeSummary.length === 0 ? (
-            <p className="body-font text-xs text-zinc-400 py-6 text-center">No attendance records found for this range.</p>
+            <p className="body-font text-xs text-zinc-400 py-6 text-center">
+              No attendance records found for this range.
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full body-font text-sm text-left">
@@ -682,31 +736,48 @@ export default function AcademicsAttendancePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rangeSummary.map(({ studentId, studentName, present, total, pct }) => (
-                    <tr key={studentId} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
-                      <td className="px-4 py-3 font-semibold text-[#1A1020]">{studentName}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <CircularProgress pct={pct} />
-                          <div>
-                            <p className={`text-sm font-bold leading-tight ${pct >= 80 ? "text-emerald-700" : pct >= 60 ? "text-amber-700" : "text-rose-700"}`}>
-                              {pct}%
-                            </p>
-                            <p className="text-[11px] text-zinc-400 leading-tight">{present}/{total} days</p>
+                  {rangeSummary.map(
+                    ({ studentId, studentName, present, total, pct }) => (
+                      <tr
+                        key={studentId}
+                        className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-semibold text-[#1A1020]">
+                          {studentName}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <CircularProgress pct={pct} />
+                            <div>
+                              <p
+                                className={`text-sm font-bold leading-tight ${pct >= 80 ? "text-emerald-700" : pct >= 60 ? "text-amber-700" : "text-rose-700"}`}
+                              >
+                                {pct}%
+                              </p>
+                              <p className="text-[11px] text-zinc-400 leading-tight">
+                                {present}/{total} days
+                              </p>
+                            </div>
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                pct >= 80
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : pct >= 60
+                                    ? "border-amber-200 bg-amber-50 text-amber-700"
+                                    : "border-rose-200 bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {pct >= 80
+                                ? "Good"
+                                : pct >= 60
+                                  ? "At risk"
+                                  : "Critical"}
+                            </span>
                           </div>
-                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                            pct >= 80
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : pct >= 60
-                                ? "border-amber-200 bg-amber-50 text-amber-700"
-                                : "border-rose-200 bg-rose-50 text-rose-700"
-                          }`}>
-                            {pct >= 80 ? "Good" : pct >= 60 ? "At risk" : "Critical"}
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    ),
+                  )}
                 </tbody>
               </table>
             </div>

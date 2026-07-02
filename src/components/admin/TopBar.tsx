@@ -1,18 +1,18 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState, useEffect } from "react";
 import {
   Search,
-  Bell,
   Mail,
   ChevronDown,
-  UserRound,
   LogOut,
   User,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { Role } from "@/types/auth";
+import NotificationsBell from "@/components/admin/NotificationsBell";
 
 /* ─── Page title map ─────────────────────────────────────────── */
 
@@ -30,6 +30,10 @@ const titleMap: Record<string, string> = {
   "/messages": "Atlas Connect",
   "/reports": "Reports",
   "/settings": "Settings",
+  "/teacher/timetable": "My Timetable",
+  "/teacher/assessments": "My Assessments",
+  "/teacher/grading": "Grade Students",
+  "/teacher": "Home",
 };
 
 function getTitle(pathname: string): string {
@@ -44,8 +48,6 @@ function getTitle(pathname: string): string {
 const ROLE_LABELS: Partial<Record<Role, string>> = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
-  DOS: "Dir. of Studies",
-  DM: "Discipline Master",
   STAFF: "Staff",
   TEACHER: "Teacher",
 };
@@ -68,8 +70,10 @@ function initials(name: string): string {
 
 export default function AdminTopBar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout } = useAuth();
   const title = getTitle(pathname);
+  const isTeacher = user?.role === "TEACHER";
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -117,21 +121,19 @@ export default function AdminTopBar() {
 
       {/* Right actions */}
       <div className="ml-auto flex items-center gap-1">
-        {/* Messages */}
-        <button className="relative p-2 rounded-lg hover:bg-zinc-50 transition-colors">
-          <Mail size={17} className="text-zinc-500" />
-          <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-[#427AB5] text-white text-[8px] font-bold rounded-full flex items-center justify-center">
-            8
-          </span>
-        </button>
+        {/* Messages — hidden for teachers */}
+        {!isTeacher && (
+          <button
+            onClick={() => router.push("/messages")}
+            className="relative p-2 rounded-lg hover:bg-zinc-50 transition-colors"
+            aria-label="Messages"
+          >
+            <Mail size={17} className="text-zinc-500" />
+          </button>
+        )}
 
         {/* Notifications */}
-        <button className="relative p-2 rounded-lg hover:bg-zinc-50 transition-colors">
-          <Bell size={17} className="text-zinc-500" />
-          <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-[#F7DD7D] text-[#1A1020] text-[8px] font-bold rounded-full flex items-center justify-center">
-            4
-          </span>
-        </button>
+        <NotificationsBell />
 
         <div className="w-px h-5 bg-zinc-100 mx-2" />
 
@@ -193,6 +195,19 @@ export default function AdminTopBar() {
                 <User size={13} className="text-zinc-400 shrink-0" />
                 <span className="body-font text-[13px] text-zinc-600">
                   Profile
+                </span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  router.push("/settings");
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-zinc-50 transition-colors"
+              >
+                <Settings size={13} className="text-zinc-400 shrink-0" />
+                <span className="body-font text-[13px] text-zinc-600">
+                  Settings
                 </span>
               </button>
 

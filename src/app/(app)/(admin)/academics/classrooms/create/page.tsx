@@ -7,6 +7,7 @@ import AcademicsSectionHeader from "@/components/admin/academics/shared/Academic
 import SketchCard from "@/components/admin/common/SketchCard";
 import { api } from "@/lib/api";
 import { getGrades, type Grade } from "@/lib/classrooms";
+import { createCombination, getCombinations, type Combination } from "@/lib/combinations";
 
 // Education levels that map to the mockData structure
 const EDUCATION_LEVELS = [
@@ -32,6 +33,13 @@ export default function CreateClassroomPage() {
   const [sectionName, setSectionName] = useState("");
   const [capacity, setCapacity] = useState<number | "">("");
 
+  // Subject combination (Advanced Level only)
+  const [combinations, setCombinations] = useState<Combination[]>([]);
+  const [combinationMode, setCombinationMode] = useState<"none" | "existing" | "new">("none");
+  const [selectedCombinationId, setSelectedCombinationId] = useState("");
+  const [newCombinationName, setNewCombinationName] = useState("");
+  const [newCombinationCode, setNewCombinationCode] = useState("");
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -46,6 +54,9 @@ export default function CreateClassroomPage() {
       })
       .catch(() => {})
       .finally(() => setIsLoadingGrades(false));
+    getCombinations()
+      .then(setCombinations)
+      .catch(() => {});
   }, []);
 
   async function handleSubmit() {
@@ -89,10 +100,34 @@ export default function CreateClassroomPage() {
         return;
       }
 
+      // Resolve an optional subject combination for Advanced Level classrooms
+      let combinationId: string | undefined;
+      if (isAdvanced && combinationMode === "existing") {
+        if (!selectedCombinationId) {
+          setErrorMsg("Select a subject combination, or choose another option.");
+          setIsSubmitting(false);
+          return;
+        }
+        combinationId = selectedCombinationId;
+      } else if (isAdvanced && combinationMode === "new") {
+        if (!newCombinationName.trim() || !newCombinationCode.trim()) {
+          setErrorMsg("Combination name and code are required.");
+          setIsSubmitting(false);
+          return;
+        }
+        const comb = await createCombination({
+          name: newCombinationName.trim(),
+          code: newCombinationCode.trim().toUpperCase(),
+        });
+        combinationId = comb.id;
+        setCombinations((prev) => [...prev, comb]);
+      }
+
       await api.post("/sections", {
         gradeId,
         name: sectionName.trim(),
         capacity: capacity !== "" ? Number(capacity) : undefined,
+        combinationId,
       });
 
       setSuccessMsg("Classroom created successfully.");
@@ -100,6 +135,10 @@ export default function CreateClassroomPage() {
       setCapacity("");
       setNewGradeName("");
       setNewGradeCode("");
+      setNewCombinationName("");
+      setNewCombinationCode("");
+      setCombinationMode("none");
+      setSelectedCombinationId("");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to create classroom.");
     } finally {
@@ -109,6 +148,11 @@ export default function CreateClassroomPage() {
 
   const selectedEduLevel = EDUCATION_LEVELS.find((l) => l.value === newGradeEducationLevel);
   const selectedGrade = grades.find((g) => g.id === selectedGradeId);
+  const effectiveEduLevel =
+    gradeMode === "new"
+      ? newGradeEducationLevel
+      : ((selectedGrade as any)?.educationLevel as string | undefined);
+  const isAdvanced = effectiveEduLevel === "ADVANCED";
 
   return (
     <div className="space-y-5">
@@ -276,6 +320,85 @@ export default function CreateClassroomPage() {
               </div>
             )}
           </div>
+
+          {/* Combination step — Advanced Level only (optional) */}
+          {isAdvanced && (
+            <div>
+              <p className="body-font text-xs font-semibold text-zinc-600 mb-2">
+                Step 3 — Subject Combination{" "}
+                <span className="font-normal text-zinc-400">(optional, for Advanced Level)</span>
+              </p>
+              <div className="flex flex-wrap gap-2 mb-3">
+                {([
+                  { v: "none", label: "No combination" },
+                  { v: "existing", label: "Use existing" },
+                  { v: "new", label: "Create new" },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.v}
+                    onClick={() => setCombinationMode(opt.v)}
+                    className={`px-3 py-1.5 rounded-lg body-font text-xs font-medium border transition-all ${
+                      combinationMode === opt.v
+                        ? "bg-[#1A1020] text-white border-[#1A1020]"
+                        : "border-zinc-200 text-zinc-600 hover:bg-zinc-50"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {combinationMode === "existing" && (
+                <div>
+                  <label className="body-font text-xs text-zinc-500">Select Combination</label>
+                  <select
+                    value={selectedCombinationId}
+                    onChange={(e) => setSelectedCombinationId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-sm text-zinc-700 outline-none focus:border-[#406AAF]"
+                  >
+                    <option value="">— Select a combination —</option>
+                    {combinations.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                  {combinations.length === 0 && (
+                    <p className="mt-1 body-font text-xs text-amber-700">
+                      No combinations yet. Switch to "Create new" to add one.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {combinationMode === "new" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="body-font text-xs text-zinc-500">Combination Name</label>
+                    <input
+                      value={newCombinationName}
+                      onChange={(e) => setNewCombinationName(e.target.value)}
+                      placeholder="e.g. Maths-Physics-Computer Science"
+                      className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="body-font text-xs text-zinc-500">Code</label>
+                    <input
+                      value={newCombinationCode}
+                      onChange={(e) => setNewCombinationCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. MPC, PCB, MEG"
+                      maxLength={12}
+                      className="mt-1 w-full rounded-lg border border-zinc-200 px-2.5 py-2 body-font text-sm outline-none focus:border-[#406AAF]"
+                    />
+                  </div>
+                  <p className="sm:col-span-2 body-font text-xs text-zinc-400">
+                    You can attach subjects to this combination later from Academics → Subjects.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           <button
             onClick={handleSubmit}

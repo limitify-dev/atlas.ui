@@ -9,14 +9,14 @@ import {
   getSubjects,
   getClassrooms,
   type GradesResponse,
-  type SectionsResponse,
+  type Section,
   type SubjectsResponse,
   type ClassroomsResponse,
 } from '@/lib/academics-config';
 
 interface UseAcademicsConfigState {
   grades: GradesResponse | null;
-  sections: SectionsResponse | null;
+  sections: Section[] | null;
   subjects: SubjectsResponse | null;
   classrooms: ClassroomsResponse | null;
   isLoading: boolean;

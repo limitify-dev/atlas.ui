@@ -1,4 +1,9 @@
-import { AlertTriangle, BriefcaseBusiness, GraduationCap, NotebookPen } from "lucide-react";
+import {
+  AlertTriangle,
+  BriefcaseBusiness,
+  GraduationCap,
+  NotebookPen,
+} from "lucide-react";
 import type { DashboardStatsProps } from "./DashboardSketch";
 
 export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
@@ -28,7 +33,7 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
       iconFg: "#8A4B00",
     },
     {
-      label: "Active Staff",
+      label: "Active Teachers",
       value: stats?.totalTeachers ?? "0",
       note: `${stats?.activeIncidents ?? 0} incidents`,
       icon: BriefcaseBusiness,
@@ -47,7 +52,9 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
               "p-4 sm:p-5",
               idx < 2 ? "sm:border-b sm:border-zinc-200/80 xl:border-b-0" : "",
               idx < 3 ? "xl:border-r xl:border-zinc-200/80" : "",
-            ].filter(Boolean).join(" ")}
+            ]
+              .filter(Boolean)
+              .join(" ")}
           >
             <p className="body-font text-sm text-zinc-500">{card.label}</p>
             <div className="mt-2 flex items-center justify-between gap-2">
@@ -55,7 +62,9 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
                 <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
                   {isLoading ? "—" : card.value}
                 </p>
-                <p className="body-font mt-1 text-xs text-zinc-400">{card.note}</p>
+                <p className="body-font mt-1 text-xs text-zinc-400">
+                  {card.note}
+                </p>
               </div>
               <div
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full"

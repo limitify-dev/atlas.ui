@@ -1,61 +1,67 @@
 import { ArrowUpRight } from "lucide-react";
+import Link from "next/link";
 import SketchCard from "@/components/admin/common/SketchCard";
+import type { DashboardStatsProps } from "./DashboardSketch";
 
-type ModuleState = {
-  module: "Academics" | "Library" | "Logistics";
-  status: "Needs attention" | "Stable" | "In progress";
-  kpiA: string;
-  kpiB: string;
-  tone: string;
-};
+export default function ModuleStatusWidget({ stats, isLoading }: DashboardStatsProps) {
+  const pending = stats?.pendingPermissions ?? 0;
+  const incidents = stats?.activeIncidents ?? 0;
+  const attendanceRate = stats?.attendanceRate ?? "—";
 
-const moduleStates: ModuleState[] = [
-  {
-    module: "Academics",
-    status: "Needs attention",
-    kpiA: "6 pending approvals",
-    kpiB: "9 competency risks",
-    tone: "text-amber-700 bg-amber-100",
-  },
-  {
-    module: "Library",
-    status: "In progress",
-    kpiA: "11 overdue books",
-    kpiB: "2 inventory reconciliations",
-    tone: "text-sky-700 bg-sky-100",
-  },
-  {
-    module: "Logistics",
-    status: "Stable",
-    kpiA: "3 facility tickets open",
-    kpiB: "97% transport uptime",
-    tone: "text-emerald-700 bg-emerald-100",
-  },
-];
+  const academicsStatus =
+    pending > 5 || incidents > 3 ? "Needs attention"
+    : pending > 0 || incidents > 0 ? "In progress"
+    : "Stable";
 
-export default function ModuleStatusWidget() {
+  const academicsTone =
+    academicsStatus === "Needs attention" ? "text-amber-700 bg-amber-100"
+    : academicsStatus === "In progress"   ? "text-sky-700 bg-sky-100"
+    : "text-emerald-700 bg-emerald-100";
+
+  const modules = [
+    {
+      label: "Academics",
+      href: "/academics",
+      status: isLoading ? "Loading…" : academicsStatus,
+      tone: isLoading ? "text-zinc-500 bg-zinc-100" : academicsTone,
+      kpiA: isLoading ? "—" : `${pending} pending permission${pending !== 1 ? "s" : ""}`,
+      kpiB: isLoading ? "—" : `${incidents} active conduct incident${incidents !== 1 ? "s" : ""}`,
+    },
+    {
+      label: "Finance",
+      href: "/finance",
+      status: "Active",
+      tone: "text-emerald-700 bg-emerald-100",
+      kpiA: isLoading ? "—" : `Attendance today: ${attendanceRate}`,
+      kpiB: "Review fee collections",
+    },
+  ];
+
   return (
     <SketchCard className="rounded-2xl bg-[#F8FAFD] p-4 shadow-none">
       <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">Module Status</h3>
       <p className="body-font mt-1 text-xs text-zinc-500">
-        Live summary across high-impact modules.
+        Live summary across active modules.
       </p>
 
       <div className="mt-4 divide-y divide-zinc-200/80 rounded-xl bg-white/85 px-3">
-        {moduleStates.map((item) => (
-          <article key={item.module} className="py-3">
+        {modules.map((item) => (
+          <article key={item.label} className="py-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="atlas-font text-sm font-black text-[#1A1020]">{item.module}</p>
+              <p className="atlas-font text-sm font-black text-[#1A1020]">{item.label}</p>
               <span className={`rounded-full px-2 py-1 body-font text-[11px] font-semibold ${item.tone}`}>
                 {item.status}
               </span>
             </div>
             <p className="body-font mt-2 text-xs text-zinc-500">{item.kpiA}</p>
             <p className="body-font text-xs text-zinc-500">{item.kpiB}</p>
-            <button className="mt-2 inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]">
+            <Link
+              href={item.href}
+              className="mt-2 inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]"
+            >
               Open module
               <ArrowUpRight size={12} />
-            </button>
+            </Link>
           </article>
         ))}
       </div>

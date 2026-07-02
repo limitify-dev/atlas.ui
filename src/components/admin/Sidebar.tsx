@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import Image from 'next/image';
-import { usePathname } from 'next/navigation';
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   GraduationCap,
@@ -18,12 +18,15 @@ import {
   ChevronLeft,
   ChevronRight,
   LibraryBig,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import Logo from '@/assets/common/atlas-icon.png';
-import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
-import type { Role, UserType } from '@/types/auth';
+  CalendarClock,
+  ClipboardList,
+  ClipboardCheck,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import Logo from "@/assets/common/atlas-icon.png";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
+import type { Role, UserType } from "@/types/auth";
 
 /* ─── Nav definition ─────────────────────────────────────────── */
 
@@ -43,67 +46,100 @@ type NavGroup = { label?: string; items: NavItem[] };
 const ALL_NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      {
+        label: "Dashboard",
+        href: "/dashboard",
+        icon: LayoutDashboard,
+        roles: ["SUPER_ADMIN", "ADMIN", "STAFF"],
+      },
     ],
   },
   {
-    label: 'Users',
+    label: "Users",
     items: [
       {
-        label: 'Students',
-        href: '/students',
+        label: "Students",
+        href: "/students",
         icon: GraduationCap,
-        roles: ['SUPER_ADMIN', 'ADMIN', 'DOS', 'STAFF'],
+        roles: ["SUPER_ADMIN", "ADMIN", "STAFF"],
       },
       {
-        label: 'Teachers',
-        href: '/teachers',
+        label: "Teachers",
+        href: "/teachers",
         icon: BookOpen,
-        roles: ['SUPER_ADMIN', 'ADMIN', 'DOS'],
+        roles: ["SUPER_ADMIN", "ADMIN"],
       },
       {
-        label: 'Staff',
-        href: '/staff',
+        label: "Staff",
+        href: "/staff",
         icon: Briefcase,
-        roles: ['SUPER_ADMIN', 'ADMIN'],
+        roles: ["SUPER_ADMIN", "ADMIN"],
       },
     ],
   },
   {
-    label: 'Modules',
+    label: "Modules",
     items: [
       {
-        label: 'Academics',
-        href: '/academics',
+        label: "Academics",
+        href: "/academics",
         icon: School,
-        roles: ['SUPER_ADMIN', 'ADMIN', 'DOS'],
+        roles: ["SUPER_ADMIN", "ADMIN"],
       },
       {
-        label: 'Finance',
-        href: '/finance',
+        label: "Finance",
+        href: "/finance",
         icon: DollarSign,
-        roles: ['SUPER_ADMIN', 'ADMIN', 'DM'],
+        roles: ["SUPER_ADMIN", "ADMIN"],
+      },
+      // {
+      //   label: "Library",
+      //   href: "/library",
+      //   icon: LibraryBig,
+      //   premium: true,
+      //   roles: ["SUPER_ADMIN", "ADMIN", "STAFF"],
+      // },
+      // {
+      //   label: "Logistics",
+      //   href: "/logistics",
+      //   icon: Truck,
+      //   premium: true,
+      //   roles: ["SUPER_ADMIN", "ADMIN"],
+      // },
+    ],
+  },
+
+  // ── Teacher portal nav ─────────────────────────────────────────
+  {
+    items: [
+      {
+        label: "Home",
+        href: "/teacher",
+        icon: LayoutDashboard,
+        roles: ["TEACHER"],
       },
       {
-        label: 'Library',
-        href: '/library',
-        icon: LibraryBig,
-        premium: true,
-        roles: ['SUPER_ADMIN', 'ADMIN', 'DOS', 'STAFF'],
+        label: "Timetable",
+        href: "/teacher/timetable",
+        icon: CalendarClock,
+        roles: ["TEACHER"],
       },
       {
-        label: 'Logistics',
-        href: '/logistics',
-        icon: Truck,
-        premium: true,
-        roles: ['SUPER_ADMIN', 'ADMIN'],
+        label: "Assessments",
+        href: "/teacher/assessments",
+        icon: ClipboardList,
+        roles: ["TEACHER"],
+      },
+      {
+        label: "Grading",
+        href: "/teacher/grading",
+        icon: ClipboardCheck,
+        roles: ["TEACHER"],
       },
     ],
   },
   {
-    items: [
-      { label: 'Atlas Connect', href: '/messages', icon: MessageSquare },
-    ],
+    items: [{ label: "Atlas Connect", href: "/messages", icon: MessageSquare }],
   },
 ];
 
@@ -112,7 +148,8 @@ const ALL_NAV_GROUPS: NavGroup[] = [
 function canSee(item: NavItem, role?: Role, userType?: UserType): boolean {
   if (!item.roles && !item.userTypes) return true;
   if (item.roles && role && item.roles.includes(role)) return true;
-  if (item.userTypes && userType && item.userTypes.includes(userType)) return true;
+  if (item.userTypes && userType && item.userTypes.includes(userType))
+    return true;
   return false;
 }
 
@@ -122,7 +159,10 @@ function filterGroups(
   userType?: UserType,
 ): NavGroup[] {
   return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => canSee(i, role, userType)) }))
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => canSee(i, role, userType)),
+    }))
     .filter((g) => g.items.length > 0);
 }
 
@@ -148,19 +188,19 @@ function NavLink({
       href={href}
       title={collapsed ? label : undefined}
       className={cn(
-        'group flex items-center rounded-lg border transition-all duration-150',
-        collapsed ? 'justify-center p-2.5' : 'gap-3 px-2.5 py-2',
+        "group flex items-center rounded-lg border transition-all duration-150",
+        collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
         active
-          ? 'border-[#427AB5]/20 bg-[#EEF4FB]'
-          : 'border-transparent hover:bg-white/70',
+          ? "border-[#427AB5]/20 bg-[#EEF4FB]"
+          : "border-transparent hover:bg-white/70",
       )}
     >
       <span
         className={cn(
-          'inline-flex shrink-0 rounded-md p-1.25',
+          "inline-flex shrink-0 rounded-md p-1.25",
           active
-            ? 'bg-[#427AB5] text-white'
-            : 'bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200',
+            ? "bg-[#427AB5] text-white"
+            : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200",
         )}
       >
         <Icon size={13} strokeWidth={2} />
@@ -169,8 +209,10 @@ function NavLink({
         <>
           <span
             className={cn(
-              'body-font text-[13px] leading-none',
-              active ? 'font-semibold text-[#1A1020]' : 'font-medium text-zinc-600',
+              "body-font text-[13px] leading-none",
+              active
+                ? "font-semibold text-[#1A1020]"
+                : "font-medium text-zinc-600",
             )}
           >
             {label}
@@ -196,8 +238,11 @@ interface AdminSidebarProps {
   onToggle: () => void;
 }
 
-export default function AdminSidebar({ collapsed, onToggle }: AdminSidebarProps) {
-  const pathname         = usePathname();
+export default function AdminSidebar({
+  collapsed,
+  onToggle,
+}: AdminSidebarProps) {
+  const pathname = usePathname();
   const { user, logout } = useAuth();
 
   const visibleGroups = filterGroups(
@@ -207,22 +252,22 @@ export default function AdminSidebar({ collapsed, onToggle }: AdminSidebarProps)
   );
 
   const isActive = (href: string) =>
-    href === '/dashboard'
+    href === "/dashboard" || href === "/teacher"
       ? pathname === href
-      : pathname === href || pathname.startsWith(href + '/');
+      : pathname === href || pathname.startsWith(href + "/");
 
   return (
     <aside
       className={cn(
-        'shrink-0 h-screen sticky top-0 bg-[#F8FAFD] border-r border-zinc-100 flex flex-col z-40 transition-all duration-300',
-        collapsed ? 'w-15' : 'w-55',
+        "shrink-0 h-screen sticky top-0 bg-[#F8FAFD] border-r border-zinc-100 flex flex-col z-40 transition-all duration-300",
+        collapsed ? "w-15" : "w-55",
       )}
     >
       {/* Collapse toggle */}
       <button
         onClick={onToggle}
         className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         {collapsed ? (
           <ChevronRight size={11} className="text-zinc-500" />
@@ -234,11 +279,17 @@ export default function AdminSidebar({ collapsed, onToggle }: AdminSidebarProps)
       {/* Logo */}
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center overflow-hidden',
-          collapsed ? 'justify-center px-0' : 'gap-2.5 px-5',
+          "flex h-16 shrink-0 items-center overflow-hidden",
+          collapsed ? "justify-center px-0" : "gap-2.5 px-5",
         )}
       >
-        <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
+        <Image
+          src={Logo}
+          alt="Atlas"
+          width={28}
+          height={28}
+          className="shrink-0"
+        />
         {!collapsed && (
           <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>
         )}
@@ -298,23 +349,23 @@ export default function AdminSidebar({ collapsed, onToggle }: AdminSidebarProps)
       {/* Bottom — settings + logout */}
       <div
         className={cn(
-          'shrink-0 border-t border-zinc-100 py-3 space-y-0.5',
-          collapsed ? 'px-1.5' : 'px-3',
+          "shrink-0 border-t border-zinc-100 py-3 space-y-0.5",
+          collapsed ? "px-1.5" : "px-3",
         )}
       >
         <NavLink
           href="/settings"
           icon={Settings}
           label="Settings"
-          active={pathname === '/settings'}
+          active={pathname === "/settings"}
           collapsed={collapsed}
         />
         <button
-          title={collapsed ? 'Sign out' : undefined}
+          title={collapsed ? "Sign out" : undefined}
           onClick={logout}
           className={cn(
-            'group w-full flex items-center rounded-lg border border-transparent transition-all duration-150 hover:border-red-200/70 hover:bg-red-50',
-            collapsed ? 'justify-center p-2.5' : 'gap-3 px-2.5 py-2',
+            "group w-full flex items-center rounded-lg border border-transparent transition-all duration-150 hover:border-red-200/70 hover:bg-red-50",
+            collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
           )}
         >
           <span className="inline-flex shrink-0 rounded-md p-1.25 bg-zinc-100 text-zinc-500 group-hover:bg-red-100 group-hover:text-red-500">

@@ -21,9 +21,10 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
+import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { api } from "@/lib/api";
-import { getPromotions, getGrades, getSections, type Promotion, type Grade, type Section } from "@/lib/classrooms";
+import { getGrades, getSections, type Grade, type Section } from "@/lib/classrooms";
 import type { ConductRecord } from "@/lib/conduct";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -67,6 +68,19 @@ type ApiPermission = {
   status?: string;
   approvedBy?: string;
   notes?: string;
+};
+
+// Real behaviour points from /conduct/points
+type StudentPoints = {
+  id: string;
+  studentId: string; // student UUID
+  currentPoints: number;
+  student: {
+    id?: string;
+    studentId?: string; // display ID
+    firstName: string;
+    lastName: string;
+  };
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -169,22 +183,22 @@ export default function AcademicsDisciplinePage() {
   const [view, setView] = useState<"main" | "rubric">("main");
 
   // ── Classroom selector state ──────────────────────────────────────────────
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [isLoadingTree, setIsLoadingTree] = useState(true);
 
-  const [selectedPromotionId, setSelectedPromotionId] = useState("");
   const [selectedGradeId, setSelectedGradeId] = useState<string | null>(null);
   const [selectedSectionId, setSelectedSectionId] = useState("");
 
   // ── Conduct records ───────────────────────────────────────────────────────
   const [conductRecords, setConductRecords] = useState<ConductRecord[]>([]);
   const [isLoadingConduct, setIsLoadingConduct] = useState(false);
+  const [studentPoints, setStudentPoints] = useState<StudentPoints[]>([]);
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [showIncidentForm, setShowIncidentForm] = useState(false);
   const [incDraft, setIncDraft] = useState({ studentId: "", rubricItemId: "", date: todayIso(), notes: "", reportedBy: "" });
   const [incSubmitting, setIncSubmitting] = useState(false);
+  const [sectionStudents, setSectionStudents] = useState<{ id: string; name: string }[]>([]);
 
   // ── Permissions ───────────────────────────────────────────────────────────
   const [permissions, setPermissions] = useState<PermissionRequest[]>([]);
@@ -204,24 +218,13 @@ export default function AcademicsDisciplinePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchExpandedId, setSearchExpandedId] = useState<string | null>(null);
 
-  // ── Load promotions tree ──────────────────────────────────────────────────
+  // ── Load grades on mount ──────────────────────────────────────────────────
   useEffect(() => {
-    getPromotions()
-      .then((res) => {
-        const items = res.items ?? [];
-        setPromotions(items);
-        if (items.length > 0) setSelectedPromotionId(items[0].id);
-      })
-      .catch(() => {})
+    getGrades()
+      .then((res) => setGrades(res.items ?? []))
+      .catch(() => setGrades([]))
       .finally(() => setIsLoadingTree(false));
   }, []);
-
-  useEffect(() => {
-    if (!selectedPromotionId) { setGrades([]); return; }
-    getGrades(selectedPromotionId)
-      .then((res) => setGrades(res.items ?? []))
-      .catch(() => setGrades([]));
-  }, [selectedPromotionId]);
 
   useEffect(() => {
     if (!selectedGradeId) { setSections([]); return; }
@@ -234,17 +237,58 @@ export default function AcademicsDisciplinePage() {
       .catch(() => setSections([]));
   }, [selectedGradeId]);
 
-  // ── Load conduct records ──────────────────────────────────────────────────
+  // ── Load conduct records for selected section ─────────────────────────────
   useEffect(() => {
+    if (!selectedSectionId) {
+      setConductRecords([]);
+      return;
+    }
     setIsLoadingConduct(true);
-    api.get<ConductRecord[]>("/conduct/records", { page: 1, limit: 200 })
+    api.get<ConductRecord[]>("/conduct/records", { sectionId: selectedSectionId, page: 1, limit: 200 })
       .then((res) => {
         const data = (res as unknown as { data: ConductRecord[] }).data ?? [];
         setConductRecords(data);
       })
       .catch(() => setConductRecords([]))
       .finally(() => setIsLoadingConduct(false));
-  }, []);
+  }, [selectedSectionId]);
+
+  // ── Load real behaviour points for selected section ───────────────────────
+  function loadPoints(sectionId: string) {
+    if (!sectionId) {
+      setStudentPoints([]);
+      return;
+    }
+    api.get<any>("/conduct/points", { sectionId, page: 1, limit: 200 })
+      .then((res) => {
+        const result = (res as unknown as { data: any }).data ?? {};
+        const items: StudentPoints[] = result.data ?? (Array.isArray(result) ? result : []);
+        setStudentPoints(items);
+      })
+      .catch(() => setStudentPoints([]));
+  }
+
+  useEffect(() => {
+    loadPoints(selectedSectionId);
+  }, [selectedSectionId]);
+
+  // ── Load students for selected section (for incident form) ────────────────
+  useEffect(() => {
+    if (!selectedSectionId) {
+      setSectionStudents([]);
+      return;
+    }
+    api.get<any>("/students", { sectionId: selectedSectionId, page: 1, limit: 200 })
+      .then((res) => {
+        const result = (res as unknown as { data: any }).data ?? {};
+        const items: any[] = result.items ?? (Array.isArray(result) ? result : []);
+        setSectionStudents(items.map((s: any) => ({
+          id: s.id,
+          name: `${s.firstName} ${s.lastName}`,
+        })));
+      })
+      .catch(() => setSectionStudents([]));
+  }, [selectedSectionId]);
 
   // ── Load permissions ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -290,34 +334,28 @@ export default function AcademicsDisciplinePage() {
   }
 
   // ── Behaviour derived data ────────────────────────────────────────────────
-  // Group conduct records by student for the selected section
-  const studentConductMap = useMemo(() => {
-    if (!selectedSectionId) return new Map<string, { name: string; records: ConductRecord[] }>();
-    const map = new Map<string, { name: string; records: ConductRecord[] }>();
+  // Real behaviour points (from /conduct/points), with each student's incident
+  // records attached for the expandable detail view.
+  const recordsByStudent = useMemo(() => {
+    const map = new Map<string, ConductRecord[]>();
     for (const rec of conductRecords) {
-      // filter by sectionId if available, otherwise show all
-      const existing = map.get(rec.studentId);
-      if (existing) {
-        existing.records.push(rec);
-      } else {
-        map.set(rec.studentId, { name: rec.studentName, records: [rec] });
-      }
+      const arr = map.get(rec.studentId) ?? [];
+      arr.push(rec);
+      map.set(rec.studentId, arr);
     }
     return map;
-  }, [conductRecords, selectedSectionId]);
+  }, [conductRecords]);
 
   const studentData = useMemo(() => {
-    return Array.from(studentConductMap.entries()).map(([studentId, { name, records }]) => {
-      const deductions = records.reduce((sum, r) => {
-        if (r.incidentStatus === "ACTIVE" || r.incidentStatus === "RESOLVED") {
-          return sum - (r.severity === "HIGH" ? 15 : r.severity === "MEDIUM" ? 5 : 2);
-        }
-        return sum;
-      }, 0);
-      const pts = BASELINE + deductions;
-      return { studentId, studentName: name, pts, records };
-    });
-  }, [studentConductMap]);
+    return studentPoints
+      .map((p) => ({
+        studentId: p.studentId,
+        studentName: `${p.student.firstName} ${p.student.lastName}`,
+        pts: p.currentPoints,
+        records: recordsByStudent.get(p.studentId) ?? [],
+      }))
+      .sort((a, b) => a.pts - b.pts);
+  }, [studentPoints, recordsByStudent]);
 
   const bSummary = useMemo(() => {
     const avg = studentData.length ? Math.round(studentData.reduce((s, d) => s + d.pts, 0) / studentData.length) : 0;
@@ -341,22 +379,42 @@ export default function AcademicsDisciplinePage() {
     const rule = rubric.find((r) => r.id === incDraft.rubricItemId);
     if (!incDraft.studentId || !rule) return;
     setIncSubmitting(true);
+    const reason = rule.name + (incDraft.notes ? `: ${incDraft.notes}` : "");
     try {
+      // 1) Record the incident in the conduct log
       await api.post("/conduct/records", {
         studentId: incDraft.studentId,
         incidentType: rule.points < 0 ? "WARNING" : "OTHER",
-        incidentDescription: rule.name + (incDraft.notes ? `: ${incDraft.notes}` : ""),
+        incidentDescription: reason,
         incidentDate: incDraft.date,
         severity: Math.abs(rule.points) >= 10 ? "HIGH" : Math.abs(rule.points) >= 5 ? "MEDIUM" : "LOW",
         reportedBy: incDraft.reportedBy || undefined,
       });
-      // Refresh
-      const res = await api.get<ConductRecord[]>("/conduct/records", { page: 1, limit: 200 });
+
+      // 2) Apply the real behaviour-point change
+      if (rule.points < 0) {
+        await api.post("/conduct/points/deduct", {
+          studentId: incDraft.studentId,
+          points: Math.abs(rule.points),
+          reason,
+          category: rule.category,
+        });
+      } else if (rule.points > 0) {
+        await api.post("/conduct/points/add", {
+          studentId: incDraft.studentId,
+          points: rule.points,
+          reason,
+        });
+      }
+
+      // Refresh records + points
+      const res = await api.get<ConductRecord[]>("/conduct/records", { sectionId: selectedSectionId, page: 1, limit: 200 });
       setConductRecords((res as unknown as { data: ConductRecord[] }).data ?? []);
+      loadPoints(selectedSectionId);
       setIncDraft({ studentId: "", rubricItemId: "", date: todayIso(), notes: "", reportedBy: "" });
       setShowIncidentForm(false);
-    } catch {
-      // ignore
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to log incident.");
     } finally {
       setIncSubmitting(false);
     }
@@ -676,11 +734,14 @@ export default function AcademicsDisciplinePage() {
                 ) : (
                   <div className="space-y-3">
                     {grades.length > 0 && (
-                      <SelectorRow label="Grade">
-                        {grades.map((g) => (
-                          <PillButton key={g.id} label={g.name} active={selectedGradeId === g.id} onClick={() => handleGradeSelect(g)} />
-                        ))}
-                      </SelectorRow>
+                      <GradeLevelPills
+                        grades={grades}
+                        value={selectedGradeId ?? ""}
+                        onChange={(id) => {
+                          const g = grades.find((x) => x.id === id);
+                          if (g) handleGradeSelect(g);
+                        }}
+                      />
                     )}
                     {selectedGradeId && sections.length > 1 && (
                       <SelectorRow label="Class">
@@ -692,11 +753,9 @@ export default function AcademicsDisciplinePage() {
                     {selectedSection && (
                       <div className="mt-1 flex items-center gap-2 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2">
                         <span className="body-font text-xs text-zinc-500">Viewing:</span>
-                        <span className="body-font text-xs font-semibold text-[#1A1020]">{selectedSection.name}</span>
-                        {selectedGrade && (
-                          <><span className="body-font text-xs text-zinc-400">·</span>
-                          <span className="body-font text-xs text-zinc-500">{selectedGrade.name}</span></>
-                        )}
+                        <span className="body-font text-xs font-semibold text-[#1A1020]">
+                          {selectedGrade?.name ?? ""}{selectedSection.name}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -731,8 +790,13 @@ export default function AcademicsDisciplinePage() {
                       <p className="body-font text-xs font-semibold text-zinc-700 mb-3">New Incident</p>
                       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <div>
-                          <label className="body-font text-xs text-zinc-500">Student ID</label>
-                          <input type="text" value={incDraft.studentId} onChange={(e) => setIncDraft((d) => ({ ...d, studentId: e.target.value }))} placeholder="Student ID" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
+                          <label className="body-font text-xs text-zinc-500">Student</label>
+                          <select value={incDraft.studentId} onChange={(e) => setIncDraft((d) => ({ ...d, studentId: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
+                            <option value="">Select student</option>
+                            {sectionStudents.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                          </select>
                         </div>
                         <div>
                           <label className="body-font text-xs text-zinc-500">Rule / Reward</label>
@@ -772,7 +836,7 @@ export default function AcademicsDisciplinePage() {
                   ) : (
                     <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/60 px-3 py-2">
-                        <span className="body-font text-sm font-semibold text-[#1A1020]">{selectedSection?.name}</span>
+                        <span className="body-font text-sm font-semibold text-[#1A1020]">{selectedGrade?.name ?? ""}{selectedSection?.name}</span>
                         <span className="body-font text-xs text-zinc-500">Term behaviour record · baseline {BASELINE} pts</span>
                       </div>
                       <div className="overflow-x-auto">

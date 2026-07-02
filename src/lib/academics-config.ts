@@ -17,10 +17,13 @@ export interface Section {
   id: string;
   name: string;
   gradeId: string;
-  gradeName: string;
-  capacity?: number;
   tenantId: string;
-  createdAt: string;
+  isActive?: boolean;
+  capacity?: number;
+  createdAt?: string;
+  grade: { id: string; name: string; code?: string; level?: number; educationLevel?: string };
+  promotion?: { id: string; name: string; entryYear?: number } | null;
+  combination?: { id: string; name: string; code: string } | null;
 }
 
 export interface Subject {
@@ -57,6 +60,8 @@ export interface SectionsResponse {
   total: number;
 }
 
+export type SectionsResult = SectionsResponse | Section[];
+
 export interface SubjectsResponse {
   items: Subject[];
   total: number;
@@ -72,9 +77,12 @@ export async function getGrades(): Promise<GradesResponse> {
   return response.data;
 }
 
-export async function getSections(gradeId?: string): Promise<SectionsResponse> {
-  const response = await api.get<SectionsResponse>('/sections', { gradeId });
-  return response.data;
+export async function getSections(gradeId?: string): Promise<Section[]> {
+  const response = await api.get<SectionsResult>('/sections', gradeId ? { gradeId } : undefined);
+  const raw = response.data;
+  // Backend returns a flat array; wrapper shape is a fallback for future pagination
+  if (Array.isArray(raw)) return raw;
+  return (raw as SectionsResponse).items ?? [];
 }
 
 export async function getSubjects(): Promise<SubjectsResponse> {

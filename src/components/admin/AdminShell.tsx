@@ -3,9 +3,25 @@
 import { useState } from "react";
 import AdminSidebar from "@/components/admin/Sidebar";
 import AdminTopBar from "@/components/admin/TopBar";
+import { useAuth } from "@/context/AuthContext";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
+  const { user } = useAuth();
+
+  // Staff users should not see the full admin sidebar
+  const isStaff = user?.role === 'STAFF';
+
+  if (isStaff) {
+    return (
+      <div className="flex flex-col h-screen overflow-hidden">
+        <AdminTopBar />
+        <main className="flex-1 overflow-y-auto">
+          {children}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden">

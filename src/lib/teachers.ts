@@ -6,10 +6,12 @@ import { api } from './api';
 
 export interface Teacher {
   id: string;
+  teacherId?: string;
   firstName: string;
   lastName: string;
   email?: string;
   phone?: string;
+  gender?: string;
   employeeId?: string;
   department?: string;
   subject?: string;
@@ -18,6 +20,7 @@ export interface Teacher {
   avatar?: string;
   status: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'RESIGNED';
   joinDate?: string;
+  joiningDate?: string;
   tenantId: string;
   createdAt: string;
 }

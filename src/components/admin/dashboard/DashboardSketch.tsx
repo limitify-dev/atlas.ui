@@ -43,7 +43,7 @@ export default function DashboardSketch() {
             <UrgentActionQueueWidget {...statsProps} />
             <div className="grid gap-5 xl:grid-cols-2">
               <SchoolHealthWidget {...statsProps} />
-              <ModuleStatusWidget />
+              <ModuleStatusWidget {...statsProps} />
             </div>
           </div>
         </section>
@@ -62,11 +62,11 @@ export default function DashboardSketch() {
 
           <div className="grid gap-5 xl:grid-cols-2">
             <WorkforceWidget {...statsProps} />
-            <ComplianceWatchWidget />
+            <ComplianceWatchWidget {...statsProps} />
           </div>
 
           <div className="mt-5 border-t border-zinc-200/80 pt-5">
-            <NoticeBoardSketch />
+            <NoticeBoardSketch {...statsProps} />
           </div>
         </section>
       </div>

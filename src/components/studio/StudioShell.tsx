@@ -1,133 +1,182 @@
 "use client";
 
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { useState } from "react";
 import {
   LayoutDashboard,
   Building2,
   CreditCard,
-  BarChart3,
+  UserCheck,
+  MessageSquare,
   Settings,
   LogOut,
-  ChevronLeft,
-  ChevronRight,
-  Shield,
+  Bell,
 } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { label: "Overview",      href: "/studio",                icon: LayoutDashboard },
-  { label: "Tenants",       href: "/studio/tenants",        icon: Building2 },
-  { label: "Subscriptions", href: "/studio/subscriptions",  icon: CreditCard },
-  { label: "Analytics",     href: "/studio/analytics",      icon: BarChart3 },
-  { label: "Settings",      href: "/studio/settings",       icon: Settings },
+  { label: "Overview", href: "/studio", icon: LayoutDashboard, exact: true },
+  { label: "Tenants", href: "/studio/tenants", icon: Building2 },
+  { label: "Billing", href: "/studio/billing", icon: CreditCard },
+  { label: "Approvals", href: "/studio/approvals", icon: UserCheck },
+  { label: "Feedback", href: "/studio/feedback", icon: MessageSquare },
+  { label: "Settings", href: "/studio/settings", icon: Settings },
 ];
 
-function NavLink({ item, collapsed, pathname }: { item: typeof NAV[0]; collapsed: boolean; pathname: string }) {
-  const active = item.href === "/studio" ? pathname === item.href : pathname.startsWith(item.href);
+function NavItem({
+  item,
+  pathname,
+}: {
+  item: (typeof NAV)[0];
+  pathname: string;
+}) {
+  const active = item.exact
+    ? pathname === item.href
+    : pathname.startsWith(item.href);
   const Icon = item.icon;
   return (
     <Link
       href={item.href}
-      title={collapsed ? item.label : undefined}
       className={cn(
-        "group flex items-center rounded-lg border transition-all duration-150",
-        collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
-        active ? "border-[#427AB5]/20 bg-[#EEF4FB]" : "border-transparent hover:bg-white/70",
+        "group flex items-center gap-3 rounded-lg px-2.5 py-2 transition-all duration-150",
+        active
+          ? "bg-white/10 text-white"
+          : "text-white/40 hover:bg-white/5 hover:text-white/70",
       )}
     >
-      <span className={cn(
-        "inline-flex shrink-0 rounded-md p-1.25",
-        active ? "bg-[#427AB5] text-white" : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200",
-      )}>
-        <Icon size={13} strokeWidth={2} />
+      <Icon
+        size={14}
+        strokeWidth={active ? 2.2 : 1.8}
+        className={
+          active ? "text-white" : "text-white/40 group-hover:text-white/60"
+        }
+      />
+      <span
+        className={cn(
+          "body-font text-[13px] leading-none",
+          active ? "font-semibold" : "font-medium",
+        )}
+      >
+        {item.label}
       </span>
-      {!collapsed && (
-        <span className={cn("body-font text-[13px] leading-none", active ? "font-semibold text-[#1A1020]" : "font-medium text-zinc-600")}>
-          {item.label}
-        </span>
+      {active && (
+        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#7BA7D4]" />
       )}
     </Link>
   );
 }
 
-export default function StudioShell({ children }: { children: React.ReactNode }) {
+export default function StudioShell({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const { logout, user } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    await logout();
+  }
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-[#F8FAFC]">
       {/* Sidebar */}
-      <aside className={cn(
-        "shrink-0 h-screen sticky top-0 bg-[#F8FAFD] border-r border-zinc-100 flex flex-col z-40 transition-all duration-300",
-        collapsed ? "w-15" : "w-55",
-      )}>
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          className="absolute -right-3 top-5.5 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-[#F8FAFD] shadow-sm transition-colors hover:bg-zinc-50"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <ChevronRight size={11} className="text-zinc-500" /> : <ChevronLeft size={11} className="text-zinc-500" />}
-        </button>
-
+      <aside className="w-52 shrink-0 flex flex-col h-screen bg-[#0F0A18] border-r border-white/5">
         {/* Logo */}
-        <div className={cn("flex h-16 shrink-0 items-center overflow-hidden", collapsed ? "justify-center px-0" : "gap-2.5 px-5")}>
-          <Image src={Logo} alt="Atlas" width={28} height={28} className="shrink-0" />
-          {!collapsed && <span className="atlas-brand text-[19px] text-[#1A1020]">Atlas</span>}
-        </div>
-
-        {/* Module label */}
-        {!collapsed && (
-          <div className="px-5 pb-2">
-            <div className="flex items-center gap-1.5">
-              <Shield size={10} className="text-[#427AB5]" />
-              <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+        <div className="flex h-14 items-center gap-2.5 px-4 border-b border-white/5">
+          <div className="flex items-center gap-2.5 bg-white rounded-sm">
+            <Image
+              src={Logo}
+              alt="Atlas"
+              width={24}
+              height={24}
+              className="shrink-0 opacity-90"
+            />
+          </div>
+          <div>
+            <span className="atlas-brand text-[17px] text-white leading-none">
+              Atlas
+            </span>
+            <div className="flex items-center gap-1 mt-0.5">
+              <span className="body-font text-[9px] font-semibold uppercase tracking-[0.15em] text-white/30">
                 Studio
               </span>
             </div>
           </div>
-        )}
+        </div>
 
         {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-2 px-3 space-y-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5 [scrollbar-width:none]">
           {NAV.map((item) => (
-            <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
+            <NavItem key={item.href} item={item} pathname={pathname} />
           ))}
         </nav>
 
-        {/* Bottom */}
-        <div className={cn("shrink-0 border-t border-zinc-100 py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
-          {!collapsed && user && (
-            <div className="mb-2 px-2.5 py-2 rounded-lg bg-white/70 border border-zinc-100">
-              <p className="body-font text-xs font-semibold text-[#1A1020] truncate">{user.name}</p>
-              <p className="body-font text-[10px] text-zinc-400 truncate">{user.email}</p>
+        {/* User footer */}
+        <div className="shrink-0 border-t border-white/5 p-2 space-y-0.5">
+          {user && (
+            <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg">
+              {user.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt={user.name}
+                  className="h-7 w-7 rounded-full object-cover shrink-0 border border-white/10"
+                />
+              ) : (
+                <div className="h-7 w-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                  <span className="body-font text-[11px] font-bold text-white/70">
+                    {user.name.charAt(0).toUpperCase()}
+                  </span>
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="body-font text-xs font-medium text-white/70 truncate">
+                  {user.name}
+                </p>
+                <p className="body-font text-[10px] text-white/30 truncate mt-0.5">
+                  {user.email}
+                </p>
+              </div>
             </div>
           )}
           <button
-            title={collapsed ? "Sign out" : undefined}
-            onClick={logout}
-            className={cn(
-              "group w-full flex items-center rounded-lg border border-transparent transition-all duration-150 hover:border-red-200/70 hover:bg-red-50",
-              collapsed ? "justify-center p-2.5" : "gap-3 px-2.5 py-2",
-            )}
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="group w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-white/30 hover:bg-white/5 hover:text-white/60 transition-all disabled:opacity-50"
           >
-            <span className="inline-flex shrink-0 rounded-md p-1.25 bg-zinc-100 text-zinc-500 group-hover:bg-red-100 group-hover:text-red-500">
-              <LogOut size={13} strokeWidth={2} />
+            <LogOut size={13} strokeWidth={1.8} />
+            <span className="body-font text-[13px] font-medium leading-none">
+              {loggingOut ? "Signing out…" : "Sign out"}
             </span>
-            {!collapsed && <span className="body-font text-[13px] leading-none font-medium text-zinc-600 group-hover:text-red-500">Sign out</span>}
           </button>
         </div>
       </aside>
 
       {/* Main */}
-      <main className="flex-1 min-w-0 overflow-y-auto bg-[#F8FAFD] p-5 lg:p-6">
-        {children}
-      </main>
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/* Top bar */}
+        <header className="h-14 shrink-0 bg-white border-b border-zinc-100 flex items-center justify-between px-6">
+          <div className="body-font text-sm font-semibold text-zinc-700">
+            {NAV.find((n) =>
+              n.exact ? pathname === n.href : pathname.startsWith(n.href),
+            )?.label ?? "Studio"}
+          </div>
+          <div className="flex items-center gap-2">
+            <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-50 hover:text-zinc-600 transition-colors">
+              <Bell size={15} />
+            </button>
+          </div>
+        </header>
+
+        {/* Content */}
+        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+      </div>
     </div>
   );
 }

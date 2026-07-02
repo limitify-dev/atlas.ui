@@ -4,6 +4,14 @@
 
 import { api } from './api';
 
+// Subject
+export interface Subject {
+  id: string;
+  name: string;
+  code: string;
+  gradeId: string;
+}
+
 // Promotions (Academic Years)
 export interface Promotion {
   id: string;
@@ -20,10 +28,16 @@ export interface PromotionsResponse {
 }
 
 // Grades (Education Levels)
+export type EducationLevel = 'ORDINARY' | 'ADVANCED' | 'PRIMARY' | 'NURSERY';
+export type SchoolLevel = 'PRIMARY' | 'SENIOR' | 'NURSERY';
+
 export interface Grade {
   id: string;
   name: string;
+  code: string;
   level: number;
+  schoolLevel: SchoolLevel;
+  educationLevel: EducationLevel;
   promotionId?: string;
   tenantId: string;
   createdAt: string;
@@ -82,8 +96,8 @@ export async function getPromotion(id: string): Promise<Promotion> {
   return response.data;
 }
 
-export async function getGrades(): Promise<GradesResponse> {
-  const response = await api.get<any>('/grades');
+export async function getGrades(promotionId?: string): Promise<GradesResponse> {
+  const response = await api.get<any>('/grades', { promotionId });
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -106,6 +120,11 @@ export async function getSections(gradeId?: string): Promise<SectionsResponse> {
 export async function getSection(id: string): Promise<Section> {
   const response = await api.get<Section>(`/sections/${id}`);
   return response.data;
+}
+
+export async function getSubjects(gradeId?: string): Promise<Subject[]> {
+  const response = await api.get<Subject[]>('/subjects', { gradeId });
+  return response.data || [];
 }
 
 // Combined classroom data

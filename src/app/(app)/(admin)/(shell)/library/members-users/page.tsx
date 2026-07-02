@@ -32,6 +32,8 @@ type TeacherRow = {
   borrowed: number;
   overdue: number;
   status: MemberStatus;
+  cardNumber?: string;
+  gender?: string;
 };
 
 type StaffRow = {

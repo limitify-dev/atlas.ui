@@ -17,8 +17,8 @@
 
 const API_BASE =
   typeof window === 'undefined'
-    ? (process.env.API_URL ?? 'http://localhost:6674')          // server
-    : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:6674'); // browser
+    ? (process.env.API_URL ?? 'http://localhost:6674')  // server → direct
+    : '/api/atlas';                                      // browser → proxied
 
 /* ─── Types ──────────────────────────────────────────────────── */
 
@@ -28,6 +28,7 @@ export interface ApiResponse<T = unknown> {
   total?: number;
   page?: number;
   limit?: number;
+  meta?: Record<string, unknown>;
 }
 
 export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
@@ -54,13 +55,18 @@ export class ApiError extends Error {
 /* ─── URL builder ────────────────────────────────────────────── */
 
 function buildUrl(path: string, params?: ApiFetchOptions['params']): string {
-  const url = new URL(path, API_BASE);
+  // API_BASE is an absolute URL on the server ("http://localhost:6674")
+  // and a relative path prefix on the browser ("/api/atlas").
+  // We always concatenate so the prefix is never stripped by URL resolution.
+  const full = typeof window !== 'undefined'
+    ? new URL(`${API_BASE}${path}`, window.location.origin)
+    : new URL(`${API_BASE}${path}`);
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+      if (v !== undefined && v !== null) full.searchParams.set(k, String(v));
     });
   }
-  return url.toString();
+  return full.toString();
 }
 
 /* ─── Token cache (browser only) ────────────────────────────── */
@@ -95,6 +101,25 @@ export function invalidateTokenCache() {
   _tokenCachedAt = 0;
 }
 
+// Shared, single-flight token refresh. Many requests can 401 at once (a page
+// that fires several calls in parallel); without this they'd each POST
+// /api/auth/refresh, and with refresh-token rotation the later ones use an
+// already-rotated token, fail, and force a logout. Serialising means one
+// refresh runs and every concurrent 401 awaits the same result.
+let _refreshInFlight: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  if (!_refreshInFlight) {
+    _refreshInFlight = fetch('/api/auth/refresh', { method: 'POST' })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => {
+        _refreshInFlight = null;
+      });
+  }
+  return _refreshInFlight;
+}
+
 /* ─── Core fetch ─────────────────────────────────────────────── */
 
 export async function apiFetch<T = unknown>(
@@ -108,8 +133,11 @@ export async function apiFetch<T = unknown>(
     explicitToken ??
     (typeof window !== 'undefined' ? await getBrowserToken() : null);
 
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
   const headers = new Headers(rest.headers);
-  if (!headers.has('Content-Type') && body !== undefined) {
+  if (!headers.has('Content-Type') && body !== undefined && !isFormData) {
+    // Let the browser set Content-Type automatically for FormData (includes boundary)
     headers.set('Content-Type', 'application/json');
   }
   if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -117,15 +145,15 @@ export async function apiFetch<T = unknown>(
   const response = await fetch(buildUrl(path, params), {
     ...rest,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? (isFormData ? (body as FormData) : JSON.stringify(body)) : undefined,
   });
 
-  // ── 401: try refresh, then retry once ──────────────────────
+  // ── 401: try refresh (single-flight), then retry once ──────────────────────
   if (response.status === 401 && !skipRefresh && typeof window !== 'undefined') {
     invalidateTokenCache();
-    const refreshed = await fetch('/api/auth/refresh', { method: 'POST' });
+    const ok = await refreshSession();
 
-    if (!refreshed.ok) {
+    if (!ok) {
       window.location.href = '/login';
       throw new ApiError(401, 'Session expired. Please sign in again.');
     }
@@ -161,6 +189,7 @@ export async function apiFetch<T = unknown>(
       total: envelope.total as number | undefined,
       page: envelope.page as number | undefined,
       limit: envelope.limit as number | undefined,
+      meta: envelope.meta as Record<string, unknown> | undefined,
     };
   }
 

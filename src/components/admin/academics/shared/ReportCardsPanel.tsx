@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   UploadCloud,
   CheckCircle2,
@@ -23,7 +23,9 @@ import {
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
 import AcademicsSectionHeader from "./AcademicsSectionHeader";
-import { useClassrooms } from "@/hooks/useClassrooms";
+import GradeLevelPills from "./GradeLevelPills";
+import { getGrades, getSections, type Grade, type Section } from "@/lib/classrooms";
+import { api } from "@/lib/api";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -165,7 +167,6 @@ const STEPS: { id: Step; label: string; desc: string }[] = [
 ];
 const STEP_ORDER: Step[] = ["upload", "index", "review", "publish"];
 
-
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function PillButton({
@@ -225,12 +226,16 @@ function SelectorRow({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function ReportCardsPanel() {
-  const { grades, sections, isLoading: isLoadingClassrooms } = useClassrooms();
-
-  // Classroom selector
-  const [selectedGrade, setSelectedGrade] = useState<string | null>(null);
+  // ── Classroom selector (Grade → Section, same pattern as attendance/discipline)
+  const [grades, setGrades] = useState<Grade[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [isLoadingTree, setIsLoadingTree] = useState(true);
+  const [selectedGradeId, setSelectedGradeId] = useState<string | null>(null);
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
-  const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
+
+  // ── Real roster from API
+  const [roster, setRoster] = useState<RosterStudent[]>([]);
+  const [isLoadingRoster, setIsLoadingRoster] = useState(false);
 
   // Workflow
   const [showWorkflow, setShowWorkflow] = useState(false);
@@ -245,8 +250,10 @@ export default function ReportCardsPanel() {
   const [overviewFilter, setOverviewFilter] = useState<OverviewFilter>("all");
 
   // Published viewer
-  const [viewingPublishedKey, setViewingPublishedKey] = useState<TermKey | null>(null);
-  const [previewPublishedStudent, setPreviewPublishedStudent] = useState<RosterStudent | null>(null);
+  const [viewingPublishedKey, setViewingPublishedKey] =
+    useState<TermKey | null>(null);
+  const [previewPublishedStudent, setPreviewPublishedStudent] =
+    useState<RosterStudent | null>(null);
 
   // File + review state
   const [files, setFiles] = useState<UploadedFile[]>(INITIAL_FILES);
@@ -265,24 +272,56 @@ export default function ReportCardsPanel() {
   );
   const [assignSearch, setAssignSearch] = useState("");
 
+  // ── Load grades on mount ────────────────────────────────────────────────────
+  useEffect(() => {
+    getGrades()
+      .then((res) => setGrades(res.items ?? []))
+      .catch(() => setGrades([]))
+      .finally(() => setIsLoadingTree(false));
+  }, []);
+
+  // ── Load sections when grade changes ────────────────────────────────────────
+  useEffect(() => {
+    if (!selectedGradeId) {
+      setSections([]);
+      return;
+    }
+    getSections(selectedGradeId)
+      .then((res) => {
+        const items = res.items ?? [];
+        setSections(items);
+        if (items.length === 1) setSelectedClassroomId(items[0].id);
+      })
+      .catch(() => setSections([]));
+  }, [selectedGradeId]);
+
+  // ── Load students when classroom changes ────────────────────────────────────
+  useEffect(() => {
+    if (!selectedClassroomId) {
+      setRoster([]);
+      return;
+    }
+    setIsLoadingRoster(true);
+    api
+      .get<any>("/students", { sectionId: selectedClassroomId, page: 1, limit: 500 })
+      .then((res) => {
+        const result = (res as unknown as { data: any }).data ?? {};
+        const items: any[] = result.items ?? (Array.isArray(result) ? result : []);
+        setRoster(
+          items.map((s: any) => ({
+            id: s.studentId ?? s.id,
+            name: `${s.firstName} ${s.lastName}`,
+          })),
+        );
+      })
+      .catch(() => setRoster([]))
+      .finally(() => setIsLoadingRoster(false));
+  }, [selectedClassroomId]);
+
   // ── Derived ────────────────────────────────────────────────────────────────
-  // Derived from API data
-  const gradesFromApi = grades?.items ?? [];
-  const sectionsFromApi = sections?.items ?? [];
+  const selectedGradeObj = grades.find((g) => g.id === selectedGradeId);
+  const selectedClassroomObj = sections.find((s) => s.id === selectedClassroomId);
 
-  const availableLevels = [...new Set(gradesFromApi.map((g) => g.name))];
-
-  const gradesForLevel = selectedLevel
-    ? gradesFromApi.filter((g) => g.name === selectedLevel).map((g) => g.id)
-    : [];
-
-  const classroomsForGrade = selectedGrade
-    ? sectionsFromApi.filter((s) => s.gradeId === selectedGrade)
-    : [];
-
-  const selectedClassroomObj = sectionsFromApi.find((s) => s.id === selectedClassroomId);
-  // Roster loaded from students endpoint — for now empty until student loads
-  const roster: RosterStudent[] = [];
   const classStatus = REPORT_CARD_STATUS[selectedClassroomId] ?? {};
   const termLabel = `${TERM_LABELS[termCode]} · ${reportType === "full" ? "Full Report" : "Interim"} · 2026`;
   const confirmed = files.filter(
@@ -290,25 +329,17 @@ export default function ReportCardsPanel() {
   );
 
   // ── Handlers ───────────────────────────────────────────────────────────────
-  function handleLevelSelect(level: string) {
-    if (selectedLevel === level) return;
-    setSelectedLevel(level);
-    setSelectedGrade(null);
+  function handleGradeSelect(grade: Grade) {
+    if (selectedGradeId === grade.id) return;
+    setSelectedGradeId(grade.id);
     setSelectedClassroomId("");
+    setSections([]);
     setShowWorkflow(false);
-  }
-  function handleGradeSelect(grade: string) {
-    if (selectedGrade === grade) return;
-    setSelectedGrade(grade);
-    setSelectedClassroomId("");
-    setShowWorkflow(false);
-    const rooms = sectionsFromApi.filter((s) => s.gradeId === grade);
-    if (rooms.length === 1) setSelectedClassroomId(rooms[0].id);
   }
   function clearSelection() {
-    setSelectedLevel(null);
-    setSelectedGrade(null);
+    setSelectedGradeId(null);
     setSelectedClassroomId("");
+    setSections([]);
     setShowWorkflow(false);
   }
 
@@ -337,17 +368,29 @@ export default function ReportCardsPanel() {
 
   // ── Overview derived data ────────────────────────────────────────────────
   const ALL_TERM_KEYS: TermKey[] = [
-    "T1-full", "T1-interim", "T2-full", "T2-interim", "T3-full", "T3-interim",
+    "T1-full",
+    "T1-interim",
+    "T2-full",
+    "T2-interim",
+    "T3-full",
+    "T3-interim",
   ];
 
-  const overviewRows = sectionsFromApi.map((room) => {
+  const overviewRows = sections.map((room) => {
     const status = REPORT_CARD_STATUS[room.id] ?? {};
-    const publishedCount = ALL_TERM_KEYS.filter((k) => status[k] === "published").length;
-    return { room: { ...room, name: room.name, teacher: room.teacherName ?? "—" }, publishedCount, missingCount: ALL_TERM_KEYS.length - publishedCount };
+    const publishedCount = ALL_TERM_KEYS.filter(
+      (k) => status[k] === "published",
+    ).length;
+    return {
+      room: { ...room, name: room.name, teacher: (room as any).teacherName ?? "—" },
+      publishedCount,
+      missingCount: ALL_TERM_KEYS.length - publishedCount,
+    };
   });
 
   const classroomsWithMissing = overviewRows.filter((r) => r.missingCount > 0);
-  const filteredOverviewRows = overviewFilter === "missing" ? classroomsWithMissing : overviewRows;
+  const filteredOverviewRows =
+    overviewFilter === "missing" ? classroomsWithMissing : overviewRows;
 
   return (
     <div className="space-y-5">
@@ -385,7 +428,10 @@ export default function ReportCardsPanel() {
           </div>
           <ChevronDown
             size={14}
-            className={cn("text-zinc-400 transition-transform", showOverview && "rotate-180")}
+            className={cn(
+              "text-zinc-400 transition-transform",
+              showOverview && "rotate-180",
+            )}
           />
         </button>
 
@@ -415,57 +461,83 @@ export default function ReportCardsPanel() {
                   <tr className="border-b border-zinc-100 text-zinc-400">
                     <th className="pb-2.5 pr-4 font-medium">Classroom</th>
                     <th className="pb-2.5 pr-4 font-medium">Level</th>
-                    <th className="pb-2.5 pr-4 font-medium text-right">Published</th>
-                    <th className="pb-2.5 pr-4 font-medium text-right">Missing</th>
+                    <th className="pb-2.5 pr-4 font-medium text-right">
+                      Published
+                    </th>
+                    <th className="pb-2.5 pr-4 font-medium text-right">
+                      Missing
+                    </th>
                     <th className="pb-2.5 font-medium" />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOverviewRows.map(({ room, publishedCount, missingCount }) => (
-                    <tr key={room.id} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
-                      <td className="py-2.5 pr-4">
-                        <p className="body-font text-xs font-semibold text-[#1A1020]">{room.name}</p>
-                        <p className="body-font text-[10px] text-zinc-400">{room.teacher}</p>
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <span className="body-font text-[11px] text-zinc-500">
-                          {room.gradeName || room.gradeId}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-4 text-right">
-                        <span className={cn(
-                          "body-font text-xs font-semibold",
-                          publishedCount === 6 ? "text-emerald-600" : "text-zinc-600",
-                        )}>
-                          {publishedCount}<span className="text-zinc-300 font-normal">/6</span>
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-4 text-right">
-                        {missingCount > 0 ? (
-                          <span className="body-font text-xs font-semibold text-amber-600">{missingCount}</span>
-                        ) : (
-                          <span className="body-font text-xs text-zinc-300">—</span>
-                        )}
-                      </td>
-                      <td className="py-2.5">
-                        <button
-                          onClick={() => {
-                            setSelectedLevel(room.gradeName || null);
-                            setSelectedGrade(room.gradeId);
-                            setSelectedClassroomId(room.id);
-                            setShowWorkflow(false);
-                            setShowOverview(false);
-                          }}
-                          className="body-font text-[11px] font-semibold text-zinc-500 border border-zinc-200 rounded-lg px-2.5 py-1 hover:bg-zinc-50 transition-colors"
-                        >
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredOverviewRows.map(
+                    ({ room, publishedCount, missingCount }) => (
+                      <tr
+                        key={room.id}
+                        className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
+                      >
+                        <td className="py-2.5 pr-4">
+                          <p className="body-font text-xs font-semibold text-[#1A1020]">
+                            {room.name}
+                          </p>
+                          <p className="body-font text-[10px] text-zinc-400">
+                            {room.teacher}
+                          </p>
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          <span className="body-font text-[11px] text-zinc-500">
+                            {grades.find((g) => g.id === room.gradeId)?.name ?? room.gradeId}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right">
+                          <span
+                            className={cn(
+                              "body-font text-xs font-semibold",
+                              publishedCount === 6
+                                ? "text-emerald-600"
+                                : "text-zinc-600",
+                            )}
+                          >
+                            {publishedCount}
+                            <span className="text-zinc-300 font-normal">
+                              /6
+                            </span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right">
+                          {missingCount > 0 ? (
+                            <span className="body-font text-xs font-semibold text-amber-600">
+                              {missingCount}
+                            </span>
+                          ) : (
+                            <span className="body-font text-xs text-zinc-300">
+                              —
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5">
+                          <button
+                            onClick={() => {
+                              setSelectedGradeId(room.gradeId);
+                              setSelectedClassroomId(room.id);
+                              setShowWorkflow(false);
+                              setShowOverview(false);
+                            }}
+                            className="body-font text-[11px] font-semibold text-zinc-500 border border-zinc-200 rounded-lg px-2.5 py-1 hover:bg-zinc-50 transition-colors"
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ),
+                  )}
                   {filteredOverviewRows.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-6 text-center body-font text-xs text-zinc-400">
+                      <td
+                        colSpan={5}
+                        className="py-6 text-center body-font text-xs text-zinc-400"
+                      >
                         All classrooms have complete report cards.
                       </td>
                     </tr>
@@ -483,7 +555,7 @@ export default function ReportCardsPanel() {
           <p className="body-font text-xs font-semibold text-zinc-500 uppercase tracking-wide">
             Select Classroom
           </p>
-          {selectedLevel && (
+          {selectedGradeId && (
             <button
               onClick={clearSelection}
               className="inline-flex items-center gap-1 body-font text-xs text-zinc-400 hover:text-zinc-600"
@@ -492,62 +564,53 @@ export default function ReportCardsPanel() {
             </button>
           )}
         </div>
-        <div className="space-y-3">
-          <SelectorRow label="Grade">
-            {availableLevels.map((l) => (
-              <PillButton
-                key={l}
-                label={l}
-                active={selectedLevel === l}
-                onClick={() => handleLevelSelect(l)}
+        {isLoadingTree ? (
+          <p className="body-font text-xs text-zinc-400">Loading...</p>
+        ) : (
+          <div className="space-y-3">
+            {grades.length > 0 && (
+              <GradeLevelPills
+                grades={grades}
+                value={selectedGradeId ?? ""}
+                onChange={(id) => {
+                  const g = grades.find((x) => x.id === id);
+                  if (g) handleGradeSelect(g);
+                }}
               />
-            ))}
-          </SelectorRow>
-          {selectedLevel && (
-            <SelectorRow label="Grade">
-              {gradesForLevel.map((g) => (
-                <PillButton
-                  key={g}
-                  label={g}
-                  active={selectedGrade === g}
-                  onClick={() => handleGradeSelect(g)}
-                />
-              ))}
-            </SelectorRow>
-          )}
-          {selectedGrade && classroomsForGrade.length > 1 && (
-            <SelectorRow label="Class">
-              {classroomsForGrade.map((room) => (
-                <PillButton
-                  key={room.id}
-                  label={room.subdivision}
-                  sublabel={room.subdivisionType}
-                  active={selectedClassroomId === room.id}
-                  onClick={() => {
-                    setSelectedClassroomId(room.id);
-                    setShowWorkflow(false);
-                  }}
-                />
-              ))}
-            </SelectorRow>
-          )}
-          {selectedClassroomObj && (
-            <div className="mt-1 flex items-center gap-2 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2">
-              <span className="body-font text-xs text-zinc-500">Viewing:</span>
-              <span className="body-font text-xs font-semibold text-[#1A1020]">
-                {selectedClassroomObj.name}
-              </span>
-              <span className="body-font text-xs text-zinc-400">·</span>
-              <span className="body-font text-xs text-zinc-500">
-                {selectedClassroomObj.teacher}
-              </span>
-              <span className="body-font text-xs text-zinc-400">·</span>
-              <span className="body-font text-xs text-zinc-500">
-                {roster.length} students
-              </span>
-            </div>
-          )}
-        </div>
+            )}
+            {selectedGradeId && sections.length > 1 && (
+              <SelectorRow label="Class">
+                {sections.map((room) => (
+                  <PillButton
+                    key={room.id}
+                    label={room.name}
+                    active={selectedClassroomId === room.id}
+                    onClick={() => {
+                      setSelectedClassroomId(room.id);
+                      setShowWorkflow(false);
+                    }}
+                  />
+                ))}
+              </SelectorRow>
+            )}
+            {selectedClassroomObj && (
+              <div className="mt-1 flex items-center gap-2 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2">
+                <span className="body-font text-xs text-zinc-500">Viewing:</span>
+                <span className="body-font text-xs font-semibold text-[#1A1020]">
+                  {selectedGradeObj?.name ?? ""} {selectedClassroomObj.name}
+                </span>
+                <span className="body-font text-xs text-zinc-400">·</span>
+                <span className="body-font text-xs text-zinc-500">
+                  {(selectedClassroomObj as any).teacherName ?? "—"}
+                </span>
+                <span className="body-font text-xs text-zinc-400">·</span>
+                <span className="body-font text-xs text-zinc-500">
+                  {isLoadingRoster ? "Loading..." : `${roster.length} students`}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </SketchCard>
 
       {/* ── No classroom selected placeholder ──────────────────────────────── */}
@@ -559,11 +622,9 @@ export default function ReportCardsPanel() {
               Select a classroom to view report card status
             </p>
             <p className="body-font text-xs text-zinc-400 mt-1">
-              {!selectedLevel
-                ? "Pick a level above to get started."
-                : !selectedGrade
-                  ? "Now pick a grade."
-                  : "Choose a class."}
+              {!selectedGradeId
+                ? "Pick a grade above to get started."
+                : "Choose a section."}
             </p>
           </div>
         </SketchCard>
@@ -572,252 +633,299 @@ export default function ReportCardsPanel() {
       {/* ── Per-classroom status overview ───────────────────────────────────── */}
       {selectedClassroomId && !showWorkflow && (
         <>
-        <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <p className="atlas-font text-base font-black text-[#1A1020]">
-                Report Cards · {selectedClassroomObj?.name}
-              </p>
-              <p className="body-font text-xs text-zinc-400 mt-0.5">
-                2025–2026 Academic Year
-              </p>
+          <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <p className="atlas-font text-base font-black text-[#1A1020]">
+                  Report Cards · {selectedClassroomObj?.name}
+                </p>
+                <p className="body-font text-xs text-zinc-400 mt-0.5">
+                  2025–2026 Academic Year
+                </p>
+              </div>
             </div>
-          </div>
 
-          {/* Term/type status grid */}
-          <div className="overflow-x-auto">
-            <table className="w-full body-font text-sm text-left">
-              <thead>
-                <tr className="border-b border-zinc-100 text-zinc-400">
-                  <th className="pb-3 pr-6 font-medium w-24">Term</th>
-                  <th className="pb-3 pr-6 font-medium">Full Report</th>
-                  <th className="pb-3 pr-6 font-medium">Interim</th>
-                  <th className="pb-3 font-medium" />
-                </tr>
-              </thead>
-              <tbody>
-                {TERMS.map((term) => {
-                  const fullKey: TermKey = `${term}-full`;
-                  const interimKey: TermKey = `${term}-interim`;
-                  const fullStatus = classStatus[fullKey] ?? "missing";
-                  const interimStatus = classStatus[interimKey] ?? "missing";
-                  return (
-                    <tr key={term} className="border-t border-zinc-100">
-                      <td className="py-3 pr-6">
-                        <span className="body-font text-sm font-semibold text-[#1A1020]">
-                          {TERM_LABELS[term]}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-6">
-                        {fullStatus === "published" ? (
+            {/* Term/type status grid */}
+            <div className="overflow-x-auto">
+              <table className="w-full body-font text-sm text-left">
+                <thead>
+                  <tr className="border-b border-zinc-100 text-zinc-400">
+                    <th className="pb-3 pr-6 font-medium w-24">Term</th>
+                    <th className="pb-3 pr-6 font-medium">Full Report</th>
+                    <th className="pb-3 pr-6 font-medium">Interim</th>
+                    <th className="pb-3 font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {TERMS.map((term) => {
+                    const fullKey: TermKey = `${term}-full`;
+                    const interimKey: TermKey = `${term}-interim`;
+                    const fullStatus = classStatus[fullKey] ?? "missing";
+                    const interimStatus = classStatus[interimKey] ?? "missing";
+                    return (
+                      <tr key={term} className="border-t border-zinc-100">
+                        <td className="py-3 pr-6">
+                          <span className="body-font text-sm font-semibold text-[#1A1020]">
+                            {TERM_LABELS[term]}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-6">
+                          {fullStatus === "published" ? (
+                            <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1">
+                              <CheckCircle2 size={10} /> Published
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-zinc-200 bg-zinc-50 text-zinc-400 rounded-full px-2.5 py-1">
+                              <AlertCircle size={10} /> Not uploaded
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-6">
+                          {interimStatus === "published" ? (
+                            <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1">
+                              <CheckCircle2 size={10} /> Published
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-zinc-200 bg-zinc-50 text-zinc-400 rounded-full px-2.5 py-1">
+                              <AlertCircle size={10} /> Not uploaded
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          <div className="flex gap-2">
+                            {fullStatus === "published" && (
+                              <button
+                                onClick={() => {
+                                  const key: TermKey = `${term}-full`;
+                                  setViewingPublishedKey(
+                                    viewingPublishedKey === key ? null : key,
+                                  );
+                                  setPreviewPublishedStudent(null);
+                                }}
+                                className={cn(
+                                  "body-font text-[11px] font-semibold border rounded-lg px-2.5 py-1.5 transition-colors inline-flex items-center gap-1",
+                                  viewingPublishedKey === `${term}-full`
+                                    ? "bg-[#1A1020] text-white border-[#1A1020]"
+                                    : "text-zinc-500 border-zinc-200 hover:bg-zinc-50",
+                                )}
+                              >
+                                <Eye size={11} /> View Full
+                              </button>
+                            )}
+                            {interimStatus === "published" && (
+                              <button
+                                onClick={() => {
+                                  const key: TermKey = `${term}-interim`;
+                                  setViewingPublishedKey(
+                                    viewingPublishedKey === key ? null : key,
+                                  );
+                                  setPreviewPublishedStudent(null);
+                                }}
+                                className={cn(
+                                  "body-font text-[11px] font-semibold border rounded-lg px-2.5 py-1.5 transition-colors inline-flex items-center gap-1",
+                                  viewingPublishedKey === `${term}-interim`
+                                    ? "bg-[#1A1020] text-white border-[#1A1020]"
+                                    : "text-zinc-500 border-zinc-200 hover:bg-zinc-50",
+                                )}
+                              >
+                                <Eye size={11} /> View Interim
+                              </button>
+                            )}
+                            {fullStatus === "missing" && (
+                              <button
+                                onClick={() => startUpload(term, "full")}
+                                className="body-font text-[11px] font-semibold text-[#1A1020] border border-zinc-200 rounded-lg px-2.5 py-1.5 hover:bg-zinc-50 transition-colors inline-flex items-center gap-1"
+                              >
+                                <UploadCloud size={11} /> Upload Full
+                              </button>
+                            )}
+                            {interimStatus === "missing" && (
+                              <button
+                                onClick={() => startUpload(term, "interim")}
+                                className="body-font text-[11px] font-semibold text-zinc-500 border border-zinc-200 rounded-lg px-2.5 py-1.5 hover:bg-zinc-50 transition-colors inline-flex items-center gap-1"
+                              >
+                                <UploadCloud size={11} /> Upload Interim
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </SketchCard>
+
+          {/* ── Published report cards viewer ────────────────────────────────── */}
+          {viewingPublishedKey &&
+            (() => {
+              const [tCode, rType] = viewingPublishedKey.split("-") as [
+                TermCode,
+                ReportType,
+              ];
+              const viewLabel = `${TERM_LABELS[tCode]} · ${rType === "full" ? "Full Report" : "Interim"} · 2026`;
+              return (
+                <div className="flex gap-4 h-120">
+                  {/* Student list */}
+                  <SketchCard className="bg-white border border-zinc-200/70 rounded-lg w-64 shrink-0 flex flex-col overflow-hidden p-0">
+                    <div className="px-4 py-3 border-b border-zinc-100 shrink-0">
+                      <p className="atlas-font text-sm font-black text-[#1A1020]">
+                        {selectedClassroomObj?.name}
+                      </p>
+                      <p className="body-font text-[11px] text-zinc-400 mt-0.5">
+                        {viewLabel}
+                      </p>
+                    </div>
+                    <div className="flex-1 overflow-y-auto py-2">
+                      {roster.map((student) => (
+                        <button
+                          key={student.id}
+                          onClick={() => setPreviewPublishedStudent(student)}
+                          className={cn(
+                            "w-full text-left px-4 py-3 flex items-center gap-2.5 transition-colors",
+                            previewPublishedStudent?.id === student.id
+                              ? "bg-zinc-50"
+                              : "hover:bg-zinc-50",
+                          )}
+                        >
+                          <div className="w-6 h-6 rounded-full bg-zinc-100 flex items-center justify-center shrink-0">
+                            <User size={11} className="text-zinc-500" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="body-font text-xs font-semibold text-zinc-700 truncate">
+                              {student.name}
+                            </p>
+                            <code className="body-font text-[10px] font-mono text-zinc-400">
+                              {student.id}
+                            </code>
+                          </div>
+                          {previewPublishedStudent?.id === student.id && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-[#427AB5] shrink-0" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </SketchCard>
+
+                  {/* Preview pane */}
+                  <SketchCard className="bg-white border border-zinc-200/70 rounded-lg flex-1 flex flex-col overflow-hidden p-0">
+                    {previewPublishedStudent ? (
+                      <>
+                        <div className="px-5 py-3 border-b border-zinc-100 flex items-center justify-between shrink-0">
+                          <div>
+                            <p className="body-font text-sm font-semibold text-[#1A1020]">
+                              {previewPublishedStudent.name}
+                            </p>
+                            <p className="body-font text-[10px] text-zinc-400">
+                              {viewLabel}
+                            </p>
+                          </div>
                           <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1">
                             <CheckCircle2 size={10} /> Published
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-zinc-200 bg-zinc-50 text-zinc-400 rounded-full px-2.5 py-1">
-                            <AlertCircle size={10} /> Not uploaded
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-6">
-                        {interimStatus === "published" ? (
-                          <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1">
-                            <CheckCircle2 size={10} /> Published
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-zinc-200 bg-zinc-50 text-zinc-400 rounded-full px-2.5 py-1">
-                            <AlertCircle size={10} /> Not uploaded
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3">
-                        <div className="flex gap-2">
-                          {fullStatus === "published" && (
-                            <button
-                              onClick={() => {
-                                const key: TermKey = `${term}-full`;
-                                setViewingPublishedKey(viewingPublishedKey === key ? null : key);
-                                setPreviewPublishedStudent(null);
-                              }}
-                              className={cn(
-                                "body-font text-[11px] font-semibold border rounded-lg px-2.5 py-1.5 transition-colors inline-flex items-center gap-1",
-                                viewingPublishedKey === `${term}-full`
-                                  ? "bg-[#1A1020] text-white border-[#1A1020]"
-                                  : "text-zinc-500 border-zinc-200 hover:bg-zinc-50",
-                              )}
-                            >
-                              <Eye size={11} /> View Full
-                            </button>
-                          )}
-                          {interimStatus === "published" && (
-                            <button
-                              onClick={() => {
-                                const key: TermKey = `${term}-interim`;
-                                setViewingPublishedKey(viewingPublishedKey === key ? null : key);
-                                setPreviewPublishedStudent(null);
-                              }}
-                              className={cn(
-                                "body-font text-[11px] font-semibold border rounded-lg px-2.5 py-1.5 transition-colors inline-flex items-center gap-1",
-                                viewingPublishedKey === `${term}-interim`
-                                  ? "bg-[#1A1020] text-white border-[#1A1020]"
-                                  : "text-zinc-500 border-zinc-200 hover:bg-zinc-50",
-                              )}
-                            >
-                              <Eye size={11} /> View Interim
-                            </button>
-                          )}
-                          {fullStatus === "missing" && (
-                            <button
-                              onClick={() => startUpload(term, "full")}
-                              className="body-font text-[11px] font-semibold text-[#1A1020] border border-zinc-200 rounded-lg px-2.5 py-1.5 hover:bg-zinc-50 transition-colors inline-flex items-center gap-1"
-                            >
-                              <UploadCloud size={11} /> Upload Full
-                            </button>
-                          )}
-                          {interimStatus === "missing" && (
-                            <button
-                              onClick={() => startUpload(term, "interim")}
-                              className="body-font text-[11px] font-semibold text-zinc-500 border border-zinc-200 rounded-lg px-2.5 py-1.5 hover:bg-zinc-50 transition-colors inline-flex items-center gap-1"
-                            >
-                              <UploadCloud size={11} /> Upload Interim
-                            </button>
-                          )}
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </SketchCard>
-
-        {/* ── Published report cards viewer ────────────────────────────────── */}
-        {viewingPublishedKey && (() => {
-          const [tCode, rType] = viewingPublishedKey.split("-") as [TermCode, ReportType];
-          const viewLabel = `${TERM_LABELS[tCode]} · ${rType === "full" ? "Full Report" : "Interim"} · 2026`;
-          return (
-            <div className="flex gap-4 h-120">
-              {/* Student list */}
-              <SketchCard className="bg-white border border-zinc-200/70 rounded-lg w-64 shrink-0 flex flex-col overflow-hidden p-0">
-                <div className="px-4 py-3 border-b border-zinc-100 shrink-0">
-                  <p className="atlas-font text-sm font-black text-[#1A1020]">
-                    {selectedClassroomObj?.name}
-                  </p>
-                  <p className="body-font text-[11px] text-zinc-400 mt-0.5">{viewLabel}</p>
-                </div>
-                <div className="flex-1 overflow-y-auto py-2">
-                  {roster.map((student) => (
-                    <button
-                      key={student.id}
-                      onClick={() => setPreviewPublishedStudent(student)}
-                      className={cn(
-                        "w-full text-left px-4 py-3 flex items-center gap-2.5 transition-colors",
-                        previewPublishedStudent?.id === student.id ? "bg-zinc-50" : "hover:bg-zinc-50",
-                      )}
-                    >
-                      <div className="w-6 h-6 rounded-full bg-zinc-100 flex items-center justify-center shrink-0">
-                        <User size={11} className="text-zinc-500" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="body-font text-xs font-semibold text-zinc-700 truncate">{student.name}</p>
-                        <code className="body-font text-[10px] font-mono text-zinc-400">{student.id}</code>
-                      </div>
-                      {previewPublishedStudent?.id === student.id && (
-                        <div className="w-1.5 h-1.5 rounded-full bg-[#427AB5] shrink-0" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </SketchCard>
-
-              {/* Preview pane */}
-              <SketchCard className="bg-white border border-zinc-200/70 rounded-lg flex-1 flex flex-col overflow-hidden p-0">
-                {previewPublishedStudent ? (
-                  <>
-                    <div className="px-5 py-3 border-b border-zinc-100 flex items-center justify-between shrink-0">
-                      <div>
-                        <p className="body-font text-sm font-semibold text-[#1A1020]">
-                          {previewPublishedStudent.name}
+                        <div className="flex-1 overflow-y-auto bg-zinc-100 p-6 flex items-start justify-center">
+                          <div className="bg-white w-full max-w-md shadow-lg rounded-sm">
+                            <div className="bg-[#1A1020] px-6 py-5 text-center">
+                              <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2">
+                                <GraduationCap
+                                  size={20}
+                                  className="text-white"
+                                />
+                              </div>
+                              <p className="atlas-font text-sm font-black text-white">
+                                ATLAS SCHOOL
+                              </p>
+                              <p className="body-font text-[10px] text-white/60 mt-0.5">
+                                Academic Report Card · {viewLabel}
+                              </p>
+                            </div>
+                            <div className="px-6 py-5 space-y-4">
+                              <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+                                <div>
+                                  <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
+                                    Student
+                                  </p>
+                                  <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
+                                    {previewPublishedStudent.name}
+                                  </p>
+                                </div>
+                                <div className="text-right">
+                                  <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
+                                    Class
+                                  </p>
+                                  <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
+                                    {selectedClassroomObj?.name ?? "—"}
+                                  </p>
+                                </div>
+                              </div>
+                              <table className="w-full body-font text-xs">
+                                <thead>
+                                  <tr className="text-zinc-400">
+                                    <th className="text-left pb-1.5 font-medium">
+                                      Subject
+                                    </th>
+                                    <th className="text-right pb-1.5 font-medium">
+                                      Score
+                                    </th>
+                                    <th className="text-right pb-1.5 font-medium">
+                                      Grade
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-zinc-50">
+                                  {[
+                                    ["Mathematics", "87", "A"],
+                                    ["English", "79", "B+"],
+                                    ["Science", "91", "A+"],
+                                    ["Social Studies", "74", "B"],
+                                    ["Kinyarwanda", "83", "A"],
+                                  ].map(([s, sc, g]) => (
+                                    <tr key={s}>
+                                      <td className="py-1.5 text-zinc-700">
+                                        {s}
+                                      </td>
+                                      <td className="py-1.5 text-right text-zinc-600">
+                                        {sc}%
+                                      </td>
+                                      <td className="py-1.5 text-right font-semibold text-[#1A1020]">
+                                        {g}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              <div className="bg-zinc-50 rounded-lg px-4 py-3 flex items-center justify-between">
+                                <p className="body-font text-xs text-zinc-500">
+                                  Overall Average
+                                </p>
+                                <p className="atlas-font text-lg font-black text-[#1A1020]">
+                                  82.8%
+                                </p>
+                              </div>
+                              <p className="body-font text-[10px] text-zinc-300 text-center">
+                                Published · {previewPublishedStudent.id}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+                        <Eye size={24} className="text-zinc-300 mb-3" />
+                        <p className="body-font text-sm font-semibold text-zinc-500">
+                          Select a student to preview
                         </p>
-                        <p className="body-font text-[10px] text-zinc-400">{viewLabel}</p>
+                        <p className="body-font text-xs text-zinc-400 mt-1">
+                          Click any name on the left
+                        </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1">
-                        <CheckCircle2 size={10} /> Published
-                      </span>
-                    </div>
-                    <div className="flex-1 overflow-y-auto bg-zinc-100 p-6 flex items-start justify-center">
-                      <div className="bg-white w-full max-w-md shadow-lg rounded-sm">
-                        <div className="bg-[#1A1020] px-6 py-5 text-center">
-                          <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2">
-                            <GraduationCap size={20} className="text-white" />
-                          </div>
-                          <p className="atlas-font text-sm font-black text-white">ATLAS SCHOOL</p>
-                          <p className="body-font text-[10px] text-white/60 mt-0.5">
-                            Academic Report Card · {viewLabel}
-                          </p>
-                        </div>
-                        <div className="px-6 py-5 space-y-4">
-                          <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                            <div>
-                              <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">Student</p>
-                              <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                {previewPublishedStudent.name}
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">Class</p>
-                              <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                {selectedClassroomObj?.name ?? "—"}
-                              </p>
-                            </div>
-                          </div>
-                          <table className="w-full body-font text-xs">
-                            <thead>
-                              <tr className="text-zinc-400">
-                                <th className="text-left pb-1.5 font-medium">Subject</th>
-                                <th className="text-right pb-1.5 font-medium">Score</th>
-                                <th className="text-right pb-1.5 font-medium">Grade</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-zinc-50">
-                              {[
-                                ["Mathematics", "87", "A"],
-                                ["English", "79", "B+"],
-                                ["Science", "91", "A+"],
-                                ["Social Studies", "74", "B"],
-                                ["Kinyarwanda", "83", "A"],
-                              ].map(([s, sc, g]) => (
-                                <tr key={s}>
-                                  <td className="py-1.5 text-zinc-700">{s}</td>
-                                  <td className="py-1.5 text-right text-zinc-600">{sc}%</td>
-                                  <td className="py-1.5 text-right font-semibold text-[#1A1020]">{g}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                          <div className="bg-zinc-50 rounded-lg px-4 py-3 flex items-center justify-between">
-                            <p className="body-font text-xs text-zinc-500">Overall Average</p>
-                            <p className="atlas-font text-lg font-black text-[#1A1020]">82.8%</p>
-                          </div>
-                          <p className="body-font text-[10px] text-zinc-300 text-center">
-                            Published · {previewPublishedStudent.id}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-                    <Eye size={24} className="text-zinc-300 mb-3" />
-                    <p className="body-font text-sm font-semibold text-zinc-500">Select a student to preview</p>
-                    <p className="body-font text-xs text-zinc-400 mt-1">Click any name on the left</p>
-                  </div>
-                )}
-              </SketchCard>
-            </div>
-          );
-        })()}
+                    )}
+                  </SketchCard>
+                </div>
+              );
+            })()}
         </>
       )}
 

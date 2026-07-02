@@ -58,3 +58,20 @@ export async function getCardStats(): Promise<CardStats> {
   const response = await api.get<CardStats>('/cards/statistics');
   return response.data;
 }
+
+export interface AtRiskStudent {
+  id: string;
+  currentPoints: number;
+  student: {
+    studentId?: string;
+    firstName: string;
+    lastName: string;
+    grade?: { name?: string } | null;
+    section?: { name?: string } | null;
+  };
+}
+
+export async function getAtRiskStudents(threshold = 75): Promise<AtRiskStudent[]> {
+  const response = await api.get<AtRiskStudent[]>('/conduct/stats/at-risk-students', { threshold });
+  return (response.data as unknown as AtRiskStudent[]) ?? [];
+}

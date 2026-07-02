@@ -117,9 +117,9 @@ export function AuthProvider({
     const loggedInUser: AuthUser = body.user;
     setUser(loggedInUser);
 
-    // Route to the appropriate dashboard based on role
-    router.push(resolveHomePath(loggedInUser));
-  }, [router]);
+    // Hard redirect avoids RSC fetch failures on cross-module navigation
+    window.location.replace(resolveHomePath(loggedInUser));
+  }, []);
 
   /* ── Logout ── */
   const logout = useCallback(async () => {
@@ -160,7 +160,22 @@ export function useAuth(): AuthContextValue {
 
 /* ─── Role-based redirect helper ────────────────────────────── */
 
-function resolveHomePath(user: AuthUser): string {
+const STAFF_ROLE_HOME: Record<string, string> = {
+  academic:   '/academics',
+  discipline: '/academics',
+  medical:    '/academics',
+  finance:    '/finance',
+  library:    '/library',
+  operations: '/dashboard',
+  admin:      '/dashboard',
+};
+
+export function resolveHomePath(user: AuthUser): string {
   if (user.role === 'SUPER_ADMIN') return '/studio';
+  if (user.role === 'TEACHER') return '/teacher';
+  if (user.role === 'STAFF') {
+    const staffRole = user.staffRole?.toLowerCase();
+    return (staffRole && STAFF_ROLE_HOME[staffRole]) ?? '/academics';
+  }
   return '/dashboard';
 }

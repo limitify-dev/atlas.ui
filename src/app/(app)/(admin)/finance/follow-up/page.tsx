@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCheck, CheckCircle2, Clock3 } from "lucide-react";
+import { AlertTriangle, CheckCheck, CheckCircle2, Clock3, X, Send } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+type PromiseStatus = "ACTIVE" | "APPROVED" | "REFUSED" | "FULFILLED" | "OVERDUE";
 
 type PromiseToPay = {
   id: string;
@@ -18,139 +20,178 @@ type PromiseToPay = {
   classroomName: string;
   feeItemName: string;
   amountDue: number;
+  amountPaid: number;
+  amountOutstanding: number;
   currency: string;
   promiseDate: string;
   notes: string;
-  fulfilled: boolean;
+  status: PromiseStatus;
+  approvalNote?: string;
   reminderSent: boolean;
-};
-
-type ApiPendingSubmission = {
-  id: string;
-  invoiceId?: string;
-  studentName?: string;
-  parentName?: string;
-  parentPhone?: string;
-  sectionName?: string;
-  feeDescription?: string;
-  amount?: number;
-  submittedAt?: string;
-  notes?: string;
 };
 
 type ApiPromise = {
   id: string;
   invoiceId?: string;
-  studentName?: string;
-  parentName?: string;
-  parentPhone?: string;
-  sectionName?: string;
-  feeDescription?: string;
-  amount?: number;
-  promiseDate?: string;
-  notes?: string;
-  fulfilled?: boolean;
+  promisedDate?: string;
+  note?: string;
+  status?: string;
+  approvalNote?: string;
+  invoice?: {
+    id?: string;
+    title?: string;
+    amount?: number | string;
+    amountPaid?: number | string;
+    student?: {
+      firstName?: string;
+      lastName?: string;
+      grade?: { name?: string; code?: string };
+      section?: { name?: string };
+    };
+  };
 };
+
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function fmtAmt(n: number, cur = "RWF") { return `${n.toLocaleString()} ${cur}`; }
-function fmtDate(d: string) { return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+function fmtAmt(n: number, cur = "RWF") {
+  return `${n.toLocaleString()} ${cur}`;
+}
 
-function submissionToPromise(s: ApiPendingSubmission): PromiseToPay {
+function fmtDate(d: string) {
+  const date = new Date(d);
+  return isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function toNum(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (typeof v === "string") return parseFloat(v) || 0;
+  return 0;
+}
+
+function apiPromiseToPromise(p: ApiPromise): PromiseToPay {
+  const inv = p.invoice;
+  const student = inv?.student;
+  const amount = toNum(inv?.amount);
+  const paid = toNum(inv?.amountPaid);
+  const gradeCode = student?.grade?.code ?? "";
+  const sectionName = student?.section?.name ?? "";
+  const classroomName =
+    gradeCode && sectionName ? `${gradeCode}${sectionName}` : sectionName || gradeCode || "—";
+
   return {
-    id: s.id,
-    invoiceId: s.invoiceId ?? "",
-    studentName: s.studentName ?? "—",
-    parentName: s.parentName ?? "—",
-    parentPhone: s.parentPhone ?? "—",
-    classroomName: s.sectionName ?? "—",
-    feeItemName: s.feeDescription ?? "—",
-    amountDue: s.amount ?? 0,
+    id: p.id,
+    invoiceId: p.invoiceId ?? "",
+    studentName: student
+      ? `${student.firstName ?? ""} ${student.lastName ?? ""}`.trim() || "—"
+      : "—",
+    parentName: "—",
+    parentPhone: "—",
+    classroomName,
+    feeItemName: inv?.title ?? "—",
+    amountDue: amount,
+    amountPaid: paid,
+    amountOutstanding: Math.max(0, amount - paid),
     currency: "RWF",
-    promiseDate: s.submittedAt ?? new Date().toISOString().slice(0, 10),
-    notes: s.notes ?? "",
-    fulfilled: false,
+    promiseDate: p.promisedDate ?? new Date().toISOString().slice(0, 10),
+    notes: p.note ?? "",
+    status: (p.status as PromiseStatus) ?? "ACTIVE",
+    approvalNote: p.approvalNote,
     reminderSent: false,
   };
 }
 
-function apiPromiseToPromise(p: ApiPromise): PromiseToPay {
-  return {
-    id: p.id,
-    invoiceId: p.invoiceId ?? "",
-    studentName: p.studentName ?? "—",
-    parentName: p.parentName ?? "—",
-    parentPhone: p.parentPhone ?? "—",
-    classroomName: p.sectionName ?? "—",
-    feeItemName: p.feeDescription ?? "—",
-    amountDue: p.amount ?? 0,
-    currency: "RWF",
-    promiseDate: p.promiseDate ?? new Date().toISOString().slice(0, 10),
-    notes: p.notes ?? "",
-    fulfilled: p.fulfilled ?? false,
-    reminderSent: false,
+
+// ─── Status Badge ─────────────────────────────────────────────────────────────
+
+function PromiseStatusBadge({ status }: { status: PromiseStatus }) {
+  const cfg: Record<PromiseStatus, { label: string; cls: string }> = {
+    ACTIVE: { label: "Pending Review", cls: "border-amber-200 bg-amber-50 text-amber-700" },
+    APPROVED: { label: "Approved", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+    REFUSED: { label: "Refused", cls: "border-rose-200 bg-rose-50 text-rose-700" },
+    FULFILLED: { label: "Fulfilled", cls: "border-blue-200 bg-blue-50 text-blue-700" },
+    OVERDUE: { label: "Overdue", cls: "border-rose-200 bg-rose-50 text-rose-700" },
   };
+  const c = cfg[status];
+  return (
+    <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 body-font text-[11px] font-semibold", c.cls)}>
+      {c.label}
+    </span>
+  );
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FinanceFollowUpPage() {
-  const [promises, setPromises] = useState<PromiseToPay[]>([]);
+  const [graceRequests, setGraceRequests] = useState<PromiseToPay[]>([]);
+  const [expiringSoon, setExpiringSoon] = useState<PromiseToPay[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState<"pending" | "all" | "fulfilled">("pending");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"requests" | "expiring" | "paid">("requests");
 
-  useEffect(() => {
+  const loadData = () => {
     setIsLoading(true);
-    // Fetch pending submissions + invoices with promises
     Promise.all([
-      api.get<ApiPendingSubmission[]>("/finance/submissions/pending")
-        .then((res) => (res as unknown as { data: ApiPendingSubmission[] }).data ?? [])
-        .catch(() => [] as ApiPendingSubmission[]),
-      // Also try to get per-invoice promises from known invoices
-      api.get<{ id: string }[]>("/finance/invoices", { page: 1, limit: 50 })
-        .then(async (res) => {
-          const invoices = (res as unknown as { data: { id: string }[] }).data ?? [];
-          const promiseResults = await Promise.all(
-            invoices.slice(0, 10).map((inv) =>
-              api.get<ApiPromise[]>(`/finance/invoices/${inv.id}/promises`)
-                .then((r) => (r as unknown as { data: ApiPromise[] }).data ?? [])
-                .catch(() => [] as ApiPromise[])
-            )
-          );
-          return promiseResults.flat();
-        })
+      api.get<ApiPromise[]>("/finance/promises/pending")
+        .then((res) => Array.isArray(res.data) ? res.data : [])
         .catch(() => [] as ApiPromise[]),
-    ]).then(([submissions, invoicePromises]) => {
-      const all: PromiseToPay[] = [
-        ...submissions.map(submissionToPromise),
-        ...invoicePromises.map(apiPromiseToPromise),
-      ];
-      // Deduplicate by id
-      const seen = new Set<string>();
-      const deduped = all.filter((p) => { if (seen.has(p.id)) return false; seen.add(p.id); return true; });
-      setPromises(deduped);
+      api.get<ApiPromise[]>("/finance/promises/expiring-soon")
+        .then((res) => Array.isArray(res.data) ? res.data : [])
+        .catch(() => [] as ApiPromise[]),
+    ]).then(([reqs, expiring]) => {
+      setGraceRequests(reqs.map(apiPromiseToPromise));
+      setExpiringSoon(expiring.map(apiPromiseToPromise));
     }).finally(() => setIsLoading(false));
-  }, []);
+  };
 
-  const filtered = filter === "pending"
-    ? promises.filter((p) => !p.fulfilled)
-    : filter === "fulfilled"
-      ? promises.filter((p) => p.fulfilled)
-      : promises;
+  useEffect(() => { loadData(); }, []);
 
-  function fulfill(id: string) { setPromises((prev) => prev.map((p) => p.id === id ? { ...p, fulfilled: true } : p)); }
-  function sendReminder(id: string) { setPromises((prev) => prev.map((p) => p.id === id ? { ...p, reminderSent: true } : p)); }
+  const activeRequests = graceRequests.filter((p) => p.status === "ACTIVE");
+  const approvedRequests = graceRequests.filter((p) => p.status === "APPROVED");
+  const refusedRequests = graceRequests.filter((p) => p.status === "REFUSED");
+  const fulfilledRequests = graceRequests.filter((p) => p.status === "FULFILLED");
 
-  const overdue = promises.filter((p) => !p.fulfilled && new Date(`${p.promiseDate}T00:00:00`) < new Date()).length;
-  const pending = promises.filter((p) => !p.fulfilled).length;
-  const cleared = promises.filter((p) => p.fulfilled).length;
+  const overdue = activeRequests.filter((p) => new Date(p.promiseDate) < new Date()).length;
+
+  async function approvePromise(id: string, note?: string) {
+    setActionError(null);
+    try {
+      await api.post(`/finance/promises/${id}/review`, { approved: true, approvalNote: note });
+      loadData();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Failed to approve grace request.");
+    }
+  }
+
+  async function refusePromise(id: string, note?: string) {
+    setActionError(null);
+    try {
+      await api.post(`/finance/promises/${id}/review`, { approved: false, approvalNote: note });
+      loadData();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Failed to refuse grace request.");
+    }
+  }
+
+  async function sendReminder(id: string) {
+    setGraceRequests(prev => prev.map(p => p.id === id ? { ...p, reminderSent: true } : p));
+  }
+
+  const getCurrentList = () => {
+    if (activeTab === "requests") return activeRequests;
+    if (activeTab === "expiring") return [...expiringSoon];
+    return fulfilledRequests;
+  };
+
+  const getOverdueCount = () => expiringSoon.filter(p => new Date(p.promiseDate) < new Date()).length;
 
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
         title="Follow-up Queue"
-        subtitle="Track payment promises, verify fulfilment, and send reminders before deadlines pass."
+        subtitle="Track grace requests, verify fulfilment, and send reminders before deadlines pass."
         breadcrumbs={["Finance", "Follow-up Queue"]}
       />
 
@@ -161,53 +202,72 @@ export default function FinanceFollowUpPage() {
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3">
               <AlertTriangle size={16} className="mt-0.5 text-amber-700 shrink-0" />
               <div>
-                <p className="body-font text-sm font-semibold text-amber-800">{overdue} promise{overdue !== 1 ? "s" : ""} past due date</p>
+                <p className="body-font text-sm font-semibold text-amber-800">{overdue} grace request{overdue !== 1 ? "s" : ""} past due date</p>
                 <p className="body-font text-xs text-amber-700 mt-0.5">Escalate — payment deadline has passed.</p>
               </div>
             </div>
           )}
-          {pending > 0 && (
+          {activeRequests.length > 0 && (
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 flex items-start gap-3">
               <Clock3 size={16} className="mt-0.5 text-zinc-600 shrink-0" />
               <div>
-                <p className="body-font text-sm font-semibold text-zinc-800">{pending} promise{pending !== 1 ? "s" : ""} awaiting verification</p>
-                <p className="body-font text-xs text-zinc-600 mt-0.5">Confirm posted payments before due date rollover.</p>
+                <p className="body-font text-sm font-semibold text-zinc-800">{activeRequests.length} grace request{activeRequests.length !== 1 ? "s" : ""} pending approval</p>
+                <p className="body-font text-xs text-zinc-600 mt-0.5">Review parent requests or follow up on approved extensions.</p>
               </div>
             </div>
           )}
-          {cleared > 0 && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3">
-              <CheckCircle2 size={16} className="mt-0.5 text-emerald-700 shrink-0" />
+          {expiringSoon.length > 0 && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 flex items-start gap-3">
+              <AlertTriangle size={16} className="mt-0.5 text-blue-700 shrink-0" />
               <div>
-                <p className="body-font text-sm font-semibold text-emerald-800">{cleared} balance{cleared !== 1 ? "s" : ""} fully cleared</p>
-                <p className="body-font text-xs text-emerald-700 mt-0.5">Auto-close reminders and notify parents.</p>
+                <p className="body-font text-sm font-semibold text-blue-800">{expiringSoon.length} grace period{expiringSoon.length !== 1 ? "s" : ""} expiring soon</p>
+                <p className="body-font text-xs text-blue-700 mt-0.5">Contact parents before deadline passes.</p>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Promise list */}
-      <SketchCard className="border border-zinc-200/70 bg-white">
-        <div className="flex items-center justify-between mb-4">
-          <p className="atlas-font text-base font-black text-[#1A1020]">Payment Promises</p>
-          <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
-            {(["pending", "all", "fulfilled"] as const).map((f) => (
-              <button key={f} onClick={() => setFilter(f)}
-                className={cn("px-3 py-2 body-font text-xs font-semibold transition-colors capitalize", filter === f ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50")}
-              >{f}</button>
-            ))}
-          </div>
+      {actionError && (
+        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+          <X size={14} className="text-rose-600 shrink-0" />
+          <p className="body-font text-xs font-semibold text-rose-700">{actionError}</p>
+          <button onClick={() => setActionError(null)} className="ml-auto text-rose-400 hover:text-rose-600"><X size={12} /></button>
         </div>
+      )}
 
+      {/* Tab navigation */}
+      <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
+        {[
+          { id: "requests", label: `Grace Requests (${activeRequests.length})` },
+          { id: "expiring", label: `Expiring Soon (${expiringSoon.length})` },
+          { id: "paid", label: `Cleared (${fulfilledRequests.length})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            className={cn(
+              "px-4 py-2 body-font text-xs font-semibold transition-colors",
+              activeTab === tab.id ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Grace Requests Table */}
+      <SketchCard className="border border-zinc-200/70 bg-white">
         {isLoading ? (
           <p className="body-font text-xs text-zinc-400 py-6 text-center">Loading...</p>
-        ) : filtered.length === 0 ? (
+        ) : getCurrentList().length === 0 ? (
           <div className="flex flex-col items-center py-8 text-center">
             <Clock3 size={20} className="text-zinc-300 mb-3" />
-            <p className="body-font text-sm font-semibold text-zinc-600">No promises in this view</p>
+            <p className="body-font text-sm font-semibold text-zinc-600">No items in this view</p>
             <p className="body-font text-xs text-zinc-400 mt-1">
-              {promises.length === 0 ? "No payment promises or pending submissions found." : "Log a promise from Outstanding Payments."}
+              {activeTab === "requests" && "No grace requests pending approval."}
+              {activeTab === "expiring" && "No grace periods expiring within 3 days."}
+              {activeTab === "paid" && "No fulfilled grace periods."}
             </p>
           </div>
         ) : (
@@ -218,15 +278,15 @@ export default function FinanceFollowUpPage() {
                   <th className="pb-3 pr-5">Student / Parent</th>
                   <th className="pb-3 pr-5">Class</th>
                   <th className="pb-3 pr-5">Fee Item</th>
-                  <th className="pb-3 pr-5 text-right">Amount</th>
-                  <th className="pb-3 pr-5">Promise Date</th>
+                  <th className="pb-3 pr-5 text-right">Outstanding</th>
+                  <th className="pb-3 pr-5">Promised By</th>
                   <th className="pb-3 pr-5">Notes</th>
                   <th className="pb-3 pr-5">Status</th>
-                  <th className="pb-3 w-36" />
+                  <th className="pb-3 w-40" />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => (
+                {getCurrentList().map((p) => (
                   <tr key={p.id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
                     <td className="py-3 pr-5">
                       <p className="font-semibold text-[#1A1020]">{p.studentName}</p>
@@ -234,28 +294,43 @@ export default function FinanceFollowUpPage() {
                     </td>
                     <td className="py-3 pr-5 text-zinc-600">{p.classroomName}</td>
                     <td className="py-3 pr-5 text-zinc-600">{p.feeItemName}</td>
-                    <td className="py-3 pr-5 text-right font-semibold text-[#1A1020]">{fmtAmt(p.amountDue, p.currency)}</td>
+                    <td className="py-3 pr-5 text-right font-semibold text-[#1A1020]">{fmtAmt(p.amountOutstanding, p.currency)}</td>
                     <td className="py-3 pr-5 text-zinc-600">{fmtDate(p.promiseDate)}</td>
-                    <td className="py-3 pr-5 text-zinc-500 max-w-40 truncate" title={p.notes}>{p.notes || "—"}</td>
+                    <td className="py-3 pr-5 text-zinc-500 max-w-48 truncate" title={p.notes}>{p.notes || "—"}</td>
                     <td className="py-3 pr-5">
-                      {p.fulfilled ? (
-                        <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-0.5">
-                          <CheckCheck size={10} /> Fulfilled
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold border border-amber-200 bg-amber-50 text-amber-700 rounded-full px-2.5 py-0.5">
-                          <Clock3 size={10} /> Pending
-                        </span>
-                      )}
+                      <PromiseStatusBadge status={p.status} />
                     </td>
                     <td className="py-3">
-                      {!p.fulfilled && (
+                      {activeTab === "requests" && p.status === "ACTIVE" && (
                         <div className="flex gap-1.5">
-                          <button onClick={() => fulfill(p.id)} className="body-font text-[11px] font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-2 py-1 hover:bg-emerald-100 transition-colors">Mark Paid</button>
-                          <button onClick={() => sendReminder(p.id)} disabled={p.reminderSent}
-                            className={cn("body-font text-[11px] font-semibold border rounded-lg px-2 py-1 transition-colors", p.reminderSent ? "border-zinc-200 bg-zinc-50 text-zinc-300 cursor-default" : "border-zinc-200 text-zinc-500 hover:bg-zinc-50")}
-                          >{p.reminderSent ? "Reminded" : "Remind"}</button>
+                          <button
+                            onClick={() => approvePromise(p.id)}
+                            className="body-font text-[11px] font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-2 py-1 hover:bg-emerald-100 transition-colors"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => refusePromise(p.id)}
+                            className="body-font text-[11px] font-semibold text-rose-700 border border-rose-200 bg-rose-50 rounded-lg px-2 py-1 hover:bg-rose-100 transition-colors"
+                          >
+                            Refuse
+                          </button>
                         </div>
+                      )}
+                      {activeTab === "expiring" && (
+                        <button
+                          onClick={() => sendReminder(p.id)}
+                          disabled={p.reminderSent}
+                          className={cn(
+                            "inline-flex items-center gap-1 body-font text-[11px] font-semibold rounded-lg px-2 py-1 transition-colors",
+                            p.reminderSent
+                              ? "border-zinc-200 bg-zinc-50 text-zinc-300 cursor-default"
+                              : "border-zinc-200 text-zinc-500 hover:bg-zinc-50",
+                          )}
+                        >
+                          <Send size={10} />
+                          {p.reminderSent ? "Reminded" : "Remind"}
+                        </button>
                       )}
                     </td>
                   </tr>

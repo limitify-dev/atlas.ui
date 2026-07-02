@@ -2,13 +2,14 @@
  * Hook for fetching teachers
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getTeachers, type TeachersResponse } from '@/lib/teachers';
 
 interface UseTeachersState {
   teachers: TeachersResponse | null;
   isLoading: boolean;
   error: string | null;
+  refetch?: () => Promise<void>;
 }
 
 export function useTeachers(page = 1, limit = 50, status?: string): UseTeachersState {
@@ -18,39 +19,38 @@ export function useTeachers(page = 1, limit = 50, status?: string): UseTeachersS
     error: null,
   });
 
+  const fetchTeachers = useCallback(async () => {
+    try {
+      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+      const teachers = await getTeachers(page, limit, status);
+      setState({
+        teachers,
+        isLoading: false,
+        error: null,
+        refetch: fetchTeachers,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load teachers';
+      setState({
+        teachers: null,
+        isLoading: false,
+        error: message,
+        refetch: fetchTeachers,
+      });
+    }
+  }, [page, limit, status]);
+
   useEffect(() => {
     let isMounted = true;
 
-    const fetchTeachers = async () => {
-      try {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        const teachers = await getTeachers(page, limit, status);
-
-        if (isMounted) {
-          setState({
-            teachers,
-            isLoading: false,
-            error: null,
-          });
-        }
-      } catch (err) {
-        if (isMounted) {
-          const message = err instanceof Error ? err.message : 'Failed to load teachers';
-          setState({
-            teachers: null,
-            isLoading: false,
-            error: message,
-          });
-        }
-      }
-    };
-
-    fetchTeachers();
+    if (isMounted) {
+      fetchTeachers();
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [page, limit, status]);
+  }, [fetchTeachers]);
 
   return state;
 }

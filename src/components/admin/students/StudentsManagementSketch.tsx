@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,9 +6,12 @@ import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 import { useStudents } from "@/hooks/useStudents";
+import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
+import RegisterStudentDrawer from "./RegisterStudentDrawer";
 
 type StudentRow = {
   id: string;
+  uuid: string;
   name: string;
   className: string;
   section: string;
@@ -21,10 +24,9 @@ type StudentRow = {
 const COLUMNS = [
   "",
   "Student",
-  "Card Number",
-  "School ID",
+  "Student ID",
   "Gender",
-  "Section",
+  "Classroom",
   "Admission Date",
   "Address",
   "",
@@ -32,15 +34,30 @@ const COLUMNS = [
 
 const PAGE_SIZE = 20;
 
+/** Compact page list with ellipses, e.g. [1, "…", 5, 6, 7, "…", 40]. */
+function pageWindow(current: number, total: number): (number | "ellipsis")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: (number | "ellipsis")[] = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+  if (left > 2) pages.push("ellipsis");
+  for (let i = left; i <= right; i++) pages.push(i);
+  if (right < total - 1) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
 export default function StudentsManagementSketch() {
   const router = useRouter();
-  const { students: apiStudents, isLoading } = useStudents(1, 500);
+  const { students: apiStudents, isLoading, refetch } = useStudents(1, 900);
   const [query, setQuery] = useState("");
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [selectedGender, setSelectedGender] = useState("All");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showRegisterDrawer, setShowRegisterDrawer] = useState(false);
 
   // Convert API students to StudentRow format
   const studentRows: StudentRow[] = useMemo(() => {
@@ -50,19 +67,33 @@ export default function StudentsManagementSketch() {
 
     return apiStudents.items.map((s) => ({
       id: s.studentId,
+      uuid: s.id,
       name: `${s.firstName} ${s.lastName}`,
       className: s.gradeName || "Unknown",
       section: s.sectionName || "Unknown",
-      gender: (s.gender === 'MALE' ? 'Male' : s.gender === 'FEMALE' ? 'Female' : 'Male') as "Male" | "Female",
+      gender: (s.gender === "MALE"
+        ? "Male"
+        : s.gender === "FEMALE"
+          ? "Female"
+          : "Male") as "Male" | "Female",
       dob: s.dateOfBirth || "N/A",
-      admissionDate: s.admissionDate || "N/A",
+      admissionDate: s.admissionDate
+        ? new Date(s.admissionDate).toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })
+        : "N/A",
       address: s.address || "N/A",
     }));
   }, [apiStudents]);
 
   const totalMale = studentRows.filter((s) => s.gender === "Male").length;
   const totalFemale = studentRows.filter((s) => s.gender === "Female").length;
-  const malePct = studentRows.length > 0 ? Math.round((totalMale / studentRows.length) * 100) : 0;
+  const malePct =
+    studentRows.length > 0
+      ? Math.round((totalMale / studentRows.length) * 100)
+      : 0;
   const femalePct = 100 - malePct;
 
   const filtered = useMemo(() => {
@@ -159,11 +190,17 @@ export default function StudentsManagementSketch() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors">
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors"
+          >
             <Upload size={13} />
             Import
           </button>
-          <button className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity">
+          <button
+            onClick={() => setShowRegisterDrawer(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
+          >
             <Plus size={13} />
             Register Student
           </button>
@@ -177,7 +214,8 @@ export default function StudentsManagementSketch() {
             Student Directory
           </h3>
           <p className="body-font text-xs text-zinc-400">
-            {filtered.length} of {isLoading ? "—" : apiStudents?.total || studentRows.length} shown
+            {filtered.length} of{" "}
+            {isLoading ? "—" : apiStudents?.total || studentRows.length} shown
           </p>
         </div>
 
@@ -306,19 +344,22 @@ export default function StudentsManagementSketch() {
                             </span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-zinc-500">{`ST-${s.id}-${s.className}${s.section[0]}`}</td>
-                        <td className="px-4 py-3 text-zinc-500">#{s.id}</td>
+                        <td className="px-4 py-3 text-zinc-500 font-mono text-xs">
+                          {s.id}
+                        </td>
                         <td className="px-4 py-3 text-zinc-500">{s.gender}</td>
-                        <td className="px-4 py-3 text-zinc-500">{s.section}</td>
+                        <td className="px-4 py-3 text-zinc-500">
+                          {s.className}
+                          {s.section}
+                        </td>
                         <td className="px-4 py-3 text-zinc-500">
                           {s.admissionDate}
                         </td>
-                        <td className="px-4 py-3 text-zinc-400 max-w-40 truncate">
-                          {s.address}
-                        </td>
                         <td className="px-4 py-3">
                           <button
-                            onClick={() => router.push(`/students/${s.id}`)}
+                            onClick={() =>
+                              router.push(`/academics/students/${s.uuid}`)
+                            }
                             className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020] transition-colors"
                           >
                             View
@@ -347,8 +388,15 @@ export default function StudentsManagementSketch() {
                 >
                   Previous
                 </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-                  (n) => (
+                {pageWindow(currentPage, totalPages).map((n, i) =>
+                  n === "ellipsis" ? (
+                    <span
+                      key={`e${i}`}
+                      className="h-7 w-7 flex items-center justify-center body-font text-xs text-zinc-400"
+                    >
+                      …
+                    </span>
+                  ) : (
                     <button
                       key={n}
                       onClick={() => setPage(n)}
@@ -374,6 +422,26 @@ export default function StudentsManagementSketch() {
           </>
         )}
       </SketchCard>
+
+      <BulkUploadModal
+        type="students"
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        onSuccess={() => {
+          setShowUploadModal(false);
+          refetch?.();
+        }}
+      />
+
+      {showRegisterDrawer && (
+        <RegisterStudentDrawer
+          onClose={() => setShowRegisterDrawer(false)}
+          onSuccess={() => {
+            setShowRegisterDrawer(false);
+            refetch?.();
+          }}
+        />
+      )}
     </div>
   );
 }
