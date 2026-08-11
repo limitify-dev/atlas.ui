@@ -5,6 +5,7 @@ import "./globals.css";
 import React from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import type { AuthUser } from "@/types/auth";
+import Providers from "./providers";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -29,7 +30,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        <AuthProvider initialUser={initialUser}>{children}</AuthProvider>
+        <Providers>
+          <AuthProvider initialUser={initialUser}>{children}</AuthProvider>
+        </Providers>
       </body>
     </html>
   );

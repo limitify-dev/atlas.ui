@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   UploadCloud,
   CheckCircle2,
@@ -46,111 +46,12 @@ type UploadedFile = {
   confidence: number;
   reviewed: boolean;
   flagged: boolean;
+  fileUrl?: string; // the stored PDF, for a legit review preview
 };
 
-type RosterStudent = { id: string; name: string };
+type RosterStudent = { id: string; name: string; uuid?: string };
 
-// Which term/type combos have been published per classroom
-const REPORT_CARD_STATUS: Record<
-  string,
-  Partial<Record<TermKey, ReportStatus>>
-> = {
-  "cls-p1-a": {
-    "T1-full": "published",
-    "T1-interim": "published",
-    "T2-full": "published",
-    "T2-interim": "missing",
-    "T3-full": "missing",
-    "T3-interim": "missing",
-  },
-  "cls-s4-mcb": {
-    "T1-full": "published",
-    "T1-interim": "published",
-    "T2-full": "missing",
-    "T2-interim": "missing",
-    "T3-full": "missing",
-    "T3-interim": "missing",
-  },
-  "cls-p2-a": {
-    "T1-full": "published",
-    "T1-interim": "missing",
-    "T2-full": "missing",
-    "T2-interim": "missing",
-    "T3-full": "missing",
-    "T3-interim": "missing",
-  },
-};
 
-const INITIAL_FILES: UploadedFile[] = [
-  {
-    id: "f1",
-    fileName: "st-p1a-01_T1_2026.pdf",
-    size: "245 KB",
-    status: "matched",
-    suggestedStudent: { id: "st-p1a-01", name: "Aline Uwase" },
-    confidence: 100,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f2",
-    fileName: "st-p1a-02_T1_2026.pdf",
-    size: "231 KB",
-    status: "matched",
-    suggestedStudent: { id: "st-p1a-02", name: "Eric Ndayisaba" },
-    confidence: 100,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f3",
-    fileName: "st-p1a-03_T1_2026.pdf",
-    size: "218 KB",
-    status: "matched",
-    suggestedStudent: { id: "st-p1a-03", name: "Josiane Mukamana" },
-    confidence: 100,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f4",
-    fileName: "report_card_004.pdf",
-    size: "199 KB",
-    status: "unmatched",
-    confidence: 0,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f5",
-    fileName: "st-s4mcb-01_T1_2026.pdf",
-    size: "267 KB",
-    status: "matched",
-    suggestedStudent: { id: "st-s4mcb-01", name: "Diane Ingabire" },
-    confidence: 100,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f6",
-    fileName: "st-s4mcb-02_T1_2026.pdf",
-    size: "254 KB",
-    status: "matched",
-    suggestedStudent: { id: "st-s4mcb-02", name: "Frank Nzabonimana" },
-    confidence: 100,
-    reviewed: false,
-    flagged: false,
-  },
-  {
-    id: "f7",
-    fileName: "STD00042_T1_2026.pdf",
-    size: "212 KB",
-    status: "unmatched",
-    confidence: 0,
-    reviewed: false,
-    flagged: false,
-  },
-];
 
 const TERMS: TermCode[] = ["T1", "T2", "T3"];
 const TERM_LABELS: Record<TermCode, string> = {
@@ -256,9 +157,61 @@ export default function ReportCardsPanel() {
     useState<RosterStudent | null>(null);
 
   // File + review state
-  const [files, setFiles] = useState<UploadedFile[]>(INITIAL_FILES);
+  const [files, setFiles] = useState<UploadedFile[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [previewFile, setPreviewFile] = useState<UploadedFile | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Backend term key for this batch, e.g. "T1-full".
+  const backendTerm = `${termCode}-${reportType}`;
+
+  // Real published-status per section, built from actual report cards
+  // (replaces the old mock REPORT_CARD_STATUS). Shape: sectionId → { termKey → status }.
+  const [statusMap, setStatusMap] = useState<
+    Record<string, Partial<Record<TermKey, ReportStatus>>>
+  >({});
+  // Published PDF URL per student per term, for the legit preview pane.
+  const [cardUrls, setCardUrls] = useState<
+    Record<string, Partial<Record<TermKey, string>>>
+  >({});
+
+  const loadReportStatus = useCallback(async () => {
+    try {
+      type Row = {
+        studentId: string;
+        term: string;
+        status: string;
+        sectionId: string | null;
+        fileUrl: string | null;
+      };
+      const res = await api.get<Row[]>("/academics/report-cards", {
+        limit: 500,
+      }); // 500 is the API's max
+      // Be tolerant of both a bare array and an enveloped { data: [...] } body.
+      const payload = res.data as unknown;
+      const cards: Row[] = Array.isArray(payload)
+        ? (payload as Row[])
+        : ((payload as { data?: unknown })?.data as Row[]) ?? [];
+      const map: Record<string, Partial<Record<TermKey, ReportStatus>>> = {};
+      const urls: Record<string, Partial<Record<TermKey, string>>> = {};
+      for (const c of cards) {
+        if (c.status !== "PUBLISHED") continue;
+        if (c.sectionId) (map[c.sectionId] ??= {})[c.term as TermKey] = "published";
+        if (c.fileUrl) (urls[c.studentId] ??= {})[c.term as TermKey] = c.fileUrl;
+      }
+      setStatusMap(map);
+      setCardUrls(urls);
+    } catch {
+      setStatusMap({});
+      setCardUrls({});
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadReportStatus();
+  }, [loadReportStatus]);
 
   // Index step
   const [manualAssignments, setManualAssignments] = useState<
@@ -310,6 +263,7 @@ export default function ReportCardsPanel() {
         setRoster(
           items.map((s: any) => ({
             id: s.studentId ?? s.id,
+            uuid: s.id, // the DB uuid that report cards are keyed by
             name: `${s.firstName} ${s.lastName}`,
           })),
         );
@@ -322,7 +276,7 @@ export default function ReportCardsPanel() {
   const selectedGradeObj = grades.find((g) => g.id === selectedGradeId);
   const selectedClassroomObj = sections.find((s) => s.id === selectedClassroomId);
 
-  const classStatus = REPORT_CARD_STATUS[selectedClassroomId] ?? {};
+  const classStatus = statusMap[selectedClassroomId] ?? {};
   const termLabel = `${TERM_LABELS[termCode]} · ${reportType === "full" ? "Full Report" : "Interim"} · 2026`;
   const confirmed = files.filter(
     (f) => f.status === "matched" && f.confidence === 100,
@@ -349,8 +303,93 @@ export default function ReportCardsPanel() {
     setManualAssignments({});
     setStudentFileTarget(null);
     setFileStudentTarget(null);
+    setFiles([]);
     setStep("upload");
     setShowWorkflow(true);
+  }
+
+  function formatBytes(bytes: number): string {
+    if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+    if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
+    return `${bytes} B`;
+  }
+
+  // Upload each dropped/selected PDF to the backend, which stores it in
+  // Supabase and matches it to a student by filename. Results feed the
+  // Index/Review steps.
+  async function handleFilesSelected(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const pdfs = Array.from(fileList).filter(
+      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"),
+    );
+    if (pdfs.length === 0) return;
+    setIsUploading(true);
+    try {
+      for (const file of pdfs) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("term", backendTerm);
+        try {
+          const res = await api.post<{
+            matched: boolean;
+            filename: string;
+            studentId: string | null;
+            studentName: string | null;
+            reportCard?: { id: string; fileUrl?: string | null };
+          }>("/academics/report-cards/upload", form);
+          const r = res.data;
+          setFiles((prev) => [
+            ...prev.filter((f) => f.fileName !== file.name),
+            {
+              id: r.reportCard?.id ?? `${file.name}-${Date.now()}`,
+              fileName: r.filename ?? file.name,
+              size: formatBytes(file.size),
+              status: r.matched ? "matched" : "unmatched",
+              suggestedStudent:
+                r.matched && r.studentId
+                  ? { id: r.studentId, name: r.studentName ?? "Student" }
+                  : undefined,
+              confidence: r.matched ? 100 : 0,
+              reviewed: false,
+              flagged: !r.matched,
+              fileUrl: r.reportCard?.fileUrl ?? undefined,
+            },
+          ]);
+        } catch {
+          // Surface a failed upload as an unmatched row so the admin notices.
+          setFiles((prev) => [
+            ...prev.filter((f) => f.fileName !== file.name),
+            {
+              id: `${file.name}-err-${Date.now()}`,
+              fileName: file.name,
+              size: formatBytes(file.size),
+              status: "unmatched",
+              confidence: 0,
+              reviewed: false,
+              flagged: true,
+            },
+          ]);
+        }
+      }
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  // Publish all uploaded (DRAFT) report cards for this batch's term.
+  async function handlePublish() {
+    setIsPublishing(true);
+    try {
+      await api.post("/academics/report-cards/publish", { term: backendTerm });
+      await loadReportStatus(); // reflect the newly published cards in the overview
+      setShowWorkflow(false);
+      setStep("upload");
+      setFiles([]);
+    } catch {
+      // Leave the wizard open so the admin can retry.
+    } finally {
+      setIsPublishing(false);
+    }
   }
 
   function markReviewed(id: string) {
@@ -377,7 +416,7 @@ export default function ReportCardsPanel() {
   ];
 
   const overviewRows = sections.map((room) => {
-    const status = REPORT_CARD_STATUS[room.id] ?? {};
+    const status = statusMap[room.id] ?? {};
     const publishedCount = ALL_TERM_KEYS.filter(
       (k) => status[k] === "published",
     ).length;
@@ -766,7 +805,7 @@ export default function ReportCardsPanel() {
               ];
               const viewLabel = `${TERM_LABELS[tCode]} · ${rType === "full" ? "Full Report" : "Interim"} · 2026`;
               return (
-                <div className="flex gap-4 h-120">
+                <div className="flex gap-4 h-[78vh] min-h-[560px]">
                   {/* Student list */}
                   <SketchCard className="bg-white border border-zinc-200/70 rounded-lg w-64 shrink-0 flex flex-col overflow-hidden p-0">
                     <div className="px-4 py-3 border-b border-zinc-100 shrink-0">
@@ -825,90 +864,46 @@ export default function ReportCardsPanel() {
                             <CheckCircle2 size={10} /> Published
                           </span>
                         </div>
-                        <div className="flex-1 overflow-y-auto bg-zinc-100 p-6 flex items-start justify-center">
-                          <div className="bg-white w-full max-w-md shadow-lg rounded-sm">
-                            <div className="bg-[#1A1020] px-6 py-5 text-center">
-                              <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2">
-                                <GraduationCap
-                                  size={20}
-                                  className="text-white"
+                        <div className="flex-1 overflow-hidden bg-zinc-100 flex flex-col">
+                          {(() => {
+                            const url =
+                              cardUrls[
+                                previewPublishedStudent.uuid ??
+                                  previewPublishedStudent.id
+                              ]?.[viewingPublishedKey];
+                            if (!url) {
+                              return (
+                                <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+                                  <AlertCircle size={24} className="text-zinc-300 mb-3" />
+                                  <p className="body-font text-sm font-semibold text-zinc-500">
+                                    No report card for this student
+                                  </p>
+                                  <p className="body-font text-xs text-zinc-400 mt-1">
+                                    Nothing published for {viewLabel}
+                                  </p>
+                                </div>
+                              );
+                            }
+                            return (
+                              <>
+                                <div className="px-4 py-2 border-b border-zinc-200 bg-white flex justify-end shrink-0">
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 body-font text-[11px] font-semibold text-[#406AAF] border border-[#CFE1F7] bg-[#EEF4FB] rounded-lg px-3 py-1.5 hover:bg-[#d4e8f8] transition-colors"
+                                  >
+                                    <Eye size={12} /> Open in new tab
+                                  </a>
+                                </div>
+                                <iframe
+                                  src={url}
+                                  title={`${previewPublishedStudent.name} — ${viewLabel}`}
+                                  className="flex-1 w-full border-0"
                                 />
-                              </div>
-                              <p className="atlas-font text-sm font-black text-white">
-                                ATLAS SCHOOL
-                              </p>
-                              <p className="body-font text-[10px] text-white/60 mt-0.5">
-                                Academic Report Card · {viewLabel}
-                              </p>
-                            </div>
-                            <div className="px-6 py-5 space-y-4">
-                              <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                                <div>
-                                  <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
-                                    Student
-                                  </p>
-                                  <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                    {previewPublishedStudent.name}
-                                  </p>
-                                </div>
-                                <div className="text-right">
-                                  <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
-                                    Class
-                                  </p>
-                                  <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                    {selectedClassroomObj?.name ?? "—"}
-                                  </p>
-                                </div>
-                              </div>
-                              <table className="w-full body-font text-xs">
-                                <thead>
-                                  <tr className="text-zinc-400">
-                                    <th className="text-left pb-1.5 font-medium">
-                                      Subject
-                                    </th>
-                                    <th className="text-right pb-1.5 font-medium">
-                                      Score
-                                    </th>
-                                    <th className="text-right pb-1.5 font-medium">
-                                      Grade
-                                    </th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-zinc-50">
-                                  {[
-                                    ["Mathematics", "87", "A"],
-                                    ["English", "79", "B+"],
-                                    ["Science", "91", "A+"],
-                                    ["Social Studies", "74", "B"],
-                                    ["Kinyarwanda", "83", "A"],
-                                  ].map(([s, sc, g]) => (
-                                    <tr key={s}>
-                                      <td className="py-1.5 text-zinc-700">
-                                        {s}
-                                      </td>
-                                      <td className="py-1.5 text-right text-zinc-600">
-                                        {sc}%
-                                      </td>
-                                      <td className="py-1.5 text-right font-semibold text-[#1A1020]">
-                                        {g}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                              <div className="bg-zinc-50 rounded-lg px-4 py-3 flex items-center justify-between">
-                                <p className="body-font text-xs text-zinc-500">
-                                  Overall Average
-                                </p>
-                                <p className="atlas-font text-lg font-black text-[#1A1020]">
-                                  82.8%
-                                </p>
-                              </div>
-                              <p className="body-font text-[10px] text-zinc-300 text-center">
-                                Published · {previewPublishedStudent.id}
-                              </p>
-                            </div>
-                          </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </>
                     ) : (
@@ -1078,7 +1073,19 @@ export default function ReportCardsPanel() {
                 </div>
 
                 {/* Drop zone */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/pdf"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleFilesSelected(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
                 <div
+                  onClick={() => fileInputRef.current?.click()}
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDragOver(true);
@@ -1087,6 +1094,7 @@ export default function ReportCardsPanel() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setDragOver(false);
+                    void handleFilesSelected(e.dataTransfer.files);
                   }}
                   className={cn(
                     "flex flex-col items-center justify-center rounded-xl border-2 border-dashed py-12 text-center cursor-pointer transition-colors",
@@ -1103,7 +1111,7 @@ export default function ReportCardsPanel() {
                     )}
                   />
                   <p className="body-font text-sm font-semibold text-zinc-700">
-                    Drag & drop PDFs here
+                    {isUploading ? "Uploading…" : "Drag & drop PDFs here"}
                   </p>
                   <p className="body-font text-xs text-zinc-400 mt-1">
                     or{" "}
@@ -1526,7 +1534,7 @@ export default function ReportCardsPanel() {
           {/* ── Step 3: Review ──────────────────────────────────────────────── */}
           {step === "review" && (
             <div className="space-y-4">
-              <div className="flex gap-4 h-135">
+              <div className="flex gap-4 h-[78vh] min-h-[560px]">
                 <SketchCard className="bg-white border border-zinc-200/70 rounded-lg w-72 shrink-0 flex flex-col overflow-hidden p-0">
                   <div className="px-4 py-3 border-b border-zinc-100 shrink-0">
                     <p className="atlas-font text-sm font-black text-[#1A1020]">
@@ -1616,87 +1624,24 @@ export default function ReportCardsPanel() {
                           </button>
                         </div>
                       </div>
-                      <div className="flex-1 overflow-y-auto bg-zinc-100 p-6 flex items-start justify-center">
-                        <div className="bg-white w-full max-w-md shadow-lg rounded-sm">
-                          <div className="bg-[#1A1020] px-6 py-5 text-center">
-                            <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2">
-                              <GraduationCap size={20} className="text-white" />
-                            </div>
-                            <p className="atlas-font text-sm font-black text-white">
-                              ATLAS SCHOOL
+                      <div className="flex-1 overflow-hidden bg-zinc-100 flex flex-col">
+                        {previewFile.fileUrl ? (
+                          <iframe
+                            src={previewFile.fileUrl}
+                            title={previewFile.fileName}
+                            className="flex-1 w-full border-0"
+                          />
+                        ) : (
+                          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+                            <AlertCircle size={24} className="text-zinc-300 mb-3" />
+                            <p className="body-font text-sm font-semibold text-zinc-500">
+                              Preview unavailable
                             </p>
-                            <p className="body-font text-[10px] text-white/60 mt-0.5">
-                              Academic Report Card · {termLabel}
-                            </p>
-                          </div>
-                          <div className="px-6 py-5 space-y-4">
-                            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                              <div>
-                                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
-                                  Student
-                                </p>
-                                <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                  {previewFile.suggestedStudent?.name ?? "—"}
-                                </p>
-                              </div>
-                              <div className="text-right">
-                                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider">
-                                  Class
-                                </p>
-                                <p className="body-font text-sm font-semibold text-[#1A1020] mt-0.5">
-                                  {selectedClassroomObj?.name ?? "—"}
-                                </p>
-                              </div>
-                            </div>
-                            <table className="w-full body-font text-xs">
-                              <thead>
-                                <tr className="text-zinc-400">
-                                  <th className="text-left pb-1.5 font-medium">
-                                    Subject
-                                  </th>
-                                  <th className="text-right pb-1.5 font-medium">
-                                    Score
-                                  </th>
-                                  <th className="text-right pb-1.5 font-medium">
-                                    Grade
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-zinc-50">
-                                {[
-                                  ["Mathematics", "87", "A"],
-                                  ["English", "79", "B+"],
-                                  ["Science", "91", "A+"],
-                                  ["Social Studies", "74", "B"],
-                                  ["Kinyarwanda", "83", "A"],
-                                ].map(([s, sc, g]) => (
-                                  <tr key={s}>
-                                    <td className="py-1.5 text-zinc-700">
-                                      {s}
-                                    </td>
-                                    <td className="py-1.5 text-right text-zinc-600">
-                                      {sc}%
-                                    </td>
-                                    <td className="py-1.5 text-right font-semibold text-[#1A1020]">
-                                      {g}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                            <div className="bg-zinc-50 rounded-lg px-4 py-3 flex items-center justify-between">
-                              <p className="body-font text-xs text-zinc-500">
-                                Overall Average
-                              </p>
-                              <p className="atlas-font text-lg font-black text-[#1A1020]">
-                                82.8%
-                              </p>
-                            </div>
-                            <p className="body-font text-[10px] text-zinc-300 text-center">
-                              Preview · {previewFile.fileName}
+                            <p className="body-font text-xs text-zinc-400 mt-1">
+                              This upload could not be matched to a student.
                             </p>
                           </div>
-                        </div>
+                        )}
                       </div>
                     </>
                   ) : (
@@ -1829,8 +1774,15 @@ export default function ReportCardsPanel() {
                   >
                     <ArrowLeft size={14} /> Back to Review
                   </button>
-                  <button className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 text-white px-6 py-2.5 body-font text-sm font-semibold hover:bg-emerald-700 transition-colors">
-                    <Send size={14} /> Publish {confirmed.length} Report Cards
+                  <button
+                    onClick={() => void handlePublish()}
+                    disabled={isPublishing}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 text-white px-6 py-2.5 body-font text-sm font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                  >
+                    <Send size={14} />{" "}
+                    {isPublishing
+                      ? "Publishing…"
+                      : `Publish ${confirmed.length} Report Cards`}
                   </button>
                 </div>
               </SketchCard>

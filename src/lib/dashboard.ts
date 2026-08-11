@@ -26,6 +26,11 @@ export interface DashboardStats {
   // Conduct
   activeIncidents: number;
 
+  // Finance
+  openInvoices: number;
+  pendingPaymentSubmissions: number;
+  partiallyPaidInvoices: number;
+
   // Charts
   weeklyChartData: Array<{
     day: string;

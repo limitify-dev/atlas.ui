@@ -10,9 +10,11 @@ import {
   CreditCard,
   UserCheck,
   MessageSquare,
+  BarChart3,
   Settings,
   LogOut,
   Bell,
+  Inbox,
 } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
 import { useAuth } from "@/context/AuthContext";
@@ -21,7 +23,9 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { label: "Overview", href: "/studio", icon: LayoutDashboard, exact: true },
   { label: "Tenants", href: "/studio/tenants", icon: Building2 },
+  { label: "Analytics", href: "/studio/analytics", icon: BarChart3 },
   { label: "Billing", href: "/studio/billing", icon: CreditCard },
+  { label: "Onboarding", href: "/studio/onboarding-requests", icon: Inbox },
   { label: "Approvals", href: "/studio/approvals", icon: UserCheck },
   { label: "Feedback", href: "/studio/feedback", icon: MessageSquare },
   { label: "Settings", href: "/studio/settings", icon: Settings },

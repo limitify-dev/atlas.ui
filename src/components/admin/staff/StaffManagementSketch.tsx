@@ -7,7 +7,6 @@ import { api } from "@/lib/api";
 import {
   Plus,
   Upload,
-  Filter,
   ChevronRight,
   CheckCircle2,
   Eye,
@@ -17,19 +16,12 @@ import {
   Send,
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
-import SketchPill from "@/components/admin/common/SketchPill";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Status = "Active" | "On Leave" | "Probation";
-type PermRole =
-  | "Admin"
-  | "Academic"
-  | "Finance"
-  | "Library"
-  | "Medical"
-  | "Operations";
+type PermRole = "Admin" | "Academic" | "Finance";
 type AccessLevel = "full" | "read" | "none";
 type Module =
   | "Dashboard"
@@ -63,30 +55,11 @@ type StaffRow = {
   phone: string;
   joiningDate: string;
   status: Status;
-  gender: "Male" | "Female";
   staffRole: string;
   role: PermRole;
 };
 
-const MODULE_COLORS: Record<Module, string> = {
-  Dashboard: "#406AAF",
-  Students: "#427AB5",
-  Teachers: "#427AB5",
-  Staff: "#406AAF",
-  Finance: "#427AB5",
-  Library: "#406AAF",
-  Attendance: "#F7DD7D",
-  Reports: "#F7DD7D",
-  Settings: "#888",
-};
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const STATUS_TONE: Record<Status, "good" | "warn" | "neutral"> = {
-  Active: "good",
-  "On Leave": "warn",
-  Probation: "neutral",
-};
 
 // ─── Directory Tab ─────────────────────────────────────────────────────────────
 
@@ -111,29 +84,19 @@ const ROLES: Array<"All Roles" | PermRole> = [
   "Admin",
   "Academic",
   "Finance",
-  "Library",
-  "Medical",
-  "Operations",
 ];
-
-const STAFF_ROLE_OPTIONS = [
-  { value: "studies", label: "Studies" },
-  { value: "dos", label: "Director of Studies (DOS)" },
-  { value: "discipline", label: "Discipline" },
-  { value: "dm", label: "Disciplinary Master (DM)" },
-  { value: "finance", label: "Finance" },
-  { value: "bursar", label: "Bursar" },
-  { value: "custom", label: "Custom" },
-] as const;
 
 function normalizeStaffRoleValue(staffRole?: string): string {
   const normalized = (staffRole ?? "").trim().toLowerCase();
+  if (normalized === "admin") return "admin";
   if (normalized === "academic" || normalized === "studies") return "studies";
   if (normalized === "director of studies" || normalized === "dos")
     return "dos";
   if (normalized === "discipline" || normalized === "disciplinary")
     return "discipline";
   if (normalized === "dm" || normalized === "disciplinary master") return "dm";
+  if (normalized === "staff-academics" || normalized === "staff academics")
+    return "staff-academics";
   if (normalized === "finance") return "finance";
   if (normalized === "bursar") return "bursar";
   if (normalized === "custom") return "custom";
@@ -142,19 +105,17 @@ function normalizeStaffRoleValue(staffRole?: string): string {
 
 function mapStaffRoleToPermRole(staffRole?: string): PermRole {
   const normalized = normalizeStaffRoleValue(staffRole);
+  if (normalized === "admin") return "Admin";
   if (normalized === "finance" || normalized === "bursar") return "Finance";
-  if (normalized === "custom") return "Operations";
   return "Academic";
 }
 
 function DirectoryTab({
   staffList,
   isLoading,
-  onRoleChange,
 }: {
   staffList: StaffRow[];
   isLoading: boolean;
-  onRoleChange?: (staffId: string, staffRole: string) => Promise<void>;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -163,11 +124,6 @@ function DirectoryTab({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
-  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
-  const [roleMessage, setRoleMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
@@ -210,22 +166,6 @@ function DirectoryTab({
     setPage(1);
   }
 
-  async function handleRoleChange(staffId: string, nextRole: string) {
-    if (!onRoleChange) return;
-    setUpdatingRoleId(staffId);
-    setRoleMessage(null);
-    try {
-      await onRoleChange(staffId, nextRole);
-      setRoleMessage({ type: "success", text: "Staff role updated." });
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : "Unable to update staff role.";
-      setRoleMessage({ type: "error", text: message });
-    } finally {
-      setUpdatingRoleId(null);
-    }
-  }
-
   return (
     <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -238,7 +178,7 @@ function DirectoryTab({
       </div>
 
       {/* Filters */}
-      <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+      <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
         <input
           value={query}
           onChange={(e) => {
@@ -272,22 +212,7 @@ function DirectoryTab({
             <option key={o}>{o}</option>
           ))}
         </select>
-        <button className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-sm text-zinc-600 hover:bg-zinc-100 transition-colors">
-          <Filter size={14} /> More
-        </button>
       </div>
-
-      {roleMessage && (
-        <div
-          className={`mb-4 rounded-xl border px-3 py-2 text-sm ${
-            roleMessage.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-rose-200 bg-rose-50 text-rose-700"
-          }`}
-        >
-          {roleMessage.text}
-        </div>
-      )}
 
       {/* Bulk action bar */}
       {selectedIds.length > 0 && (
@@ -354,8 +279,6 @@ function DirectoryTab({
                     "Department",
                     "Email",
                     "Joining Date",
-                    "Role",
-                    "Status",
                     "",
                   ].map((col) => (
                     <th key={col} className="px-4 py-2.5 font-medium">
@@ -391,7 +314,7 @@ function DirectoryTab({
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-zinc-600 font-medium">
+                      <td className="px-4 py-3 text-zinc-600 font-medium capitalize">
                         {s.jobTitle}
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
@@ -402,27 +325,6 @@ function DirectoryTab({
                       </td>
                       <td className="px-4 py-3 text-zinc-500">
                         {s.joiningDate}
-                      </td>
-                      <td className="px-4 py-3">
-                        <select
-                          value={normalizeStaffRoleValue(s.staffRole)}
-                          onChange={(e) => {
-                            void handleRoleChange(s.id, e.target.value);
-                          }}
-                          disabled={updatingRoleId === s.id}
-                          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-600 outline-none focus:border-[#406AAF] disabled:opacity-60"
-                        >
-                          {STAFF_ROLE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-4 py-3">
-                        <SketchPill tone={STATUS_TONE[s.status]}>
-                          {s.status}
-                        </SketchPill>
                       </td>
                       <td className="px-4 py-3">
                         <button
@@ -527,45 +429,6 @@ const ROLE_PERMISSIONS: Record<PermRole, RoleConfig> = {
     Reports: "read",
     Settings: "none",
   },
-  Library: {
-    color: "#7C3AED",
-    description: "Manages books and library transactions.",
-    Dashboard: "read",
-    Students: "read",
-    Teachers: "none",
-    Staff: "none",
-    Finance: "none",
-    Library: "full",
-    Attendance: "none",
-    Reports: "none",
-    Settings: "none",
-  },
-  Medical: {
-    color: "#B45309",
-    description: "Access to student health and attendance.",
-    Dashboard: "read",
-    Students: "read",
-    Teachers: "none",
-    Staff: "none",
-    Finance: "none",
-    Library: "none",
-    Attendance: "read",
-    Reports: "none",
-    Settings: "none",
-  },
-  Operations: {
-    color: "#6B7280",
-    description: "Operational and facilities access.",
-    Dashboard: "read",
-    Students: "none",
-    Teachers: "none",
-    Staff: "none",
-    Finance: "none",
-    Library: "none",
-    Attendance: "none",
-    Reports: "none",
-    Settings: "none",
-  },
 };
 
 const PERM_ROLES = Object.keys(ROLE_PERMISSIONS) as PermRole[];
@@ -640,10 +503,7 @@ function PermissionsTab({ staffList }: { staffList: StaffRow[] }) {
                 >
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2">
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: conf.color }}
-                      />
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-zinc-400" />
                       <div>
                         <p className="font-semibold text-[#1A1020] text-xs">
                           {roleName}
@@ -663,13 +523,7 @@ function PermissionsTab({ staffList }: { staffList: StaffRow[] }) {
                     </td>
                   ))}
                   <td className="px-4 py-4">
-                    <span
-                      className="inline-flex rounded-full px-2.5 py-1 body-font text-xs font-medium"
-                      style={{
-                        backgroundColor: `${conf.color}18`,
-                        color: conf.color,
-                      }}
-                    >
+                    <span className="body-font inline-flex rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600">
                       {count}
                     </span>
                   </td>
@@ -793,7 +647,6 @@ function AuditLogTab() {
               </thead>
               <tbody>
                 {filtered.map((entry, i) => {
-                  const moduleColor = MODULE_COLORS[entry.module as Module];
                   return (
                     <tr
                       key={i}
@@ -804,7 +657,7 @@ function AuditLogTab() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-white">
+                          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
                             <UserRound size={11} strokeWidth={2.2} />
                           </div>
                           <span className="font-medium text-[#1A1020]">
@@ -816,13 +669,7 @@ function AuditLogTab() {
                         {entry.action}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className="inline-flex rounded-full px-2.5 py-1 body-font text-xs font-medium"
-                          style={{
-                            backgroundColor: `${moduleColor}18`,
-                            color: moduleColor,
-                          }}
-                        >
+                        <span className="body-font inline-flex rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600">
                           {entry.module}
                         </span>
                       </td>
@@ -874,6 +721,12 @@ const STAFF_ROLES: Array<{
     desc: "Discipline management and case review",
   },
   {
+    value: "staff-academics",
+    label: "Staff (Academics)",
+    permissionRole: "Academic",
+    desc: "Attendance, permissions and conduct points",
+  },
+  {
     value: "finance",
     label: "Finance",
     permissionRole: "Finance",
@@ -888,8 +741,8 @@ const STAFF_ROLES: Array<{
   {
     value: "custom",
     label: "Custom",
-    permissionRole: "Operations",
-    desc: "Custom role with manual access",
+    permissionRole: "Academic",
+    desc: "Custom academic staff role",
   },
 ];
 
@@ -1190,7 +1043,7 @@ function RegisterDrawer({
 
 // ─── Page Shell ───────────────────────────────────────────────────────────────
 
-const TABS = ["Directory", "Permissions", "Audit Log"] as const;
+const TABS = ["Directory", "Permissions"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function StaffManagementSketch() {
@@ -1241,14 +1094,17 @@ export default function StaffManagementSketch() {
       email: s.user?.email || "—",
       phone: s.user?.phone || "—",
       joiningDate: s.joiningDate
-        ? new Date(s.joiningDate).toLocaleDateString()
+        ? new Date(s.joiningDate).toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })
         : "—",
       status: (s.user?.status === "ACTIVE"
         ? "Active"
         : s.user?.status === "ON_LEAVE"
           ? "On Leave"
           : "Active") as Status,
-      gender: "Male" as "Male" | "Female", // Staff model has no gender field
       staffRole: s.staffRole ?? "operations",
       role: mapStaffRoleToPermRole(s.staffRole),
     }));
@@ -1257,22 +1113,27 @@ export default function StaffManagementSketch() {
   // Use API data when available, fall back to empty for display
   const displayStaff = staffRows.length > 0 ? staffRows : [];
 
-  const totalMale = displayStaff.filter((s) => s.gender === "Male").length;
-  const totalFemale = displayStaff.filter((s) => s.gender === "Female").length;
-  const malePct =
+  const activeStaff = displayStaff.filter((staff) => staff.status === "Active").length;
+  const onLeaveStaff = displayStaff.filter((staff) => staff.status === "On Leave").length;
+  const departmentCount = new Set(
+    displayStaff
+      .map((staff) => staff.department)
+      .filter((department) => department && department !== "—"),
+  ).size;
+  const activePct =
     displayStaff.length > 0
-      ? Math.round((totalMale / displayStaff.length) * 100)
+      ? Math.round((activeStaff / displayStaff.length) * 100)
       : 0;
-  const femalePct = 100 - malePct;
 
   return (
     <div className="p-4 sm:p-6 space-y-5">
+      {/* Page header */}
       <AcademicsSectionHeader
-        title="Staff Management"
-        subtitle="Manage staff profiles and directory operations. Use the filters to find specific staff members"
+        title="Staff"
+        subtitle={`People, roles, and system access across ${departmentCount} department${departmentCount === 1 ? "" : "s"}.`}
         breadcrumbs={["Dashboard", "Staff"]}
       />
-      {/* Page header */}
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-5">
           <div>
@@ -1287,30 +1148,28 @@ export default function StaffManagementSketch() {
           <div className="space-y-1.5">
             <div className="flex items-center gap-4 body-font text-xs">
               <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#406AAF]" />
-                <span className="text-zinc-500">Male</span>
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="text-zinc-500">Active</span>
                 <span className="font-semibold text-[#1A1020]">
-                  {totalMale}
+                  {activeStaff}
                 </span>
                 <span className="text-zinc-300">·</span>
-                <span className="text-zinc-400">{malePct}%</span>
+                <span className="text-zinc-400">{activePct}%</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#F7DD7D]" />
-                <span className="text-zinc-500">Female</span>
+                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                <span className="text-zinc-500">On Leave</span>
                 <span className="font-semibold text-[#1A1020]">
-                  {totalFemale}
+                  {onLeaveStaff}
                 </span>
-                <span className="text-zinc-300">·</span>
-                <span className="text-zinc-400">{femalePct}%</span>
               </div>
             </div>
             <div className="flex h-1.5 w-40 overflow-hidden rounded-full bg-zinc-100">
               <div
-                className="h-full bg-[#406AAF]"
-                style={{ width: `${malePct}%` }}
+                className="h-full rounded-l-full bg-emerald-500"
+                style={{ width: `${activePct}%` }}
               />
-              <div className="h-full flex-1 bg-[#F7DD7D]" />
+              <div className="h-full flex-1 rounded-r-full bg-amber-400" />
             </div>
           </div>
         </div>
@@ -1328,16 +1187,15 @@ export default function StaffManagementSketch() {
         </div>
       </div>
 
-      {/* Tab bar */}
-      <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-200/70 rounded-2xl p-1 w-fit">
+      <div className="flex items-center gap-6 border-b border-zinc-200">
         {TABS.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`whitespace-nowrap px-4 py-2 rounded-xl text-sm font-medium body-font transition-all ${
+            className={`body-font -mb-px whitespace-nowrap border-b-2 px-0 py-2.5 text-sm font-medium transition-colors ${
               activeTab === tab
-                ? "bg-white text-[#1A1020] shadow-sm"
-                : "text-zinc-400 hover:text-zinc-600"
+                ? "border-[#1A1020] text-[#1A1020]"
+                : "border-transparent text-zinc-400 hover:text-zinc-700"
             }`}
           >
             {tab}
@@ -1346,19 +1204,12 @@ export default function StaffManagementSketch() {
       </div>
 
       {activeTab === "Directory" && (
-        <DirectoryTab
-          staffList={displayStaff}
-          isLoading={isLoading}
-          onRoleChange={async (staffId, nextRole) => {
-            await api.patch(`/staff/${staffId}`, { staffRole: nextRole });
-            await refreshStaff();
-          }}
-        />
+        <DirectoryTab staffList={displayStaff} isLoading={isLoading} />
       )}
       {activeTab === "Permissions" && (
         <PermissionsTab staffList={displayStaff} />
       )}
-      {activeTab === "Audit Log" && <AuditLogTab />}
+
 
       {showRegister && (
         <RegisterDrawer

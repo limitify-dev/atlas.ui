@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import SketchPill from "@/components/admin/common/SketchPill";
 import { api } from "@/lib/api";
@@ -84,7 +84,6 @@ function AttendanceTab({ studentId }: { studentId: string }) {
   const [period, setPeriod] = useState("month");
 
   useEffect(() => {
-    setLoading(true);
     api
       .get<AttendanceAnalytics>(`/attendance/analytics/student/${studentId}`, { period })
       .then((r) => setData(r.data))
@@ -182,6 +181,8 @@ interface StudentGrade {
   term: string;
   percentage: number;
   comment?: string;
+  createdAt?: string;
+  updatedAt?: string;
   subject: { name: string; code: string };
 }
 
@@ -191,6 +192,7 @@ interface ReportCard {
   id: string;
   term: string;
   academicYear?: string;
+  grade?: string;
   overallGrade?: string;
   overallScore?: number;
   rank?: number;
@@ -198,88 +200,232 @@ interface ReportCard {
   remarks?: string;
   status: string;
   publishedAt?: string;
-  metadata?: Record<string, any>;
+  fileUrl?: string;
+  fileName?: string;
+  metadata?: Record<string, unknown>;
 }
 
 function AcademicTab({ studentId }: { studentId: string }) {
   const [cards, setCards] = useState<ReportCard[]>([]);
+  const [grades, setGrades] = useState<StudentGrade[]>([]);
   const [loading, setLoading] = useState(true);
+  const [termFilter, setTermFilter] = useState("All terms");
 
   useEffect(() => {
-    api
-      .get<ReportCard[]>("/academics/report-cards", { studentId })
-      .then((r) => setCards(r.data ?? []))
-      .catch(() => setCards([]))
+    Promise.all([
+      api
+        .get<ReportCard[]>("/academics/report-cards", { studentId })
+        .then((response) => response.data ?? [])
+        .catch(() => []),
+      api
+        .get<StudentGrade[]>("/academics/grades", { studentId })
+        .then((response) => response.data ?? [])
+        .catch(() => []),
+    ])
+      .then(([reportCards, studentGrades]) => {
+        setCards(reportCards);
+        setGrades(studentGrades);
+      })
       .finally(() => setLoading(false));
   }, [studentId]);
 
-  if (loading) return <div className="py-10 text-center"><p className="body-font text-sm text-zinc-400">Loading…</p></div>;
-  if (cards.length === 0) return <EmptyState msg="No report cards on file for this student." />;
+  const terms = useMemo(
+    () =>
+      Array.from(new Set([...grades.map((grade) => grade.term), ...cards.map((card) => card.term)]))
+        .filter(Boolean)
+        .sort((a, b) => b.localeCompare(a)),
+    [cards, grades],
+  );
+  const visibleGrades =
+    termFilter === "All terms" ? grades : grades.filter((grade) => grade.term === termFilter);
+  const published = cards.filter((card) => card.status === "PUBLISHED");
+  const latest = published[0] ?? cards[0] ?? null;
+  const latestGradeTerm = grades[0]?.term ?? "";
+  const latestTermGrades = grades.filter((grade) => grade.term === latestGradeTerm);
+  const latestAverage =
+    latestTermGrades.length > 0
+      ? latestTermGrades.reduce((sum, grade) => sum + grade.percentage, 0) /
+        latestTermGrades.length
+      : null;
 
-  const published = cards.filter((c) => c.status === "PUBLISHED");
-  const latest = published[0];
+  if (loading) {
+    return (
+      <div className="py-10 text-center">
+        <p className="body-font text-sm text-zinc-400">Loading…</p>
+      </div>
+    );
+  }
+  if (cards.length === 0 && grades.length === 0) {
+    return <EmptyState msg="No subject grades or report cards are on file for this student." />;
+  }
+
+  const reportGrade = (card: ReportCard) => card.overallGrade ?? card.grade ?? "—";
 
   return (
     <div className="space-y-4">
-      {/* Latest summary */}
-      {latest && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Overall Grade" value={latest.overallGrade ?? "—"} sub={latest.term} />
-          <StatCard
-            label="Overall Score"
-            value={latest.overallScore != null ? `${latest.overallScore}%` : "—"}
-            color="#F7DD7D"
-          />
-          <StatCard
-            label="Class Rank"
-            value={latest.rank != null ? `${latest.rank}${latest.totalStudents ? ` / ${latest.totalStudents}` : ""}` : "—"}
-            color="#406AAF"
-          />
-          <StatCard label="Academic Year" value={latest.academicYear ?? "—"} color="#8B5CF6" />
-        </div>
-      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {latest ? (
+          <>
+            <StatCard label="Overall Grade" value={reportGrade(latest)} sub={latest.term} />
+            <StatCard
+              label="Overall Score"
+              value={latest.overallScore != null ? `${latest.overallScore}%` : "—"}
+              color="#F7DD7D"
+            />
+            <StatCard
+              label="Class Rank"
+              value={
+                latest.rank != null
+                  ? `${latest.rank}${latest.totalStudents ? ` / ${latest.totalStudents}` : ""}`
+                  : "—"
+              }
+              color="#406AAF"
+            />
+            <StatCard label="Academic Year" value={latest.academicYear ?? "—"} color="#8B5CF6" />
+          </>
+        ) : (
+          <>
+            <StatCard
+              label="Latest Average"
+              value={latestAverage != null ? `${latestAverage.toFixed(1)}%` : "—"}
+              sub={latestGradeTerm || undefined}
+            />
+            <StatCard label="Subjects Graded" value={String(latestTermGrades.length)} />
+          </>
+        )}
+      </div>
 
-      {/* All report cards */}
-      <div className="rounded-2xl bg-white border border-zinc-200/70 p-4 sm:p-5">
-        <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020] mb-4">Report Cards</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full body-font text-sm" style={{ minWidth: "520px" }}>
-            <thead>
-              <tr className="text-left text-zinc-400">
-                {["Term", "Academic Year", "Grade", "Score", "Rank", "Status"].map((col) => (
-                  <th key={col} className="px-4 py-2.5 font-medium">{col}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {cards.map((c) => (
-                <tr key={c.id} className="border-t border-zinc-100 text-[#1A1020]">
-                  <td className="px-4 py-3 font-medium">{c.term}</td>
-                  <td className="px-4 py-3 text-zinc-500">{c.academicYear ?? "—"}</td>
-                  <td className="px-4 py-3">{c.overallGrade ?? "—"}</td>
-                  <td className="px-4 py-3">{c.overallScore != null ? `${c.overallScore}%` : "—"}</td>
-                  <td className="px-4 py-3">
-                    {c.rank != null ? `${c.rank}${c.totalStudents ? ` / ${c.totalStudents}` : ""}` : "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <SketchPill tone={c.status === "PUBLISHED" ? "good" : "warn"}>
-                      {c.status.charAt(0) + c.status.slice(1).toLowerCase()}
-                    </SketchPill>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">
+              Subject Grades
+            </h3>
+            <p className="body-font mt-0.5 text-xs text-zinc-400">
+              {visibleGrades.length} result{visibleGrades.length === 1 ? "" : "s"}
+              {latestAverage != null && latestGradeTerm
+                ? ` · Latest average ${latestAverage.toFixed(1)}% in ${latestGradeTerm}`
+                : ""}
+            </p>
+          </div>
+          {terms.length > 1 && (
+            <Select
+              options={["All terms", ...terms]}
+              value={termFilter}
+              onChange={setTermFilter}
+            />
+          )}
         </div>
-        {cards[0]?.remarks && (
-          <p className="mt-3 body-font text-xs text-zinc-400 italic">"{cards[0].remarks}"</p>
+
+        {visibleGrades.length === 0 ? (
+          <EmptyState msg="No subject grades for this term." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full body-font text-sm" style={{ minWidth: "680px" }}>
+              <thead>
+                <tr className="text-left text-zinc-400">
+                  {["Subject", "Term", "Score", "Grade", "Teacher Comment"].map((column) => (
+                    <th key={column} className="px-4 py-2.5 font-medium">
+                      {column}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleGrades.map((grade) => (
+                  <tr key={grade.id} className="border-t border-zinc-100 text-[#1A1020]">
+                    <td className="px-4 py-3 font-medium">
+                      {grade.subject.name}
+                      {grade.subject.code ? (
+                        <span className="ml-2 text-xs font-normal text-zinc-400">
+                          {grade.subject.code}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-500">{grade.term}</td>
+                    <td className="px-4 py-3 font-semibold">{grade.percentage.toFixed(1)}%</td>
+                    <td className="px-4 py-3">
+                      <span style={{ color: gradeColor(grade.percentage) }}>
+                        {gradeLabel(grade.percentage)}
+                      </span>
+                    </td>
+                    <td className="max-w-xs px-4 py-3 text-zinc-500">
+                      {grade.comment || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-5">
+        <h3 className="atlas-font text-md mb-4 font-black tracking-tight text-[#1A1020]">
+          Report Cards
+        </h3>
+        {cards.length === 0 ? (
+          <EmptyState msg="No report cards on file for this student." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full body-font text-sm" style={{ minWidth: "860px" }}>
+              <thead>
+                <tr className="text-left text-zinc-400">
+                  {["Term", "Academic Year", "Grade", "Score", "Rank", "Status", "Remarks", "File"].map(
+                    (column) => (
+                      <th key={column} className="px-4 py-2.5 font-medium">
+                        {column}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {cards.map((card) => (
+                  <tr key={card.id} className="border-t border-zinc-100 text-[#1A1020]">
+                    <td className="px-4 py-3 font-medium">{card.term}</td>
+                    <td className="px-4 py-3 text-zinc-500">{card.academicYear ?? "—"}</td>
+                    <td className="px-4 py-3">{reportGrade(card)}</td>
+                    <td className="px-4 py-3">
+                      {card.overallScore != null ? `${card.overallScore}%` : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      {card.rank != null
+                        ? `${card.rank}${card.totalStudents ? ` / ${card.totalStudents}` : ""}`
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <SketchPill tone={card.status === "PUBLISHED" ? "good" : "warn"}>
+                        {card.status.charAt(0) + card.status.slice(1).toLowerCase()}
+                      </SketchPill>
+                    </td>
+                    <td className="max-w-xs px-4 py-3 text-zinc-500">{card.remarks || "—"}</td>
+                    <td className="px-4 py-3">
+                      {card.fileUrl ? (
+                        <a
+                          href={card.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-[#406AAF] hover:underline"
+                        >
+                          {card.fileName || "Open PDF"}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-// ── overview ──────────────────────────────────────────────────────────────────
+// ── overview
 
 function gradeLabel(pct: number) {
   if (pct >= 90) return "A+";
@@ -378,7 +524,7 @@ function OverviewTab({ studentId }: { studentId: string }) {
       {/* Attendance breakdown */}
       {att && (
         <div className="rounded-xl bg-white border border-zinc-200/70 p-4">
-          <p className="atlas-font text-sm font-black text-[#1A1020] mb-3">This Month's Attendance</p>
+          <p className="atlas-font text-sm font-black text-[#1A1020] mb-3">This Month&apos;s Attendance</p>
           <div className="flex gap-6 flex-wrap">
             {[
               { label: "Present", value: att.presentDays, color: "#10B981" },
@@ -407,7 +553,11 @@ function OverviewTab({ studentId }: { studentId: string }) {
 const TABS = ["Overview", "Attendance", "Academic"] as const;
 type Tab = (typeof TABS)[number];
 
-export default function StudentsSectionSketch({ student }: { student?: any }) {
+export default function StudentsSectionSketch({
+  student,
+}: {
+  student?: { id?: string };
+}) {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
 
   if (!student?.id) return null;

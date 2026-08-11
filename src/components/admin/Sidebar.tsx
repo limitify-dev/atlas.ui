@@ -10,17 +10,16 @@ import {
   Briefcase,
   School,
   DollarSign,
-  Truck,
   MessageSquare,
   Settings,
   Crown,
   LogOut,
   ChevronLeft,
   ChevronRight,
-  LibraryBig,
   CalendarClock,
   ClipboardList,
   ClipboardCheck,
+  UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
@@ -74,6 +73,12 @@ const ALL_NAV_GROUPS: NavGroup[] = [
         href: "/staff",
         icon: Briefcase,
         roles: ["SUPER_ADMIN", "ADMIN"],
+      },
+      {
+        label: "Parents",
+        href: "/parents",
+        icon: UsersRound,
+        roles: ["SUPER_ADMIN", "ADMIN", "STAFF"],
       },
     ],
   },

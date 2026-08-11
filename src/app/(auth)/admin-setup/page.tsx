@@ -17,7 +17,7 @@ interface InvitePreview {
   brandColor?: string | null;
 }
 
-type Step = 'loading' | 'error' | 'form' | 'done';
+type Step = 'loading' | 'error' | 'form' | 'done' | 'pending-approval';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '/api/atlas';
 
@@ -83,6 +83,10 @@ function AdminSetupContent() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message ?? 'Setup failed.');
+      if (data.pendingApproval) {
+        setStep('pending-approval');
+        return;
+      }
       setStep('done');
       const home = data.user ? resolveHomePath(data.user as AuthUser) : '/dashboard';
       setTimeout(() => router.replace(home), 1500);
@@ -224,6 +228,20 @@ function AdminSetupContent() {
             <CheckCircle2 size={40} className="text-emerald-400 mx-auto mb-4" />
             <p className="atlas-font text-xl font-semibold text-white mb-2">Account created!</p>
             <p className="body-font text-sm text-[#5A7394]">Redirecting to your dashboard…</p>
+          </div>
+        )}
+
+        {/* Pending platform approval */}
+        {step === 'pending-approval' && (
+          <div className="bg-[#0F1C2E] border border-white/8 rounded-2xl p-10 text-center">
+            <div className="h-10 w-10 rounded-full bg-amber-400/10 border border-amber-400/20 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={20} className="text-amber-400" />
+            </div>
+            <p className="atlas-font text-xl font-semibold text-white mb-2">Account created</p>
+            <p className="body-font text-sm text-[#5A7394]">
+              Your account is pending platform approval. You&apos;ll be able to sign in once an
+              administrator approves your access.
+            </p>
           </div>
         )}
       </div>

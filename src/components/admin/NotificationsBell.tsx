@@ -3,11 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 import {
+  dismissNotification,
   getMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   type AppNotification,
 } from "@/lib/notifications";
+
+// Auto-cleanup thresholds so notifications don't pile up in the dashboard.
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+// Read notifications are cleared a little while AFTER being read (not instantly),
+// so a just-read item is still visible for a bit before it disappears.
+const READ_GRACE_MS = 2 * 24 * 60 * 60 * 1000;
+
+// A notification is auto-dismissed (deleted server-side) when it is older than
+// 7 days, or it has been read for longer than the grace period.
+function shouldAutoDismiss(n: AppNotification): boolean {
+  const created = new Date(n.createdAt).getTime();
+  if (Number.isNaN(created)) return false;
+  if (Date.now() - created > SEVEN_DAYS_MS) return true;
+  if (n.isRead) {
+    const readRef = n.readAt ? new Date(n.readAt).getTime() : created;
+    if (!Number.isNaN(readRef) && Date.now() - readRef > READ_GRACE_MS) return true;
+  }
+  return false;
+}
 
 function timeAgo(iso: string): string {
   const then = new Date(iso).getTime();
@@ -29,10 +49,19 @@ export default function NotificationsBell() {
 
   function load() {
     setLoading(true);
-    getMyNotifications(20)
-      .then((res) => {
-        setItems(res.notifications);
-        setUnread(res.unreadCount);
+    // Fetch a wider window so cleanup can chip away at any backlog, not just
+    // the top 20 shown in the dropdown.
+    getMyNotifications(100)
+      .then(async (res) => {
+        const stale = res.notifications.filter(shouldAutoDismiss);
+        if (stale.length > 0) {
+          // Delete them server-side so they don't come back on the next poll.
+          await Promise.allSettled(stale.map((n) => dismissNotification(n.id)));
+        }
+        const remaining = res.notifications.filter((n) => !shouldAutoDismiss(n));
+        const dismissedUnread = stale.filter((n) => !n.isRead).length;
+        setItems(remaining.slice(0, 20));
+        setUnread(Math.max(0, res.unreadCount - dismissedUnread));
       })
       .catch(() => {
         setItems([]);

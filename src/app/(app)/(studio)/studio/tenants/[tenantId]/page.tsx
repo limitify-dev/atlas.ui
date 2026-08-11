@@ -6,8 +6,10 @@ import {
   ArrowLeft, Building2, Users, CreditCard,
   CheckCircle2, XCircle, Package, Mail, Phone,
   AlertTriangle, Pencil, X, Save, Upload, Plus, Send, Ban, RotateCcw, Trash2,
+  CalendarDays, Clock3, Globe2,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import TenantBillingPanel from "@/components/studio/TenantBillingPanel";
 
 interface Tenant {
   id: string;
@@ -19,7 +21,17 @@ interface Tenant {
   phone?: string;
   domain?: string;
   timezone?: string;
+  settings?: {
+    attendance?: {
+      startTime?: string;
+      endTime?: string;
+      schoolDays?: number[];
+    };
+  };
   status: string;
+  subscriptionStatus?: string | null;
+  suspendedManually?: boolean;
+  suspensionReason?: string | null;
   createdAt: string;
   _count?: { users: number; teachers: number; grades: number; sections: number };
   studioSubscription?: {
@@ -35,11 +47,12 @@ interface User {
 }
 
 const SUB_STATUS: Record<string, { label: string; bg: string; text: string }> = {
-  TRIAL:     { label: "Trial",     bg: "bg-blue-50",    text: "text-blue-700" },
-  ACTIVE:    { label: "Active",    bg: "bg-emerald-50", text: "text-emerald-700" },
-  EXPIRED:   { label: "Expired",   bg: "bg-rose-50",    text: "text-rose-700" },
-  SUSPENDED: { label: "Suspended", bg: "bg-amber-50",   text: "text-amber-700" },
-  CANCELLED: { label: "Cancelled", bg: "bg-zinc-100",   text: "text-zinc-500" },
+  TRIAL:         { label: "Trial",         bg: "bg-blue-50",    text: "text-blue-700" },
+  ACTIVE:        { label: "Active",        bg: "bg-emerald-50", text: "text-emerald-700" },
+  EXPIRING_SOON: { label: "Expiring Soon", bg: "bg-amber-50",   text: "text-amber-700" },
+  EXPIRED:       { label: "Expired",       bg: "bg-rose-50",    text: "text-rose-700" },
+  SUSPENDED:     { label: "Suspended",     bg: "bg-zinc-100",   text: "text-zinc-500" },
+  CANCELLED:     { label: "Cancelled",     bg: "bg-zinc-100",   text: "text-zinc-500" },
 };
 
 const TENANT_STATUS: Record<string, { bg: string; text: string }> = {
@@ -77,6 +90,9 @@ interface EditState {
   brandColor: string;
   domain: string;
   tenantStatus: string;
+  attendanceStartTime: string;
+  attendanceEndTime: string;
+  schoolDays: number[];
   // subscription
   subPlan: string;
   subStatus: string;
@@ -127,6 +143,9 @@ export default function TenantDetailPage() {
       brandColor: tenant.brandColor ?? "",
       domain: tenant.domain ?? "",
       tenantStatus: tenant.status,
+      attendanceStartTime: tenant.settings?.attendance?.startTime ?? "08:00",
+      attendanceEndTime: tenant.settings?.attendance?.endTime ?? "17:00",
+      schoolDays: tenant.settings?.attendance?.schoolDays ?? [1, 2, 3, 4, 5],
       subPlan: sub?.plan ?? "BASIC",
       subStatus: sub?.status ?? "TRIAL",
       subEndDate: toDateInput(sub?.endDate),
@@ -140,6 +159,15 @@ export default function TenantDetailPage() {
 
   async function handleSave() {
     if (!tenant || !editState) return;
+    if (
+      editState.attendanceStartTime >= editState.attendanceEndTime ||
+      editState.schoolDays.length === 0
+    ) {
+      setSaveError(
+        "Choose at least one school day and an end time after the start time.",
+      );
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -162,6 +190,11 @@ export default function TenantDetailPage() {
           status: editState.subStatus || undefined,
           endDate: editState.subEndDate || undefined,
           notes: editState.subNotes,
+        }),
+        api.patch(`/studio/tenants/${tenant.id}/attendance-settings`, {
+          startTime: editState.attendanceStartTime,
+          endTime: editState.attendanceEndTime,
+          schoolDays: editState.schoolDays,
         }),
       ]);
       setEditOpen(false);
@@ -233,7 +266,7 @@ export default function TenantDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-4xl space-y-4 animate-pulse">
+      <div className="max-w-4xl mx-auto space-y-4 animate-pulse">
         <div className="h-8 w-48 bg-zinc-100 rounded-lg" />
         <div className="h-28 bg-zinc-100 rounded-xl" />
         <div className="grid grid-cols-4 gap-3">
@@ -251,15 +284,26 @@ export default function TenantDetailPage() {
   const subPlan = sub?.plan;
   const subStartDate = sub?.startDate;
   const subEndDate = sub?.endDate;
-  const subSt = SUB_STATUS[sub?.status ?? ""] ?? SUB_STATUS.TRIAL;
+  // A manual suspension is a deliberate lockout and must always be visible
+  // here, regardless of the plan/status set below — otherwise this badge
+  // could read "Active" for a tenant that's actually blocked. Otherwise,
+  // reflect exactly what's set on StudioSubscription (what admins directly
+  // edit), not the background computed engine.
+  const effectiveSubStatus = tenant.suspendedManually ? "SUSPENDED" : sub?.status;
+  const subSt = SUB_STATUS[effectiveSubStatus ?? ""] ?? SUB_STATUS.TRIAL;
   const tenantSt = TENANT_STATUS[tenant.status] ?? TENANT_STATUS.TRIAL;
   const remaining = daysLeft(subEndDate ?? undefined);
   const modules = tenant.tenantModules ?? [];
   const invites = tenant.adminInvites ?? [];
+  const admins = users.filter((u) => u.role === "ADMIN");
+  const attendanceSchedule = tenant.settings?.attendance;
+  const attendanceConfigured = Boolean(
+    attendanceSchedule?.startTime && attendanceSchedule?.endTime,
+  );
 
   return (
     <>
-      <div className="max-w-4xl space-y-5">
+      <div className="max-w-4xl mx-auto space-y-5">
 
         {/* Back */}
         <a href="/studio/tenants" className="inline-flex items-center gap-1.5 body-font text-xs text-zinc-400 hover:text-zinc-700 transition-colors">
@@ -337,92 +381,95 @@ export default function TenantDetailPage() {
           })}
         </div>
 
-        {/* Subscription */}
-        <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100">
+        {/* School operating schedule */}
+        <div className="overflow-hidden rounded-xl border border-zinc-100 bg-white">
+          <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
             <div className="flex items-center gap-2">
-              <CreditCard size={13} className="text-zinc-300" />
-              <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">Subscription</span>
+              <Clock3 size={13} className="text-[#427AB5]" />
+              <span className="body-font text-xs font-semibold uppercase tracking-wider text-zinc-600">
+                School Day
+              </span>
             </div>
-            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${subSt.bg} ${subSt.text}`}>
-              {subSt.label}
+            <span
+              className={`rounded-full px-2 py-1 body-font text-[10px] font-semibold ${
+                attendanceConfigured
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-700"
+              }`}
+            >
+              {attendanceConfigured ? "Configured" : "Setup required"}
             </span>
           </div>
-          {subPlan ? (
-            <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div>
-                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Plan</p>
-                <p className="body-font text-sm font-semibold text-[#1A1020]">{subPlan}</p>
-              </div>
-              <div>
-                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Started</p>
-                <p className="body-font text-sm text-zinc-600">{fmt(subStartDate)}</p>
-              </div>
-              <div>
-                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Expires</p>
-                <p className="body-font text-sm text-zinc-600">{fmt(subEndDate)}</p>
-              </div>
-              <div>
-                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Remaining</p>
-                {remaining === null ? (
-                  <p className="body-font text-sm text-zinc-400">—</p>
-                ) : remaining < 0 ? (
-                  <p className="body-font text-sm font-semibold text-rose-600 flex items-center gap-1">
-                    <AlertTriangle size={11} /> Expired
-                  </p>
-                ) : remaining <= 7 ? (
-                  <p className="body-font text-sm font-semibold text-amber-600">{remaining}d left</p>
-                ) : (
-                  <p className="body-font text-sm text-zinc-600">{remaining}d left</p>
-                )}
-              </div>
+          <div className="grid gap-5 px-5 py-4 sm:grid-cols-[1fr_1fr_1.4fr]">
+            <div>
+              <p className="body-font text-[10px] uppercase tracking-wide text-zinc-400">
+                Starts
+              </p>
+              <p className="mt-1 atlas-font text-xl font-black text-[#1A1020]">
+                {attendanceSchedule?.startTime ?? "—"}
+              </p>
             </div>
-          ) : (
-            <p className="px-5 py-4 body-font text-sm text-zinc-400">No subscription found.</p>
-          )}
-        </div>
-
-        {/* Modules */}
-        {modules.length > 0 && (
-          <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
-            <div className="flex items-center gap-2 px-5 py-3.5 border-b border-zinc-100">
-              <Package size={13} className="text-zinc-300" />
-              <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">Modules</span>
+            <div>
+              <p className="body-font text-[10px] uppercase tracking-wide text-zinc-400">
+                Ends
+              </p>
+              <p className="mt-1 atlas-font text-xl font-black text-[#1A1020]">
+                {attendanceSchedule?.endTime ?? "—"}
+              </p>
             </div>
-            <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {modules.map(({ enabled, module: mod }) => (
-                <div key={mod.key} className={`flex items-center gap-2 rounded-lg px-3 py-2 ${enabled ? "bg-zinc-50" : "bg-zinc-50/40"}`}>
-                  {enabled
-                    ? <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    : <XCircle size={12} className="text-zinc-300 shrink-0" />
-                  }
-                  <span className={`body-font text-xs ${enabled ? "text-zinc-700 font-medium" : "text-zinc-400"}`}>
-                    {mod.name}
-                  </span>
-                  {mod.isCore && (
-                    <span className="ml-auto body-font text-[9px] text-zinc-400 font-medium">core</span>
-                  )}
-                </div>
-              ))}
+            <div>
+              <p className="flex items-center gap-1 body-font text-[10px] uppercase tracking-wide text-zinc-400">
+                <Globe2 size={9} /> {tenant.timezone ?? "UTC"}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {[
+                  [1, "Mon"],
+                  [2, "Tue"],
+                  [3, "Wed"],
+                  [4, "Thu"],
+                  [5, "Fri"],
+                  [6, "Sat"],
+                  [0, "Sun"],
+                ].map(([value, label]) => {
+                  const active = (
+                    attendanceSchedule?.schoolDays ?? []
+                  ).includes(Number(value));
+                  return (
+                    <span
+                      key={value}
+                      className={`rounded-md px-2 py-1 body-font text-[9px] font-semibold ${
+                        active
+                          ? "bg-[#427AB5]/10 text-[#427AB5]"
+                          : "bg-zinc-50 text-zinc-300"
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        )}
+        </div>
 
-        {/* Users */}
+        {/* Admin Access: accounts + invites */}
+        <p className="body-font text-[10px] font-semibold text-zinc-400 uppercase tracking-wider px-1">Admin Access</p>
+
+        {/* Admin Accounts */}
         <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100">
             <div className="flex items-center gap-2">
               <Users size={13} className="text-zinc-300" />
               <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">
-                Users <span className="text-zinc-300 font-normal">({users.length})</span>
+                Admin Accounts <span className="text-zinc-300 font-normal">({admins.length})</span>
               </span>
             </div>
           </div>
-          {users.length === 0 ? (
-            <p className="px-5 py-4 body-font text-sm text-zinc-400">No users yet.</p>
+          {admins.length === 0 ? (
+            <p className="px-5 py-4 body-font text-sm text-zinc-400">No admin accounts yet.</p>
           ) : (
             <ul>
-              {users.slice(0, 10).map((u, i) => (
+              {admins.map((u, i) => (
                 <li key={u.id} className={`flex items-center gap-3 px-5 py-3 ${i > 0 ? "border-t border-zinc-50" : ""}`}>
                   <div className="h-7 w-7 rounded-full bg-zinc-100 flex items-center justify-center shrink-0">
                     {u.avatar
@@ -434,31 +481,21 @@ export default function TenantDetailPage() {
                     <p className="body-font text-xs font-semibold text-[#1A1020] truncate">{u.name}</p>
                     <p className="body-font text-[10px] text-zinc-400 truncate">{u.email ?? u.phone ?? "—"}</p>
                   </div>
-                  <span className="body-font text-[10px] font-medium text-zinc-500 bg-zinc-100 rounded-full px-2 py-0.5">
-                    {u.role}
-                  </span>
                   <span className={`body-font text-[10px] font-semibold rounded-full px-2 py-0.5 ${
                     u.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-500"
                   }`}>
                     {u.status.charAt(0) + u.status.slice(1).toLowerCase()}
                   </span>
-                  {u.role === "ADMIN" && (
-                    <button
-                      onClick={() => handleDeleteUser(u.id)}
-                      disabled={deletingUserId === u.id}
-                      title="Remove admin"
-                      className="ml-1 text-zinc-300 hover:text-rose-500 disabled:opacity-40 transition-colors shrink-0"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  )}
+                  <button
+                    onClick={() => handleDeleteUser(u.id)}
+                    disabled={deletingUserId === u.id}
+                    title="Remove admin"
+                    className="ml-1 text-zinc-300 hover:text-rose-500 disabled:opacity-40 transition-colors shrink-0"
+                  >
+                    <Trash2 size={12} />
+                  </button>
                 </li>
               ))}
-              {users.length > 10 && (
-                <li className="px-5 py-2.5 border-t border-zinc-50">
-                  <p className="body-font text-xs text-zinc-400">+{users.length - 10} more users</p>
-                </li>
-              )}
             </ul>
           )}
         </div>
@@ -595,6 +632,80 @@ export default function TenantDetailPage() {
             </ul>
           )}
         </div>
+
+        {/* Subscription */}
+        <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100">
+            <div className="flex items-center gap-2">
+              <CreditCard size={13} className="text-zinc-300" />
+              <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">Subscription</span>
+            </div>
+            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${subSt.bg} ${subSt.text}`}>
+              {subSt.label}
+            </span>
+          </div>
+          {subPlan ? (
+            <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Plan</p>
+                <p className="body-font text-sm font-semibold text-[#1A1020]">{subPlan}</p>
+              </div>
+              <div>
+                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Started</p>
+                <p className="body-font text-sm text-zinc-600">{fmt(subStartDate)}</p>
+              </div>
+              <div>
+                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Expires</p>
+                <p className="body-font text-sm text-zinc-600">{fmt(subEndDate)}</p>
+              </div>
+              <div>
+                <p className="body-font text-[10px] text-zinc-400 uppercase tracking-wider mb-1">Remaining</p>
+                {remaining === null ? (
+                  <p className="body-font text-sm text-zinc-400">—</p>
+                ) : remaining < 0 ? (
+                  <p className="body-font text-sm font-semibold text-rose-600 flex items-center gap-1">
+                    <AlertTriangle size={11} /> Expired
+                  </p>
+                ) : remaining <= 7 ? (
+                  <p className="body-font text-sm font-semibold text-amber-600">{remaining}d left</p>
+                ) : (
+                  <p className="body-font text-sm text-zinc-600">{remaining}d left</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="px-5 py-4 body-font text-sm text-zinc-400">No subscription found.</p>
+          )}
+        </div>
+
+        {/* Billing & Subscription (manual payments + enforcement) */}
+        <TenantBillingPanel tenantId={tenant.id} />
+
+        {/* Modules */}
+        {modules.length > 0 && (
+          <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
+            <div className="flex items-center gap-2 px-5 py-3.5 border-b border-zinc-100">
+              <Package size={13} className="text-zinc-300" />
+              <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">Modules</span>
+            </div>
+            <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {modules.map(({ enabled, module: mod }) => (
+                <div key={mod.key} className={`flex items-center gap-2 rounded-lg px-3 py-2 ${enabled ? "bg-zinc-50" : "bg-zinc-50/40"}`}>
+                  {enabled
+                    ? <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
+                    : <XCircle size={12} className="text-zinc-300 shrink-0" />
+                  }
+                  <span className={`body-font text-xs ${enabled ? "text-zinc-700 font-medium" : "text-zinc-400"}`}>
+                    {mod.name}
+                  </span>
+                  {mod.isCore && (
+                    <span className="ml-auto body-font text-[9px] text-zinc-400 font-medium">core</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
       </div>
 
@@ -733,6 +844,91 @@ export default function TenantDetailPage() {
                       ))}
                     </select>
                   </Field>
+                </div>
+              </section>
+
+              {/* School day */}
+              <section>
+                <p className="mb-3 body-font text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  School Day
+                </p>
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Start time">
+                      <input
+                        type="time"
+                        className={inputCls}
+                        value={editState.attendanceStartTime}
+                        onChange={(event) =>
+                          setEditState((state) =>
+                            state && {
+                              ...state,
+                              attendanceStartTime: event.target.value,
+                            },
+                          )
+                        }
+                      />
+                    </Field>
+                    <Field label="End time">
+                      <input
+                        type="time"
+                        className={inputCls}
+                        value={editState.attendanceEndTime}
+                        onChange={(event) =>
+                          setEditState((state) =>
+                            state && {
+                              ...state,
+                              attendanceEndTime: event.target.value,
+                            },
+                          )
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <div className="mt-3">
+                    <p className="mb-2 flex items-center gap-1 body-font text-[11px] font-medium text-zinc-500">
+                      <CalendarDays size={10} /> Operating days
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        [1, "Mon"],
+                        [2, "Tue"],
+                        [3, "Wed"],
+                        [4, "Thu"],
+                        [5, "Fri"],
+                        [6, "Sat"],
+                        [0, "Sun"],
+                      ].map(([value, label]) => {
+                        const day = Number(value);
+                        const selected = editState.schoolDays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() =>
+                              setEditState((state) =>
+                                state && {
+                                  ...state,
+                                  schoolDays: selected
+                                    ? state.schoolDays.filter(
+                                        (item) => item !== day,
+                                      )
+                                    : [...state.schoolDays, day],
+                                },
+                              )
+                            }
+                            className={`rounded-lg border px-2.5 py-1.5 body-font text-[10px] font-semibold ${
+                              selected
+                                ? "border-[#427AB5] bg-[#427AB5] text-white"
+                                : "border-zinc-200 bg-white text-zinc-500"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </section>
 

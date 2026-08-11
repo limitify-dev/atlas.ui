@@ -12,6 +12,7 @@ import {
   Users,
   UserRound,
   ShieldCheck,
+  BarChart3,
 } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -38,12 +39,13 @@ interface Metric {
 
 export default function StudioOverviewPage() {
   const [stats, setStats] = useState<Stats | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     api
       .get<Stats>("/platform-analytics/stats")
       .then((r) => setStats(r.data))
-      .catch(() => {});
+      .catch(() => setLoadError(true));
   }, []);
 
   const metrics: Metric[] = [
@@ -79,7 +81,7 @@ export default function StudioOverviewPage() {
   ];
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="atlas-font text-xl font-black text-[#1A1020] tracking-tight">
           Overview
@@ -88,6 +90,15 @@ export default function StudioOverviewPage() {
           Platform health at a glance.
         </p>
       </div>
+
+      {loadError && (
+        <div className="flex items-center gap-3 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3">
+          <AlertTriangle size={14} className="text-rose-600 shrink-0" />
+          <p className="body-font text-xs text-rose-700 font-medium">
+            Couldn't load platform stats. Try refreshing.
+          </p>
+        </div>
+      )}
 
       {/* Metric grid */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -122,33 +133,24 @@ export default function StudioOverviewPage() {
         })}
       </div>
 
-      {/* People breakdown */}
-      <div>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="atlas-font text-sm font-black text-[#1A1020] tracking-tight">
-            People across the platform
-          </h2>
-          <span className="body-font text-[11px] text-zinc-400">
-            By role — teachers, staff, parents, students, admins
-          </span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+      {/* People breakdown — compact, one card */}
+      <div className="bg-white rounded-xl border border-zinc-100 p-4">
+        <p className="body-font text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-3">
+          People by role
+        </p>
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
           {people.map((m) => {
             const Icon = m.icon;
             return (
-              <div key={m.label} className="bg-white rounded-xl border border-zinc-100 p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="body-font text-xs text-zinc-400 font-medium">{m.label}</span>
-                  <span
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: `${m.accent}18`, color: m.accent }}
-                  >
-                    <Icon size={13} strokeWidth={2} />
-                  </span>
-                </div>
-                <p className="atlas-font text-2xl font-black text-[#1A1020] leading-none">
-                  {m.value}
-                </p>
+              <div key={m.label} className="flex items-center gap-2">
+                <span
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md shrink-0"
+                  style={{ backgroundColor: `${m.accent}18`, color: m.accent }}
+                >
+                  <Icon size={11} strokeWidth={2} />
+                </span>
+                <span className="body-font text-sm font-black text-[#1A1020]">{m.value}</span>
+                <span className="body-font text-xs text-zinc-400">{m.label}</span>
               </div>
             );
           })}
@@ -156,13 +158,19 @@ export default function StudioOverviewPage() {
       </div>
 
       {/* Quick links */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {[
           {
             label: "Manage Tenants",
             href: "/studio/tenants",
             icon: Building2,
             desc: "View and manage all schools",
+          },
+          {
+            label: "Analytics",
+            href: "/studio/analytics",
+            icon: BarChart3,
+            desc: "Growth, revenue & platform health",
           },
           {
             label: "Billing Records",

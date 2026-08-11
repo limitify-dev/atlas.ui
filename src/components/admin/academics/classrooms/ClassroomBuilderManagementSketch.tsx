@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, BookOpen, ChevronDown, Plus, UserRoundCheck, Users, X } from "lucide-react";
+import { ArrowRightLeft, BookOpen, ChevronDown, ChevronRight, Plus, Users, X } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { useClassrooms } from "@/hooks/useClassrooms";
@@ -115,12 +115,6 @@ export default function ClassroomBuilderManagementSketch() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
             >
               <Plus size={12} /> Create Classroom
-            </Link>
-            <Link
-              href="/academics/classrooms/assign-teacher"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
-            >
-              <UserRoundCheck size={12} /> Assign Teacher
             </Link>
             <Link
               href="/academics/classrooms/move-student"
@@ -236,13 +230,14 @@ export default function ClassroomBuilderManagementSketch() {
                     {!selectedPromotionId && (
                       <th className="px-4 py-3 font-medium">Academic Year</th>
                     )}
+                    <th className="px-4 py-3" />
                   </tr>
                 </thead>
                 {groupedByLevel.map(({ levelKey, label, gradeGroups }) => (
                   <tbody key={levelKey}>
                     <tr className="border-t border-zinc-100 bg-zinc-50/70">
                       <td
-                        colSpan={selectedPromotionId ? 4 : 5}
+                        colSpan={selectedPromotionId ? 5 : 6}
                         className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-zinc-500"
                       >
                         {label}
@@ -258,7 +253,7 @@ export default function ClassroomBuilderManagementSketch() {
                           <tr
                             key={section.id}
                             onClick={() => router.push(destination)}
-                            className="cursor-pointer border-t border-zinc-100 text-[#1A1020] hover:bg-zinc-50 transition-colors"
+                            className="cursor-pointer border-t border-zinc-100 text-[#1A1020] hover:bg-zinc-50 transition-colors group"
                           >
                             <td className="px-4 py-3 font-semibold">
                               {(grade as any).code || grade.name} {section.name}
@@ -284,6 +279,12 @@ export default function ClassroomBuilderManagementSketch() {
                                 )}
                               </td>
                             )}
+                            <td className="px-4 py-3 text-right">
+                              <span className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] group-hover:text-[#1A1020] transition-colors">
+                                View students
+                                <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+                              </span>
+                            </td>
                           </tr>
                         );
                       })

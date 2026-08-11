@@ -12,6 +12,7 @@ export interface SchoolEvent {
   category: string;
   gradeTarget?: string | null;
   audience: string;
+  thumbnailUrl?: string | null;
   createdAt: string;
 }
 
@@ -26,6 +27,14 @@ export interface NewEvent {
   category?: string;
   gradeTarget?: string;
   audience?: string;
+  thumbnailUrl?: string;
+}
+
+export async function uploadEventThumbnail(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("files", file);
+  const res = await api.post<{ urls: string[] }>("/upload/images", form);
+  return res.data.urls[0];
 }
 
 export async function getEvents(params?: { from?: string; to?: string; category?: string }): Promise<SchoolEvent[]> {

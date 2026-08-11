@@ -19,24 +19,26 @@ const COOKIE_USER    = 'atlas_user';
 
 // /dashboard is ADMIN-only. Staff are always sent to their module.
 const STAFF_ROLE_HOME: Record<string, string> = {
-  academic:   '/academics',
-  discipline: '/academics',
-  medical:    '/academics',
-  finance:    '/finance',
-  library:    '/library',
-  operations: '/academics',
-  admin:      '/academics',
+  academic:        '/academics',
+  discipline:      '/academics',
+  'staff-academics': '/academics',
+  medical:         '/academics',
+  finance:         '/finance',
+  library:         '/academics', // Library module disabled for MVP
+  operations:      '/academics',
+  admin:           '/academics',
 };
 
 // Prefixes each staff role may visit — /dashboard is never included
 const STAFF_ROLE_PREFIX: Record<string, string[]> = {
-  academic:   ['/academics'],
-  discipline: ['/academics'],
-  medical:    ['/academics'],
-  finance:    ['/finance'],
-  library:    ['/library'],
-  operations: ['/academics'],
-  admin:      ['/academics', '/finance', '/library', '/students', '/teachers', '/staff', '/messages', '/settings', '/logistics'],
+  academic:        ['/academics'],
+  discipline:      ['/academics'],
+  'staff-academics': ['/academics'],
+  medical:         ['/academics'],
+  finance:         ['/finance'],
+  library:         ['/library'],
+  operations:      ['/academics'],
+  admin:           ['/academics', '/finance', '/library', '/students', '/teachers', '/staff', '/messages', '/settings', '/logistics'],
 };
 
 // Safe fallback when staffRole is unknown/null
@@ -70,7 +72,7 @@ function getUserIdentifier(request: NextRequest): string | null {
   return (user?.role || user?.userType) ?? null;
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSession = !!(
     request.cookies.get(COOKIE_ACCESS)?.value ||
@@ -101,6 +103,21 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // ── MVP: Library & Logistics modules are disabled — the pages are
+  //    mockups, so keep them unreachable even by direct URL. ──────
+  if (['/library', '/logistics'].some((p) => pathname === p || pathname.startsWith(p + '/'))) {
+    const u = parseCookieUser(request);
+    let home = STAFF_DEFAULT_HOME;
+    if (u?.role === 'SUPER_ADMIN') home = '/studio';
+    else if (u?.role === 'ADMIN') home = '/dashboard';
+    else if (u?.role === 'TEACHER') home = TEACHER_HOME;
+    else if (u?.role === 'STAFF') {
+      const sr = u?.staffRole?.toLowerCase();
+      home = (sr && STAFF_ROLE_HOME[sr]) ?? STAFF_DEFAULT_HOME;
+    }
+    return NextResponse.redirect(new URL(home, request.url));
+  }
+
   // ── Role-based route enforcement ──────────────────────────────
   const cookieUser = parseCookieUser(request);
   const role = cookieUser?.role;
@@ -113,6 +130,13 @@ export function middleware(request: NextRequest) {
   // /studio → SUPER_ADMIN only
   if (pathname.startsWith('/studio') && role !== 'SUPER_ADMIN') {
     return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+
+  // Atlas Connect is reachable by every staff-side role (teacher, every
+  // STAFF sub-role, admin) — bypass the portal-confinement checks below.
+  // Only SUPER_ADMIN (studio-only) is excluded.
+  if (pathname.startsWith('/messages') && role && role !== 'SUPER_ADMIN') {
+    return NextResponse.next();
   }
 
   // TEACHER → confined to their portal (settings page is shared)

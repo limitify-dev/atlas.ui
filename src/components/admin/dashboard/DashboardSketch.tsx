@@ -2,7 +2,6 @@
 
 import MetricCards from "@/components/admin/dashboard/MetricCards";
 import EventCalendarSketch from "@/components/admin/dashboard/EventCalendarSketch";
-import NoticeBoardSketch from "@/components/admin/dashboard/NoticeBoardSketch";
 import CommunityCardSketch from "@/components/admin/dashboard/CommunityCardSketch";
 import UrgentActionQueueWidget from "@/components/admin/dashboard/UrgentActionQueueWidget";
 import SchoolHealthWidget from "@/components/admin/dashboard/SchoolHealthWidget";
@@ -23,58 +22,57 @@ export default function DashboardSketch() {
   const statsProps: DashboardStatsProps = { stats, isLoading };
 
   return (
-    <div className="flex items-start">
-      <div className="min-w-0 flex-1 space-y-6 sm:p-4">
-        <MetricCards {...statsProps} />
-
-        <section className="rounded-3xl bg-white px-4 py-5 sm:px-6">
-          <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-3">
+    <div className="min-h-full bg-[#F7F9FC]">
+      <div className="grid items-start 2xl:grid-cols-[minmax(0,1fr)_320px]">
+        <main className="min-w-0 space-y-4 p-4 sm:p-5 lg:p-6">
+          <header className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="atlas-font text-lg font-black tracking-tight text-[#1A1020]">
-                Priority Operations
-              </h2>
-              <p className="body-font mt-1 text-xs text-zinc-500">
-                Immediate workload and school health signals.
+              <h1 className="atlas-font mt-1 text-2xl font-black tracking-tight text-[#1A1020]">
+                Today at a glance
+              </h1>
+              <p className="body-font mt-1 text-sm text-zinc-500">
+                Attendance, approvals, finance, and staffing in one live view.
               </p>
             </div>
-          </div>
+            <p className="body-font rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-500 shadow-sm">
+              {new Date().toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "short",
+                day: "numeric",
+              })}
+            </p>
+          </header>
 
-          <div className="space-y-5">
+          <MetricCards {...statsProps} />
+
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
+            <SchoolHealthWidget {...statsProps} />
             <UrgentActionQueueWidget {...statsProps} />
-            <div className="grid gap-5 xl:grid-cols-2">
-              <SchoolHealthWidget {...statsProps} />
-              <ModuleStatusWidget {...statsProps} />
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="rounded-3xl bg-white px-4 py-5 sm:px-6">
-          <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-3">
-            <div>
+          <ModuleStatusWidget {...statsProps} />
+
+          <section>
+            <div className="mb-3">
               <h2 className="atlas-font text-lg font-black tracking-tight text-[#1A1020]">
-                People & Governance
+                People & governance
               </h2>
               <p className="body-font mt-1 text-xs text-zinc-500">
-                Staffing readiness, security posture, and activity stream.
+                Workforce capacity and items requiring oversight.
               </p>
             </div>
-          </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <WorkforceWidget {...statsProps} />
+              <ComplianceWatchWidget {...statsProps} />
+            </div>
+          </section>
+        </main>
 
-          <div className="grid gap-5 xl:grid-cols-2">
-            <WorkforceWidget {...statsProps} />
-            <ComplianceWatchWidget {...statsProps} />
-          </div>
-
-          <div className="mt-5 border-t border-zinc-200/80 pt-5">
-            <NoticeBoardSketch {...statsProps} />
-          </div>
-        </section>
+        <aside className="hidden h-[calc(100vh-4rem)] flex-col gap-4 overflow-y-auto border-l border-zinc-200/70 bg-white/70 p-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden 2xl:sticky 2xl:top-0 2xl:flex">
+          <EventCalendarSketch />
+          <CommunityCardSketch />
+        </aside>
       </div>
-
-      <aside className="hidden xl:flex xl:flex-col w-87.5 shrink-0 sticky top-0 h-[calc(100vh-4rem)] justify-start gap-4 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-[#F8FAFD] p-4 border-l border-zinc-100">
-        <EventCalendarSketch />
-        <CommunityCardSketch />
-      </aside>
     </div>
   );
 }

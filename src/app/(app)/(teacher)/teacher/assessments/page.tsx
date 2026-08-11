@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { getMyTeacherProfile, type MyTeacherProfile } from "@/lib/teacher-portal";
 import type { StudentGrade } from "@/lib/assignments";
 
-type ApiStatus = "DRAFT" | "PUBLISHED";
+type ApiStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 
 type Assignment = {
   id: string;
@@ -170,6 +170,10 @@ export default function TeacherAssessmentsPage() {
     () => filteredAssignments.filter((a) => a.status === "DRAFT"),
     [filteredAssignments],
   );
+  const archived = useMemo(
+    () => filteredAssignments.filter((a) => a.status === "ARCHIVED"),
+    [filteredAssignments],
+  );
 
   async function openGrading(a: Assignment) {
     if (!a.sectionId) return;
@@ -292,6 +296,23 @@ export default function TeacherAssessmentsPage() {
       setEditError(err instanceof Error ? err.message : "Failed to update assignment.");
     } finally {
       setEditSubmitting(false);
+    }
+  }
+
+  // Change an assignment's lifecycle status (draft → published → archived).
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  async function changeStatus(a: Assignment, status: ApiStatus) {
+    setStatusBusyId(a.id);
+    try {
+      await api.patch(`/academics/assignments/${a.id}`, { status });
+      // Update in place — avoids a full refetch and keeps the section filter.
+      setAssignments((prev) =>
+        prev.map((x) => (x.id === a.id ? { ...x, status } : x)),
+      );
+    } catch {
+      // no-op; the row keeps its previous status
+    } finally {
+      setStatusBusyId(null);
     }
   }
 
@@ -526,6 +547,13 @@ export default function TeacherAssessmentsPage() {
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1.5">
                               <button
+                                disabled={statusBusyId === a.id}
+                                onClick={() => changeStatus(a, "ARCHIVED")}
+                                className="body-font text-[11px] font-semibold text-zinc-600 border border-zinc-200 bg-zinc-50 rounded-lg px-2 py-1 hover:bg-zinc-100 transition-colors disabled:opacity-50"
+                              >
+                                Archive
+                              </button>
+                              <button
                                 onClick={() => openEdit(a)}
                                 className="body-font text-[11px] font-semibold text-[#406AAF] border border-[#CFE1F7] bg-[#EEF4FB] rounded-lg px-2 py-1 hover:bg-[#d4e8f8] transition-colors"
                               >
@@ -554,10 +582,46 @@ export default function TeacherAssessmentsPage() {
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1.5">
                               <button
+                                disabled={statusBusyId === a.id}
+                                onClick={() => changeStatus(a, "PUBLISHED")}
+                                className="body-font text-[11px] font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-2 py-1 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+                              >
+                                Publish
+                              </button>
+                              <button
                                 onClick={() => openEdit(a)}
                                 className="body-font text-[11px] font-semibold text-[#406AAF] border border-[#CFE1F7] bg-[#EEF4FB] rounded-lg px-2 py-1 hover:bg-[#d4e8f8] transition-colors"
                               >
                                 Edit
+                              </button>
+                              <button
+                                onClick={() => deleteAssignment(a)}
+                                className="body-font text-[11px] font-semibold text-rose-600 border border-rose-200 bg-rose-50 rounded-lg px-2 py-1 hover:bg-rose-100 transition-colors"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {archived.map((a) => (
+                        <tr key={a.id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors opacity-70">
+                          <td className="px-4 py-3 font-semibold text-[#1A1020]">{a.title}</td>
+                          <td className="px-4 py-3 text-zinc-500">{a.subjectName}</td>
+                          <td className="px-4 py-3 text-zinc-600">{new Date(a.date).toLocaleDateString("en-GB")}</td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 body-font text-[11px] font-semibold text-zinc-500">
+                              Archived
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                disabled={statusBusyId === a.id}
+                                onClick={() => changeStatus(a, "DRAFT")}
+                                className="body-font text-[11px] font-semibold text-[#406AAF] border border-[#CFE1F7] bg-[#EEF4FB] rounded-lg px-2 py-1 hover:bg-[#d4e8f8] transition-colors disabled:opacity-50"
+                              >
+                                Restore
                               </button>
                               <button
                                 onClick={() => deleteAssignment(a)}

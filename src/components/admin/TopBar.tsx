@@ -9,10 +9,12 @@ import {
   LogOut,
   User,
   Settings,
+  ArrowLeft,
 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, resolveHomePath } from "@/context/AuthContext";
 import type { Role } from "@/types/auth";
 import NotificationsBell from "@/components/admin/NotificationsBell";
+import { useMessagesNotifications } from "@/context/MessagesNotificationsContext";
 
 /* ─── Page title map ─────────────────────────────────────────── */
 
@@ -74,6 +76,11 @@ export default function AdminTopBar() {
   const { user, logout } = useAuth();
   const title = getTitle(pathname);
   const isTeacher = user?.role === "TEACHER";
+  const isStaff = user?.role === "STAFF";
+  // Staff have no sidebar (see AdminShell) — the topbar is their only
+  // navigation, so Atlas Connect needs an explicit way back to their portal.
+  const inAtlasConnect = isStaff && pathname.startsWith("/messages");
+  const { unreadCount } = useMessagesNotifications();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -100,9 +107,24 @@ export default function AdminTopBar() {
   return (
     <header className="h-16 shrink-0 bg-white border-b border-zinc-100 flex items-center gap-4 px-6 z-30">
       {/* Page title */}
-      <h1 className="atlas-font text-[17px] font-black text-[#1A1020] tracking-tight w-36 shrink-0">
-        {title}
-      </h1>
+      {inAtlasConnect && user ? (
+        <button
+          onClick={() => router.push(resolveHomePath(user))}
+          className="flex items-center gap-1.5 w-36 shrink-0 -ml-1 pl-1 pr-2 py-1 rounded-lg hover:bg-zinc-50 transition-colors group"
+        >
+          <ArrowLeft
+            size={15}
+            className="text-zinc-400 group-hover:text-[#1A1020] shrink-0"
+          />
+          <span className="atlas-font text-[15px] font-black text-[#1A1020] tracking-tight truncate">
+            Back to Portal
+          </span>
+        </button>
+      ) : (
+        <h1 className="atlas-font text-[17px] font-black text-[#1A1020] tracking-tight w-36 shrink-0">
+          {title}
+        </h1>
+      )}
 
       {/* Search */}
       <div className="flex-1 max-w-xs">
@@ -121,14 +143,20 @@ export default function AdminTopBar() {
 
       {/* Right actions */}
       <div className="ml-auto flex items-center gap-1">
-        {/* Messages — hidden for teachers */}
-        {!isTeacher && (
+        {/* Atlas Connect — hidden for teachers, and while already inside it */}
+        {!isTeacher && !inAtlasConnect && (
           <button
             onClick={() => router.push("/messages")}
             className="relative p-2 rounded-lg hover:bg-zinc-50 transition-colors"
-            aria-label="Messages"
+            aria-label="Atlas Connect"
+            title="Atlas Connect"
           >
             <Mail size={17} className="text-zinc-500" />
+            {unreadCount > 0 && (
+              <span className="absolute top-0.5 right-0.5 min-w-3.5 h-3.5 px-0.5 bg-rose-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
           </button>
         )}
 
@@ -185,19 +213,6 @@ export default function AdminTopBar() {
                   {user?.email ?? ""}
                 </p>
               </div>
-
-              <button
-                onClick={() => {
-                  setDropdownOpen(false);
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-zinc-50 transition-colors"
-              >
-                <User size={13} className="text-zinc-400 shrink-0" />
-                <span className="body-font text-[13px] text-zinc-600">
-                  Profile
-                </span>
-              </button>
-
               <button
                 onClick={() => {
                   setDropdownOpen(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
   GraduationCap,
@@ -20,8 +20,8 @@ import {
   Mail,
   MessageSquareText,
   X,
-  Eye,
-  EyeOff,
+  Archive,
+  ArchiveRestore,
   CheckCircle,
   Loader2,
   AlertCircle,
@@ -37,7 +37,15 @@ import {
 } from "@/lib/classrooms";
 import { api } from "@/lib/api";
 import type { Invoice, PostFeeResult } from "@/lib/finance";
-import { getAllInvoices } from "@/lib/finance";
+import {
+  useAllInvoices,
+  usePostFee,
+  useBulkUpdateInvoices,
+  useBulkDeleteInvoices,
+  useBulkArchiveInvoices,
+  useBulkUnarchiveInvoices,
+} from "@/hooks/useFinance";
+import ClassMultiSelect from "@/components/admin/finance/ClassMultiSelect";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -61,7 +69,6 @@ type FeeItem = {
   term: string;
   description: string;
   targetSectionIds: string[];
-  isActive: boolean;
   totalStudents: number;
   outstandingStudents: number;
   createdAt: string;
@@ -157,10 +164,6 @@ function fmtDateTime(d: string) {
   });
 }
 
-function generateId() {
-  return `fi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
 // Map API category strings (lowercase) to our display categories (Title Case)
 function normalizeCategory(cat: string | undefined | null): FeeCategory {
   if (!cat) return "Other";
@@ -222,14 +225,142 @@ function groupInvoicesByDescription(
   return groups;
 }
 
+// Derive the grouped Fee Item cards from the raw invoice list. Pure so it
+// can be recomputed with useMemo instead of held in its own state — the
+// grouping always reflects whatever invoices the query currently has
+// cached, so a mutation only needs to invalidate the query, not patch this
+// derived shape by hand.
+function buildFeeItems(invoices: Invoice[]): FeeItem[] {
+  const groups = groupInvoicesByDescription(invoices);
+  const items: FeeItem[] = Object.entries(groups).map(([name, groupInvs]) => {
+    const totalStudents = groupInvs.length;
+    const outstanding = groupInvs.filter(
+      (inv) => inv.status !== "PAID" && inv.status !== "CANCELLED",
+    ).length;
+
+    // Use the most common due date (mode) to avoid invalid dates from outliers
+    const dueDateCounts = new Map<string, number>();
+    groupInvs.forEach((inv) => {
+      const normalized = normalizeDate(inv.dueDate);
+      if (normalized) {
+        dueDateCounts.set(normalized, (dueDateCounts.get(normalized) || 0) + 1);
+      }
+    });
+    let bestDueDate = "";
+    let bestCount = 0;
+    dueDateCounts.forEach((count, date) => {
+      if (count > bestCount) {
+        bestCount = count;
+        bestDueDate = date;
+      }
+    });
+
+    // Use the most common currency
+    const currencyCounts = new Map<string, number>();
+    groupInvs.forEach((inv) => {
+      const cur = inv.currency || "RWF";
+      currencyCounts.set(cur, (currencyCounts.get(cur) || 0) + 1);
+    });
+    let bestCurrency = "RWF";
+    let bestCurCount = 0;
+    currencyCounts.forEach((count, cur) => {
+      if (count > bestCurCount) {
+        bestCurCount = count;
+        bestCurrency = cur;
+      }
+    });
+
+    // Use the most common term
+    const termCounts = new Map<string, number>();
+    groupInvs.forEach((inv) => {
+      if (inv.term) {
+        termCounts.set(inv.term, (termCounts.get(inv.term) || 0) + 1);
+      }
+    });
+    let bestTerm = "Term 1";
+    let bestTermCount = 0;
+    termCounts.forEach((count, term) => {
+      if (count > bestTermCount) {
+        bestTermCount = count;
+        bestTerm = term;
+      }
+    });
+
+    // Use the most common category
+    const catCounts = new Map<string, number>();
+    groupInvs.forEach((inv) => {
+      if (inv.category) {
+        catCounts.set(inv.category, (catCounts.get(inv.category) || 0) + 1);
+      }
+    });
+    let bestCat = "";
+    let bestCatCount = 0;
+    catCounts.forEach((count, cat) => {
+      if (count > bestCatCount) {
+        bestCatCount = count;
+        bestCat = cat;
+      }
+    });
+
+    // Find the most recent invoice with a valid issue date
+    const sortedByDate = [...groupInvs].sort((a, b) => {
+      const dateA = normalizeDate(a.issueDate);
+      const dateB = normalizeDate(b.issueDate);
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      return timeB - timeA;
+    });
+    // Pick first invoice that has a valid issue date
+    const latest =
+      sortedByDate.find((inv) => normalizeDate(inv.issueDate)) || sortedByDate[0];
+
+    return {
+      id: `group-${name.replace(/\s+/g, "-").toLowerCase()}`,
+      name,
+      category: (normalizeCategory(bestCat) as FeeCategory) || "Tuition",
+      amount: parseFloat(latest.amount as unknown as string) || 0,
+      currency: bestCurrency,
+      dueDate: bestDueDate || "", // Don't fall back to potentially invalid date
+      term: bestTerm,
+      description: latest.description || "",
+      targetSectionIds: [],
+      totalStudents,
+      outstandingStudents: outstanding,
+      createdAt: normalizeDate(latest.issueDate) || new Date().toISOString(),
+      invoiceIds: groupInvs.map((inv) => inv.id), // Store actual invoice IDs
+    };
+  });
+
+  // Sort by newest first
+  items.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  return items;
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FinanceFeeItemsPage() {
-  // Fee items
-  const [feeItems, setFeeItems] = useState<FeeItem[]>([]);
+  // Active vs Archived tab
+  const [showArchived, setShowArchived] = useState(false);
+
+  // Fee items — invoices are cached by React Query; the grouped cards are a
+  // pure derivation so they always reflect whatever's in the cache.
+  const invoicesQuery = useAllInvoices({ archived: showArchived });
+  const feeItems = useMemo(
+    () => buildFeeItems(invoicesQuery.data ?? []),
+    [invoicesQuery.data],
+  );
+  const isLoading = invoicesQuery.isLoading;
+  const loadError = invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null;
+
   const [sections, setSections] = useState<Section[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const postFeeMutation = usePostFee();
+  const bulkUpdateMutation = useBulkUpdateInvoices();
+  const bulkDeleteMutation = useBulkDeleteInvoices();
+  const bulkArchiveMutation = useBulkArchiveInvoices();
+  const bulkUnarchiveMutation = useBulkUnarchiveInvoices();
 
   // Fee item form
   const [showFeeForm, setShowFeeForm] = useState(false);
@@ -247,6 +378,9 @@ export default function FinanceFeeItemsPage() {
   const [feeDraft, setFeeDraft] = useState(emptyDraft);
   const [postStatus, setPostStatus] = useState<PostStatus>("idle");
   const [postResult, setPostResult] = useState<PostFeeResult | null>(null);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [archivingIds, setArchivingIds] = useState<Set<string>>(new Set());
+  const [restoringIds, setRestoringIds] = useState<Set<string>>(new Set());
 
   // Reminder compose
   const [showRemindForm, setShowRemindForm] = useState<string | null>(null);
@@ -262,21 +396,20 @@ export default function FinanceFeeItemsPage() {
   const [categoryFilter, setCategoryFilter] = useState<FeeCategory | "All">(
     "All",
   );
+  const [termFilter, setTermFilter] = useState<string | "All">("All");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // ── Load data: sections, grades + invoices ────────────────────────────────
+  // ── Load classroom reference data (sections/grades) ───────────────────────
+  // Kept as a plain effect — this is classroom reference data shared across
+  // many non-finance admin pages, not part of the invoice cache.
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setLoadError(null);
 
     Promise.all([
-      // Fetch ALL invoices (auto-paginates) to handle 800+ students
-      getAllInvoices().then((invoices) => invoices ?? []),
       getSections().then((res) => res.items ?? []),
       getGrades().then((res) => res.items ?? []),
     ])
-      .then(([invoices, sectionList, gradeList]) => {
+      .then(([sectionList, gradeList]) => {
         if (cancelled) return;
 
         // Build a grade lookup by id
@@ -301,136 +434,9 @@ export default function FinanceFeeItemsPage() {
         );
 
         setSections(sectionsWithGrades);
-
-        // Group invoices by fee description to create fee items
-        const groups = groupInvoicesByDescription(invoices);
-        const items: FeeItem[] = Object.entries(groups).map(
-          ([name, groupInvs]) => {
-            const totalStudents = groupInvs.length;
-            const outstanding = groupInvs.filter(
-              (inv) => inv.status !== "PAID" && inv.status !== "CANCELLED",
-            ).length;
-
-            // Use the most common due date (mode) to avoid invalid dates from outliers
-            const dueDateCounts = new Map<string, number>();
-            groupInvs.forEach((inv) => {
-              const normalized = normalizeDate(inv.dueDate);
-              if (normalized) {
-                dueDateCounts.set(
-                  normalized,
-                  (dueDateCounts.get(normalized) || 0) + 1,
-                );
-              }
-            });
-            let bestDueDate = "";
-            let bestCount = 0;
-            dueDateCounts.forEach((count, date) => {
-              if (count > bestCount) {
-                bestCount = count;
-                bestDueDate = date;
-              }
-            });
-
-            // Use the most common currency
-            const currencyCounts = new Map<string, number>();
-            groupInvs.forEach((inv) => {
-              const cur = inv.currency || "RWF";
-              currencyCounts.set(cur, (currencyCounts.get(cur) || 0) + 1);
-            });
-            let bestCurrency = "RWF";
-            let bestCurCount = 0;
-            currencyCounts.forEach((count, cur) => {
-              if (count > bestCurCount) {
-                bestCurCount = count;
-                bestCurrency = cur;
-              }
-            });
-
-            // Use the most common term
-            const termCounts = new Map<string, number>();
-            groupInvs.forEach((inv) => {
-              if (inv.term) {
-                termCounts.set(inv.term, (termCounts.get(inv.term) || 0) + 1);
-              }
-            });
-            let bestTerm = "Term 1";
-            let bestTermCount = 0;
-            termCounts.forEach((count, term) => {
-              if (count > bestTermCount) {
-                bestTermCount = count;
-                bestTerm = term;
-              }
-            });
-
-            // Use the most common category
-            const catCounts = new Map<string, number>();
-            groupInvs.forEach((inv) => {
-              if (inv.category) {
-                catCounts.set(
-                  inv.category,
-                  (catCounts.get(inv.category) || 0) + 1,
-                );
-              }
-            });
-            let bestCat = "";
-            let bestCatCount = 0;
-            catCounts.forEach((count, cat) => {
-              if (count > bestCatCount) {
-                bestCatCount = count;
-                bestCat = cat;
-              }
-            });
-
-            // Find the most recent invoice with a valid issue date
-            const sortedByDate = [...groupInvs].sort((a, b) => {
-              const dateA = normalizeDate(a.issueDate);
-              const dateB = normalizeDate(b.issueDate);
-              const timeA = dateA ? new Date(dateA).getTime() : 0;
-              const timeB = dateB ? new Date(dateB).getTime() : 0;
-              return timeB - timeA;
-            });
-            // Pick first invoice that has a valid issue date
-            const latest =
-              sortedByDate.find((inv) => normalizeDate(inv.issueDate)) ||
-              sortedByDate[0];
-
-            return {
-              id: `group-${name.replace(/\s+/g, "-").toLowerCase()}`,
-              name,
-              category:
-                (normalizeCategory(bestCat) as FeeCategory) || "Tuition",
-              amount: parseFloat(latest.amount as unknown as string) || 0,
-              currency: bestCurrency,
-              dueDate: bestDueDate || "", // Don't fall back to potentially invalid date
-              term: bestTerm,
-              description: latest.description || "",
-              targetSectionIds: [],
-              isActive: outstanding > 0,
-              totalStudents,
-              outstandingStudents: outstanding,
-              createdAt:
-                normalizeDate(latest.issueDate) || new Date().toISOString(),
-              invoiceIds: groupInvs.map((inv) => inv.id), // Store actual invoice IDs
-            };
-          },
-        );
-
-        // Sort by newest first
-        items.sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        );
-        setFeeItems(items);
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setLoadError(
-            err instanceof Error ? err.message : "Failed to load finance data",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+      .catch(() => {
+        // Non-fatal — the target-class picker just shows no options
       });
 
     return () => {
@@ -439,8 +445,19 @@ export default function FinanceFeeItemsPage() {
   }, []);
 
   // ── Derived data ───────────────────────────────────────────────────────────
+  // Terms aren't a fixed taxonomy anywhere in the system (they're a free-text
+  // field on Invoice) — derive the filter's options from whatever terms are
+  // actually present instead of hardcoding a list that could drift from
+  // real data.
+  const availableTerms = useMemo(
+    () =>
+      Array.from(new Set(feeItems.map((f) => f.term).filter(Boolean))).sort(),
+    [feeItems],
+  );
+
   const filteredItems = feeItems.filter((f) => {
     if (categoryFilter !== "All" && f.category !== categoryFilter) return false;
+    if (termFilter !== "All" && f.term !== termFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       if (
@@ -452,10 +469,10 @@ export default function FinanceFeeItemsPage() {
     return true;
   });
 
-  const activeCount = feeItems.filter((f) => f.isActive).length;
-  const inactiveCount = feeItems.filter((f) => !f.isActive).length;
+  const withOutstandingCount = feeItems.filter((f) => f.outstandingStudents > 0).length;
+  const fullyPaidCount = feeItems.length - withOutstandingCount;
   const totalDue = feeItems.reduce(
-    (sum, f) => sum + (f.isActive ? f.amount : 0),
+    (sum, f) => sum + (f.outstandingStudents > 0 ? f.amount : 0),
     0,
   );
 
@@ -499,21 +516,15 @@ export default function FinanceFeeItemsPage() {
         }
 
         // Update all invoices in this fee group
-        const updatePromises = feeItem.invoiceIds.map((invoiceId) =>
-          api.patch(`/finance/invoices/${invoiceId}`, {
+        await bulkUpdateMutation.mutateAsync({
+          invoiceIds: feeItem.invoiceIds,
+          patch: {
             amount: feeDraft.amount,
             currency: feeDraft.currency,
             dueDate: feeDraft.dueDate,
             description: feeDraft.description,
-          }),
-        );
-
-        await Promise.all(updatePromises);
-
-        // Update local state
-        setFeeItems((prev) =>
-          prev.map((f) => (f.id === editingId ? { ...f, ...feeDraft } : f)),
-        );
+          },
+        });
 
         setPostStatus("success");
         setTimeout(() => resetFeeDraft(), 1500);
@@ -528,45 +539,24 @@ export default function FinanceFeeItemsPage() {
     setPostResult(null);
 
     try {
-      const result = await api
-        .post<any>("/finance/invoices/post-fee", {
-          title: feeDraft.name,
-          description: feeDraft.description || undefined,
-          amount: feeDraft.amount.toString(),
-          currency: feeDraft.currency,
-          dueDate: feeDraft.dueDate,
-          term: feeDraft.term,
-          category: feeDraft.category.toLowerCase(),
-          scope: feeDraft.targetSectionIds.length === 1 ? "section" : "all",
-          ...(feeDraft.targetSectionIds.length === 1
-            ? { sectionId: feeDraft.targetSectionIds[0] }
-            : {}),
-        })
-        .then((r) => ({ ...r, data: r.data }));
-
-      setPostStatus("success");
-      setPostResult(result.data);
-
-      // Add to local list optimistically
-      const newItem: FeeItem = {
-        id: generateId(),
-        name: feeDraft.name,
-        category: feeDraft.category,
-        amount: feeDraft.amount,
+      const result = await postFeeMutation.mutateAsync({
+        title: feeDraft.name,
+        description: feeDraft.description || undefined,
+        amount: feeDraft.amount.toString(),
         currency: feeDraft.currency,
         dueDate: feeDraft.dueDate,
         term: feeDraft.term,
-        description: feeDraft.description,
-        targetSectionIds: feeDraft.targetSectionIds,
-        isActive: true,
-        totalStudents: result.data?.targeted || 0,
-        outstandingStudents: result.data?.targeted || 0,
-        createdAt: new Date().toISOString(),
-        invoiceIds: [], // Will be populated when invoices are created
-      };
-      setFeeItems((prev) => [newItem, ...prev]);
+        category: feeDraft.category.toLowerCase(),
+        ...(feeDraft.targetSectionIds.length > 0
+          ? { scope: "sections" as const, sectionIds: feeDraft.targetSectionIds }
+          : { scope: "all" as const }),
+      });
 
-      // Auto-close form after brief success display
+      setPostStatus("success");
+      setPostResult(result);
+
+      // Auto-close form after brief success display — the invoices query
+      // was invalidated on success, so the new group appears once it refetches.
       setTimeout(() => resetFeeDraft(), 2000);
     } catch (err) {
       setPostStatus("error");
@@ -574,10 +564,70 @@ export default function FinanceFeeItemsPage() {
     }
   }
 
-  function deleteFeeItem(id: string) {
-    // Local delete — API doesn't bulk-delete fee groups; individual invoice cancellations exist
-    setFeeItems((prev) => prev.filter((f) => f.id !== id));
-    if (showRemindForm === id) setShowRemindForm(null);
+  async function deleteFeeItem(item: FeeItem) {
+    const label =
+      item.invoiceIds.length > 0
+        ? `Permanently delete "${item.name}" and its ${item.invoiceIds.length} invoice${item.invoiceIds.length !== 1 ? "s" : ""}? Paid invoices are kept. This can't be undone — archive it instead if you might need it again.`
+        : `Permanently delete "${item.name}"?`;
+    if (!window.confirm(label)) return;
+
+    setDeletingIds((prev) => new Set([...prev, item.id]));
+    try {
+      if (item.invoiceIds.length > 0) {
+        const res = await bulkDeleteMutation.mutateAsync(item.invoiceIds);
+        if (res.skipped > 0) {
+          window.alert(
+            `${res.deleted} invoice${res.deleted !== 1 ? "s" : ""} deleted. ${res.skipped} skipped (paid or under review).`,
+          );
+        }
+      }
+      if (showRemindForm === item.id) setShowRemindForm(null);
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Failed to delete fee item.",
+      );
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
+  async function archiveFeeItem(item: FeeItem) {
+    setArchivingIds((prev) => new Set([...prev, item.id]));
+    try {
+      await bulkArchiveMutation.mutateAsync(item.invoiceIds);
+      if (showRemindForm === item.id) setShowRemindForm(null);
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Failed to archive fee item.",
+      );
+    } finally {
+      setArchivingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
+  async function restoreFeeItem(item: FeeItem) {
+    setRestoringIds((prev) => new Set([...prev, item.id]));
+    try {
+      await bulkUnarchiveMutation.mutateAsync(item.invoiceIds);
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Failed to restore fee item.",
+      );
+    } finally {
+      setRestoringIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
   }
 
   async function sendReminder(feeItemId: string) {
@@ -593,15 +643,11 @@ export default function FinanceFeeItemsPage() {
 
     try {
       // Send reminders to all invoices in this fee group
-      await Promise.all(
-        item.invoiceIds.map((invoiceId) =>
-          api.post("/finance/invoices/reminders/send", {
-            invoiceId,
-            channel: remindDraft.channel,
-            customMessage: remindDraft.customMessage,
-          }),
-        ),
-      );
+      await api.post("/finance/invoices/reminders/send", {
+        invoiceIds: item.invoiceIds,
+        channel: remindDraft.channel,
+        customMessage: remindDraft.customMessage,
+      });
     } catch (err) {
       console.error("Failed to send reminders", err);
     }
@@ -654,7 +700,7 @@ export default function FinanceFeeItemsPage() {
             Failed to load fee items: {loadError}
           </p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => invoicesQuery.refetch()}
             className="ml-auto body-font text-[11px] font-semibold text-rose-700 hover:underline"
           >
             Retry
@@ -662,28 +708,53 @@ export default function FinanceFeeItemsPage() {
         </div>
       )}
 
+      {/* Active / Archived tab */}
+      <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
+        {(
+          [
+            { id: false, label: "Active" },
+            { id: true, label: "Archived" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={String(tab.id)}
+            onClick={() => setShowArchived(tab.id)}
+            className={cn(
+              "px-4 py-2 body-font text-xs font-semibold transition-colors",
+              showArchived === tab.id
+                ? "bg-[#1A1020] text-white"
+                : "bg-white text-zinc-500 hover:bg-zinc-50",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Summary strip */}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-zinc-200 bg-white p-3">
-          <p className="body-font text-xs text-zinc-500">Total Fee Items</p>
+          <p className="body-font text-xs text-zinc-500">
+            {showArchived ? "Archived Fee Items" : "Total Fee Items"}
+          </p>
           <p className="atlas-font mt-1 text-lg font-black text-[#1A1020]">
             {isLoading ? "—" : feeItems.length}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-3">
-          <p className="body-font text-xs text-zinc-500">Active</p>
+          <p className="body-font text-xs text-zinc-500">With Outstanding Balance</p>
+          <p className="atlas-font mt-1 text-lg font-black text-amber-700">
+            {isLoading ? "—" : withOutstandingCount}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-3">
+          <p className="body-font text-xs text-zinc-500">Fully Paid</p>
           <p className="atlas-font mt-1 text-lg font-black text-emerald-700">
-            {isLoading ? "—" : activeCount}
+            {isLoading ? "—" : fullyPaidCount}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-3">
-          <p className="body-font text-xs text-zinc-500">Inactive</p>
-          <p className="atlas-font mt-1 text-lg font-black text-zinc-400">
-            {isLoading ? "—" : inactiveCount}
-          </p>
-        </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-3">
-          <p className="body-font text-xs text-zinc-500">Total Due (active)</p>
+          <p className="body-font text-xs text-zinc-500">Total Due (outstanding)</p>
           <p className="atlas-font mt-1 text-lg font-black text-[#1A1020]">
             {isLoading ? "—" : fmtAmt(totalDue)}
           </p>
@@ -829,47 +900,29 @@ export default function FinanceFeeItemsPage() {
             </div>
 
             {/* Target Classes */}
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 xl:col-span-4">
               <label className="body-font text-xs text-zinc-500 block mb-1.5">
-                Target Class{" "}
+                Target Classes{" "}
                 <span className="text-zinc-400">
-                  (select a class, or leave empty for all students)
+                  (pick one or more classes, or leave empty to post to all
+                  students)
                 </span>
               </label>
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1">
-                {sections.length === 0 ? (
-                  <span className="body-font text-xs text-zinc-400">
-                    Loading classes...
-                  </span>
-                ) : (
-                  sections.map((s) => {
-                    const label = (s as any).gradeName
-                      ? `${(s as any).gradeName} ${s.name}`
-                      : s.name;
-                    return (
-                      <button
-                        key={s.id}
-                        onClick={() =>
-                          setFeeDraft((d) => ({
-                            ...d,
-                            targetSectionIds: d.targetSectionIds.includes(s.id)
-                              ? d.targetSectionIds.filter((id) => id !== s.id)
-                              : [s.id], // only allow one section at a time for scope matching
-                          }))
-                        }
-                        className={cn(
-                          "body-font text-[11px] font-semibold rounded-lg border px-2.5 py-1 transition-colors",
-                          feeDraft.targetSectionIds.includes(s.id)
-                            ? "border-[#427AB5] bg-[#427AB5] text-white"
-                            : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
+              <ClassMultiSelect
+                sections={sections}
+                selectedIds={feeDraft.targetSectionIds}
+                onChange={(ids) =>
+                  setFeeDraft((d) => ({ ...d, targetSectionIds: ids }))
+                }
+                disabled={postStatus === "posting" || !!editingId}
+              />
+              {editingId && (
+                <p className="body-font text-[11px] text-zinc-400 mt-1.5">
+                  Target classes can&apos;t be changed after posting — the
+                  invoices already exist. Edit amount, due date, or description
+                  instead.
+                </p>
+              )}
             </div>
           </div>
 
@@ -969,6 +1022,26 @@ export default function FinanceFeeItemsPage() {
           ))}
         </div>
 
+        {/* Term pills */}
+        {availableTerms.length > 0 && (
+          <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
+            {(["All", ...availableTerms] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTermFilter(t)}
+                className={cn(
+                  "px-3 py-2 body-font text-xs font-semibold transition-colors",
+                  termFilter === t
+                    ? "bg-[#1A1020] text-white"
+                    : "bg-white text-zinc-500 hover:bg-zinc-50",
+                )}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Search */}
         <div className="relative flex-1 min-w-40 max-w-xs ml-auto">
           <input
@@ -1004,13 +1077,17 @@ export default function FinanceFeeItemsPage() {
           <DollarSign size={24} className="mx-auto text-zinc-300 mb-2" />
           <p className="body-font text-sm font-semibold text-zinc-600">
             {feeItems.length === 0
-              ? "No fee items yet"
+              ? showArchived
+                ? "No archived fee items"
+                : "No fee items yet"
               : "No items match your filter"}
           </p>
           <p className="body-font text-xs text-zinc-400 mt-1">
             {feeItems.length === 0
-              ? 'Click "New Fee Item" to create your first fee type. It will be posted to all students.'
-              : "Try a different category or search term."}
+              ? showArchived
+                ? "Fee items you archive will show up here."
+                : 'Click "New Fee Item" to create your first fee type. It will be posted to all students.'
+              : "Try a different category, term, or search."}
           </p>
         </div>
       ) : (
@@ -1025,9 +1102,9 @@ export default function FinanceFeeItemsPage() {
                 key={item.id}
                 className={cn(
                   "rounded-xl border bg-white overflow-hidden transition-shadow hover:shadow-sm",
-                  item.isActive
-                    ? "border-zinc-200"
-                    : "border-zinc-100 bg-zinc-50/60",
+                  showArchived
+                    ? "border-zinc-100 bg-zinc-50/60"
+                    : "border-zinc-200",
                 )}
               >
                 {/* Card header */}
@@ -1046,19 +1123,26 @@ export default function FinanceFeeItemsPage() {
                     </div>
                   </div>
                   <div className="flex gap-1 shrink-0">
+                    {!showArchived && (
+                      <button
+                        onClick={() => openEdit(item)}
+                        className="text-zinc-300 hover:text-[#427AB5] transition-colors p-0.5"
+                        title="Edit"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                    )}
                     <button
-                      onClick={() => openEdit(item)}
-                      className="text-zinc-300 hover:text-[#427AB5] transition-colors p-0.5"
-                      title="Edit"
+                      onClick={() => deleteFeeItem(item)}
+                      disabled={deletingIds.has(item.id)}
+                      className="text-zinc-300 hover:text-rose-500 transition-colors p-0.5 disabled:opacity-50"
+                      title="Delete permanently"
                     >
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      onClick={() => deleteFeeItem(item.id)}
-                      className="text-zinc-300 hover:text-rose-500 transition-colors p-0.5"
-                      title="Delete"
-                    >
-                      <Trash2 size={13} />
+                      {deletingIds.has(item.id) ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={13} />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1112,50 +1196,52 @@ export default function FinanceFeeItemsPage() {
 
                 {/* Actions bar */}
                 <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-2">
-                  <button
-                    onClick={() => {
-                      setFeeItems((prev) =>
-                        prev.map((f) =>
-                          f.id === item.id
-                            ? { ...f, isActive: !f.isActive }
-                            : f,
-                        ),
-                      );
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1 body-font text-[11px] font-semibold transition-colors",
-                      item.isActive
-                        ? "text-emerald-600 hover:text-emerald-700"
-                        : "text-zinc-400 hover:text-zinc-600",
-                    )}
-                  >
-                    {item.isActive ? (
-                      <>
-                        <Eye size={12} /> Active
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff size={12} /> Hidden
-                      </>
-                    )}
-                  </button>
+                  {showArchived ? (
+                    <button
+                      onClick={() => restoreFeeItem(item)}
+                      disabled={restoringIds.has(item.id)}
+                      className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#427AB5] hover:text-[#2a5a8a] transition-colors disabled:opacity-50"
+                    >
+                      {restoringIds.has(item.id) ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <ArchiveRestore size={12} />
+                      )}
+                      Restore
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => archiveFeeItem(item)}
+                      disabled={archivingIds.has(item.id)}
+                      className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-zinc-500 hover:text-zinc-700 transition-colors disabled:opacity-50"
+                    >
+                      {archivingIds.has(item.id) ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Archive size={12} />
+                      )}
+                      Archive
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => {
-                      setShowRemindForm(
-                        showRemindForm === item.id ? null : item.id,
-                      );
-                      setRemindDraft({
-                        channel: "both",
-                        recipientType: "all",
-                        sectionIds: [],
-                        customMessage: "",
-                      });
-                    }}
-                    className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#427AB5] hover:text-[#2a5a8a] transition-colors"
-                  >
-                    <Bell size={12} /> Remind
-                  </button>
+                  {!showArchived && (
+                    <button
+                      onClick={() => {
+                        setShowRemindForm(
+                          showRemindForm === item.id ? null : item.id,
+                        );
+                        setRemindDraft({
+                          channel: "both",
+                          recipientType: "all",
+                          sectionIds: [],
+                          customMessage: "",
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#427AB5] hover:text-[#2a5a8a] transition-colors"
+                    >
+                      <Bell size={12} /> Remind
+                    </button>
+                  )}
                 </div>
 
                 {/* Inline reminder form */}

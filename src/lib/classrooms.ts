@@ -82,9 +82,14 @@ export interface Classroom {
   teacherName?: string;
 }
 
+type SectionApiItem = Section & {
+  grade?: { name?: string };
+  _count?: { students?: number };
+};
+
 // API Functions
 export async function getPromotions(): Promise<PromotionsResponse> {
-  const response = await api.get<any>('/promotions');
+  const response = await api.get<Promotion[]>('/promotions');
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -97,7 +102,7 @@ export async function getPromotion(id: string): Promise<Promotion> {
 }
 
 export async function getGrades(promotionId?: string): Promise<GradesResponse> {
-  const response = await api.get<any>('/grades', { promotionId });
+  const response = await api.get<Grade[]>('/grades', { promotionId });
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -110,10 +115,15 @@ export async function getGrade(id: string): Promise<Grade> {
 }
 
 export async function getSections(gradeId?: string): Promise<SectionsResponse> {
-  const response = await api.get<any>('/sections', { gradeId });
+  const response = await api.get<SectionApiItem[]>('/sections', { gradeId });
+  const sections = (response.data || []).map((section) => ({
+    ...section,
+    gradeName: section.gradeName ?? section.grade?.name,
+    studentCount: section.studentCount ?? section._count?.students ?? 0,
+  }));
   return {
-    items: response.data || [],
-    total: response.total || 0,
+    items: sections,
+    total: response.total ?? sections.length,
   };
 }
 

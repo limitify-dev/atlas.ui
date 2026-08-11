@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ChevronRight,
   Download,
   Printer,
+  Settings2,
   UserCheck2,
   X,
 } from "lucide-react";
@@ -58,6 +60,14 @@ type RangeSummaryEntry = {
   pct: number;
 };
 
+type AttendanceSchedule = {
+  timezone: string;
+  startTime: string | null;
+  endTime: string | null;
+  schoolDays: number[];
+  configured: boolean;
+};
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: {
@@ -100,6 +110,17 @@ const STATUS_CONFIG: {
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function todayInTimeZone(timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 function formatDateLabel(date: string) {
@@ -217,6 +238,8 @@ export default function AcademicsAttendancePage() {
   const [draft, setDraft] = useState<Record<string, DraftEntry>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
+  const [attendanceRefreshTick, setAttendanceRefreshTick] = useState(0);
+  const [isDraftDirty, setIsDraftDirty] = useState(false);
 
   // ── Range summary ─────────────────────────────────────────────────────────
   const [rangeSummary, setRangeSummary] = useState<RangeSummaryEntry[]>([]);
@@ -224,10 +247,38 @@ export default function AcademicsAttendancePage() {
 
   // ── Load grades on mount ──────────────────────────────────────────────────
   useEffect(() => {
+    const initialDate = todayIso();
+    api
+      .get<AttendanceSchedule>("/attendance/settings")
+      .then((res) => {
+        const schedule = res.data;
+        const tenantToday = todayInTimeZone(schedule.timezone);
+        setSingleDate((current) =>
+          current === initialDate ? tenantToday : current,
+        );
+        setRangeStart((current) =>
+          current === initialDate ? tenantToday : current,
+        );
+        setRangeEnd((current) =>
+          current === initialDate ? tenantToday : current,
+        );
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     getGrades()
       .then((res) => setGrades(res.items ?? []))
       .catch(() => setGrades([]))
       .finally(() => setIsLoadingTree(false));
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setAttendanceRefreshTick((value) => value + 1),
+      60_000,
+    );
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -246,7 +297,7 @@ export default function AcademicsAttendancePage() {
 
   // ── Load roster for single date ───────────────────────────────────────────
   useEffect(() => {
-    if (!selectedSectionId || dateMode !== "single") return;
+    if (!selectedSectionId || dateMode !== "single" || isDraftDirty) return;
     setIsLoadingRoster(true);
     setSaveMsg("");
     api
@@ -274,13 +325,20 @@ export default function AcademicsAttendancePage() {
           };
         }
         setDraft(next);
+        setIsDraftDirty(false);
       })
       .catch(() => {
         setRoster([]);
         setDraft({});
       })
       .finally(() => setIsLoadingRoster(false));
-  }, [selectedSectionId, singleDate, dateMode]);
+  }, [
+    selectedSectionId,
+    singleDate,
+    dateMode,
+    attendanceRefreshTick,
+    isDraftDirty,
+  ]);
 
   // ── Load range summary ────────────────────────────────────────────────────
   // Uses the purpose-built analytics endpoint with an explicit custom range,
@@ -293,8 +351,7 @@ export default function AcademicsAttendancePage() {
     }
     setIsLoadingRange(true);
 
-    api
-      .get<any>("/attendance/analytics/students", {
+    api.get<any>("/attendance/analytics/students", {
         sectionId: selectedSectionId,
         period: "custom",
         startDate: rangeStart,
@@ -344,6 +401,7 @@ export default function AcademicsAttendancePage() {
   }
 
   function setStatus(studentId: string, status: AttendanceStatus) {
+    setIsDraftDirty(true);
     setDraft((prev) => ({
       ...prev,
       [studentId]: { ...prev[studentId], status },
@@ -351,6 +409,7 @@ export default function AcademicsAttendancePage() {
   }
 
   function setNotes(studentId: string, notes: string) {
+    setIsDraftDirty(true);
     setDraft((prev) => ({
       ...prev,
       [studentId]: { ...prev[studentId], notes },
@@ -379,6 +438,7 @@ export default function AcademicsAttendancePage() {
     setSaveMsg("");
     try {
       await api.post("/attendance/mark-bulk", { records });
+      setIsDraftDirty(false);
       setSaveMsg("Attendance saved successfully.");
     } catch (err) {
       setSaveMsg(err instanceof Error ? err.message : "Failed to save.");
@@ -403,6 +463,7 @@ export default function AcademicsAttendancePage() {
     return {
       total: roster.length,
       marked: marked.length,
+      pending: entries.filter((entry) => entry.status === null).length,
       present: marked.filter((e) => e.status === "Present").length,
       absent: marked.filter((e) => e.status === "Absent").length,
       late: marked.filter((e) => e.status === "Late").length,
@@ -426,6 +487,12 @@ export default function AcademicsAttendancePage() {
               <UserCheck2 size={13} />
               {isSaving ? "Saving..." : "Save Attendance"}
             </button>
+            <Link
+              href="/academics/settings"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+            >
+              <Settings2 size={13} /> School Settings
+            </Link>
             <button className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50">
               <Download size={13} /> Export
             </button>
@@ -595,7 +662,7 @@ export default function AcademicsAttendancePage() {
       ) : dateMode === "single" ? (
         /* ── Single date: take attendance ─────────────────────────────── */
         <div className="space-y-4">
-          <section className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <section className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <SketchCard className="rounded-xl bg-white p-4">
               <p className="body-font text-xs text-zinc-400">Students</p>
               <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">
@@ -666,7 +733,13 @@ export default function AcademicsAttendancePage() {
                           {student.studentName}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex gap-1">
+                          <div className="flex items-center gap-2">
+                            {entry.status === null && (
+                              <span className="rounded-lg border border-blue-100 bg-blue-50 px-2 py-1 body-font text-[11px] font-semibold text-[#427AB5]">
+                                Pending
+                              </span>
+                            )}
+                            <div className="flex gap-1">
                             {STATUS_CONFIG.map(
                               ({ value, short, classes, activeClasses }) => (
                                 <button
@@ -685,6 +758,7 @@ export default function AcademicsAttendancePage() {
                                 </button>
                               ),
                             )}
+                            </div>
                           </div>
                         </td>
                         <td className="px-4 py-3">

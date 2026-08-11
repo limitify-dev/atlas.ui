@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock, Search, Rocket } from "lucide-react";
 import AtlasWall from "@/assets/welcome/AtlasWall.png";
 import Logo from "@/assets/common/atlas-icon.png";
+import { api } from "@/lib/api";
 
 /* ── Intent content ──────────────────────────────────────── */
 
@@ -50,6 +51,12 @@ function normalizeIntent(value: string | null | undefined): Intent {
   return "get-started";
 }
 
+const INTENT_TO_API: Record<Intent, string> = {
+  "get-started": "GET_STARTED",
+  "request-demo": "REQUEST_DEMO",
+  "enroll-now": "ENROLL_NOW",
+};
+
 /* ── Input / label helpers ───────────────────────────────── */
 
 const inputClass =
@@ -66,10 +73,38 @@ export default function GetStartedForm({
   const intent = normalizeIntent(initialIntent);
   const copy = useMemo(() => intentContent[intent], [intent]);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const onSubmit = (e: React.SyntheticEvent) => {
+  const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitted(true);
+    setError(null);
+
+    const form = new FormData(e.currentTarget);
+    const get = (key: string) => String(form.get(key) ?? "").trim();
+
+    setSubmitting(true);
+    try {
+      await api.post("/onboarding-requests", {
+        intent: INTENT_TO_API[intent],
+        fullName: get("fullName"),
+        email: get("workEmail"),
+        phone: get("phone"),
+        organization: get("organization"),
+        role: get("role"),
+        schoolSize: get("schoolSize"),
+        preferredDate: get("preferredDate") || undefined,
+        preferredTime: get("preferredTime") || undefined,
+        goals: get("goals"),
+      });
+      setSubmitted(true);
+    } catch (err: any) {
+      setError(
+        err?.message ?? "Something went wrong submitting your request. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -270,11 +305,17 @@ export default function GetStartedForm({
             </label>
 
             <div className="sm:col-span-2">
+              {error && (
+                <p className="body-font mb-2.5 text-[12px] text-[#F87171]">
+                  {error}
+                </p>
+              )}
               <button
                 type="submit"
-                className="body-font w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C]"
+                disabled={submitting}
+                className="body-font w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C] disabled:opacity-60"
               >
-                {copy.button}
+                {submitting ? "Submitting…" : copy.button}
               </button>
               <p className="body-font mt-2.5 text-[11px] text-[#243650]">
                 No commitment · We&apos;ll follow up within 1 business day

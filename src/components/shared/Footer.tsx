@@ -96,7 +96,7 @@ export default function Footer() {
           </div>
 
           {/* App store badges */}
-          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+          {/* <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
             <p className="body-font text-[11px] font-semibold uppercase tracking-[0.12em] text-[#2E4460] sm:hidden">
               Get the app
             </p>
@@ -104,7 +104,7 @@ export default function Footer() {
               <AppleBadge />
               <PlayBadge />
             </div>
-          </div>
+          </div> */}
 
           {/* Limitify brand */}
           <div className="flex items-center justify-center">
@@ -132,12 +132,6 @@ export default function Footer() {
             Empowering education through technology
           </div>
           <div className="body-font flex gap-4 text-xs text-[#e2e3e3]">
-            <Link
-              href="/login"
-              className="transition-colors hover:text-[#427AB5]"
-            >
-              Portal
-            </Link>
             <Link
               href="/privacy-policy"
               className="transition-colors hover:text-[#427AB5]"

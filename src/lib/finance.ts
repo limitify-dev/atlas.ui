@@ -12,6 +12,8 @@ export interface FinanceStats {
   totalInvoices: number;
   paidAmount: number;
   pendingAmount: number;
+  paidInvoices?: number;
+  pendingInvoices?: number;
 }
 
 export interface Invoice {
@@ -47,6 +49,7 @@ export interface Invoice {
   currency?: string;
   paymentMethod?: string;
   gracePeriodApproved?: string;
+  archivedAt?: string | null;
   submissions?: Array<{ id: string; note?: string }>;
 }
 
@@ -62,11 +65,13 @@ export interface PostFeePayload {
   title: string;
   description?: string;
   amount: string; // decimal string
+  currency?: string;
   dueDate: string;
   term?: string;
   category?: string;
-  scope: 'all' | 'section' | 'grade' | 'students';
+  scope: 'all' | 'section' | 'sections' | 'grade' | 'students';
   sectionId?: string;
+  sectionIds?: string[];
   gradeId?: string;
   studentIds?: string[];
 }
@@ -88,8 +93,9 @@ export async function getInvoices(
   status?: string,
   sectionId?: string,
   gradeId?: string,
+  archived?: boolean,
 ): Promise<InvoicesResponse> {
-  const response = await api.get<any>('/finance/invoices', { page, limit, status, sectionId, gradeId });
+  const response = await api.get<any>('/finance/invoices', { page, limit, status, sectionId, gradeId, archived });
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -102,13 +108,18 @@ export async function getInvoices(
  * Fetch ALL invoices by auto-paginating (handles 800+ students)
  * The API caps limit at 100, so we fetch page by page until exhausted.
  */
-export async function getAllInvoices(status?: string): Promise<Invoice[]> {
+export async function getAllInvoices(
+  status?: string,
+  sectionId?: string,
+  gradeId?: string,
+  archived?: boolean,
+): Promise<Invoice[]> {
   const all: Invoice[] = [];
   let page = 1;
   const pageSize = 100;
 
   while (true) {
-    const res = await getInvoices(page, pageSize, status);
+    const res = await getInvoices(page, pageSize, status, sectionId, gradeId, archived);
     const items = res.items ?? [];
     all.push(...items);
 
@@ -119,6 +130,108 @@ export async function getAllInvoices(status?: string): Promise<Invoice[]> {
   }
 
   return all;
+}
+
+export interface BulkDeleteResult {
+  requested: number;
+  deleted: number;
+  skipped: number;
+  notFound: number;
+}
+
+/**
+ * Delete a batch of invoices. PAID and under-review invoices are skipped
+ * server-side and reported in the result counts.
+ */
+export async function bulkDeleteInvoices(
+  invoiceIds: string[],
+): Promise<BulkDeleteResult> {
+  const response = await api.post<BulkDeleteResult>(
+    '/finance/invoices/bulk-delete',
+    { invoiceIds },
+  );
+  return response.data;
+}
+
+/**
+ * Update a single invoice (amount, currency, dueDate, description).
+ */
+export async function updateInvoice(
+  invoiceId: string,
+  patch: {
+    amount?: number;
+    currency?: string;
+    dueDate?: string;
+    description?: string;
+  },
+): Promise<Invoice> {
+  const response = await api.patch<Invoice>(
+    `/finance/invoices/${invoiceId}`,
+    patch,
+  );
+  return response.data;
+}
+
+export interface BulkUpdateResult {
+  requested: number;
+  updated: number;
+}
+
+/**
+ * Update a batch of invoices at once (amount, currency, dueDate, description) —
+ * used to edit every invoice in a Fee Item group together.
+ */
+export async function bulkUpdateInvoices(
+  invoiceIds: string[],
+  patch: {
+    amount?: number;
+    currency?: string;
+    dueDate?: string;
+    description?: string;
+  },
+): Promise<BulkUpdateResult> {
+  const response = await api.patch<BulkUpdateResult>('/finance/invoices/bulk', {
+    invoiceIds,
+    ...patch,
+  });
+  return response.data;
+}
+
+export interface BulkArchiveResult {
+  requested: number;
+  archived: number;
+}
+
+export interface BulkUnarchiveResult {
+  requested: number;
+  unarchived: number;
+}
+
+/**
+ * Archive a batch of invoices. Reversible, and allowed regardless of
+ * payment status (unlike delete) — used to archive a whole Fee Item group.
+ */
+export async function bulkArchiveInvoices(
+  invoiceIds: string[],
+): Promise<BulkArchiveResult> {
+  const response = await api.post<BulkArchiveResult>(
+    '/finance/invoices/bulk-archive',
+    { invoiceIds },
+  );
+  return response.data;
+}
+
+/**
+ * Restore a batch of previously archived invoices.
+ */
+export async function bulkUnarchiveInvoices(
+  invoiceIds: string[],
+): Promise<BulkUnarchiveResult> {
+  const response = await api.post<BulkUnarchiveResult>(
+    '/finance/invoices/bulk-unarchive',
+    { invoiceIds },
+  );
+  return response.data;
 }
 
 export async function getInvoicesSummary(): Promise<FinanceStats> {
@@ -134,6 +247,105 @@ export async function getInvoicesSummary(): Promise<FinanceStats> {
  * scope="students" requires studentIds array
  */
 export async function postFee(payload: PostFeePayload): Promise<PostFeeResult> {
-  const response = await api.post<any>('/finance/invoices/post-fee', payload);
+  const response = await api.post<PostFeeResult>(
+    '/finance/invoices/post-fee',
+    payload,
+  );
   return response.data;
+}
+
+export interface PendingSubmission {
+  id: string;
+  invoiceId: string;
+  note?: string | null;
+  amountClaimed?: number | null;
+  createdAt: string;
+  invoice: {
+    id: string;
+    title?: string | null;
+    amount: number;
+    dueDate?: string | null;
+    student: {
+      firstName: string;
+      lastName: string;
+      studentId: string;
+      grade?: { name: string; code: string } | null;
+      section?: { name: string } | null;
+    };
+  };
+}
+
+/**
+ * Every payment submission awaiting review, across all students — powers
+ * the bulk-approval panel so staff don't have to expand each student row
+ * one at a time to find the ones needing action.
+ */
+export async function getPendingSubmissions(): Promise<PendingSubmission[]> {
+  const response = await api.get<PendingSubmission[]>('/finance/submissions/pending');
+  return response.data;
+}
+
+export interface BulkReviewResult {
+  requested: number;
+  succeeded: number;
+  failed: Array<{ submissionId: string; success: false; error: string }>;
+}
+
+/**
+ * Approve or reject a batch of payment submissions in a single request,
+ * instead of firing one POST per submission.
+ */
+export async function bulkReviewSubmissions(
+  submissionIds: string[],
+  approved: boolean,
+  reviewNote?: string,
+): Promise<BulkReviewResult> {
+  const response = await api.post<BulkReviewResult>('/finance/submissions/bulk-review', {
+    submissionIds,
+    approved,
+    reviewNote,
+  });
+  return response.data;
+}
+
+export interface PaymentPromise {
+  id: string;
+  invoiceId?: string;
+  promisedDate?: string;
+  note?: string;
+  status?: string;
+  approvalNote?: string;
+  invoice?: {
+    id?: string;
+    title?: string;
+    amount?: number | string;
+    amountPaid?: number | string;
+    student?: {
+      firstName?: string;
+      lastName?: string;
+      grade?: { name?: string; code?: string };
+      section?: { name?: string };
+    };
+  };
+}
+
+/** Grace-period ("promise to pay") requests awaiting staff review. */
+export async function getPendingPromises(): Promise<PaymentPromise[]> {
+  const response = await api.get<PaymentPromise[]>('/finance/promises/pending');
+  return Array.isArray(response.data) ? response.data : [];
+}
+
+/** Approved grace periods whose promised date is coming up soon. */
+export async function getExpiringSoonPromises(): Promise<PaymentPromise[]> {
+  const response = await api.get<PaymentPromise[]>('/finance/promises/expiring-soon');
+  return Array.isArray(response.data) ? response.data : [];
+}
+
+/** Approve or refuse a grace-period request. */
+export async function reviewPromise(
+  id: string,
+  approved: boolean,
+  approvalNote?: string,
+): Promise<void> {
+  await api.post(`/finance/promises/${id}/review`, { approved, approvalNote });
 }

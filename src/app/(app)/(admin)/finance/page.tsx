@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
-import { useFinanceStats } from "@/hooks/useFinanceStats";
+import { useInvoicesSummary } from "@/hooks/useFinance";
 import { cn } from "@/lib/utils";
 
 const fmtCurrency = (n: number, currency = "RWF") => {
@@ -22,16 +22,16 @@ const fmtCurrency = (n: number, currency = "RWF") => {
 };
 
 export default function FinanceOverviewPage() {
-  const { invoices, summary, isLoading } = useFinanceStats();
+  const { data: summary, isLoading } = useInvoicesSummary();
 
-  // Calculate stats from invoices (fallback when summary is null)
-  const outstandingTotal = summary?.outstandingTotal ?? invoices?.items?.reduce((sum, inv) => sum + (inv.amountOutstanding || 0), 0) ?? 0;
-  const overdueCount = summary?.overdueAccounts ?? invoices?.items?.filter(inv => inv.status === 'OVERDUE').length ?? 0;
+  const outstandingTotal = summary?.outstandingTotal ?? 0;
+  const overdueCount = summary?.overdueAccounts ?? 0;
   const promiseToPay = summary?.promiseToPay ?? 0;
   const reminderDelivery = summary?.reminderDeliveryRate ?? 0;
-  const totalInvoices = summary?.totalInvoices ?? invoices?.total ?? 0;
+  const totalInvoices = summary?.totalInvoices ?? 0;
   const paidAmount = summary?.paidAmount ?? 0;
   const pendingAmount = summary?.pendingAmount ?? 0;
+  const paidCount = summary?.paidInvoices ?? 0;
 
   const metrics = [
     {
@@ -107,7 +107,7 @@ export default function FinanceOverviewPage() {
             {isLoading ? "—" : fmtCurrency(paidAmount)}
           </p>
           <p className="body-font text-xs text-zinc-400 mt-0.5">
-            {isLoading ? "" : `${invoices?.items?.filter(i => i.status === 'PAID').length ?? 0} paid invoices`}
+            {isLoading ? "" : `${paidCount} paid invoices`}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-4">
@@ -128,10 +128,10 @@ export default function FinanceOverviewPage() {
             <span className="body-font text-xs uppercase tracking-wide">Accounts with Balance</span>
           </div>
           <p className="atlas-font mt-1 text-xl font-black text-[#1A1020]">
-            {isLoading ? "—" : overdueCount + (invoices?.items?.filter(i => i.status === 'PARTIALLY_PAID').length ?? 0)}
+            {isLoading ? "—" : overdueCount}
           </p>
           <p className="body-font text-xs text-zinc-400 mt-0.5">
-            {isLoading ? "" : `${overdueCount} overdue · ${invoices?.items?.filter(i => i.status === 'PARTIALLY_PAID').length ?? 0} partial`}
+            {isLoading ? "" : `${overdueCount} overdue`}
           </p>
         </div>
       </section>

@@ -1,81 +1,20 @@
 "use client";
 
-import { Bell, CheckCheck, MessageCircle, Shield, Zap } from "lucide-react";
+import { Bell, CheckCheck, Paperclip, Users, Zap } from "lucide-react";
+import IPhoneFrame from "./IPhoneFrame";
 
-/* ── Inline conversation visual (dark-themed) ────────────── */
+/* ── Inline visual (dark-themed) ──────────────────────────── */
 
 function AboutVisual() {
   return (
-    <div className="relative flex w-full flex-col items-center gap-4 py-6">
-      {/* Floating alert chip — top left */}
-      <div className="self-start ml-4 sm:ml-10 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0C1523] px-4 py-3 shadow-lg">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#22C55E]/15">
-          <Bell size={13} className="text-[#22C55E]" />
-        </div>
-        <div>
-          <p className="body-font text-[12px] font-semibold text-white">
-            Attendance confirmed
-          </p>
-          <p className="body-font text-[11px] text-[#3F5570]">
-            Amara is present today · 8:02 AM
-          </p>
-        </div>
-        <div className="ml-1 h-2 w-2 shrink-0 rounded-full bg-[#22C55E]" />
-      </div>
+    <div className="relative flex w-full flex-col items-center py-6">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(37,99,235,0.16),transparent_65%)]" />
 
-      {/* Main conversation card */}
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/8 bg-[#0C1523] shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
-        {/* Header */}
-        <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-3.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#38BDF8]/15 text-[12px] font-semibold text-[#38BDF8]">
-            MN
-          </div>
-          <div>
-            <p className="body-font text-[13px] font-semibold text-white">
-              Ms. Ngo
-            </p>
-            <p className="body-font text-[11px] text-[#3F5570]">
-              Class 4B · Mathematics
-            </p>
-          </div>
-          <span className="body-font ml-auto text-[11px] font-medium text-[#22C55E]">
-            ● Online
-          </span>
-        </div>
-
-        {/* Messages */}
-        <div className="flex flex-col gap-2.5 px-5 py-4">
-          <div className="max-w-[82%] rounded-2xl rounded-tl-sm bg-[#162030] px-3.5 py-2.5">
-            <p className="body-font text-[12.5px] leading-[1.6] text-[#A8BCCF]">
-              Amara did brilliantly on her assessment! Her fractions work was
-              outstanding 🎉
-            </p>
-          </div>
-          <div className="ml-auto max-w-[78%] rounded-2xl rounded-tr-sm bg-[#2563EB] px-3.5 py-2.5">
-            <p className="body-font text-[12.5px] leading-[1.6] text-white">
-              That's wonderful — we've been practising every evening!
-            </p>
-          </div>
-          <div className="flex items-center justify-end gap-1.5">
-            <CheckCheck size={12} className="text-[#3B82F6]" />
-            <span className="body-font text-[10px] text-[#3F5570]">
-              Read · 4:47 PM
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Floating read-rate chip — bottom right */}
-      <div className="self-end mr-4 sm:mr-10 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0C1523] px-4 py-3 shadow-lg">
-        <MessageCircle size={14} className="shrink-0 text-[#427AB5]" />
-        <div>
-          <p className="body-font text-[12px] font-semibold text-white">
-            98% read rate
-          </p>
-          <p className="body-font text-[11px] text-[#3F5570]">
-            Avg. across all schools
-          </p>
-        </div>
+      <div className="relative z-10 w-[62%] max-w-72 drop-shadow-2xl">
+        <IPhoneFrame
+          src="/assets/home.jpeg"
+          alt="Atlas parent home dashboard with children, messages, finances, and events"
+        />
       </div>
 
       {/* Subtle dot grid */}
@@ -93,9 +32,9 @@ function AboutVisual() {
 const BENEFITS = [
   { icon: Zap, label: "Instant delivery" },
   { icon: CheckCheck, label: "Read receipts" },
-  { icon: Shield, label: "SMS fallback" },
+  { icon: Paperclip, label: "File sharing" },
   { icon: Bell, label: "Attendance alerts" },
-  { icon: MessageCircle, label: "Voice notes" },
+  { icon: Users, label: "Class groups" },
 ];
 
 /* ── Section ─────────────────────────────────────────────── */

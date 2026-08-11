@@ -1,5 +1,13 @@
-import StudentsSectionSketch from "@/components/admin/students/StudentsSectionSketch";
+import { redirect } from 'next/navigation';
 
-export default function StudentDetailPage() {
-  return <StudentsSectionSketch />;
+// Student details now live inside the Academics module
+// (/academics/students/[id], wrapped in AcademicsModuleLayout). This legacy
+// shell route just forwards there so bookmarks/direct URLs stay consistent.
+export default async function StudentDetailRedirect({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  redirect(`/academics/students/${id}`);
 }

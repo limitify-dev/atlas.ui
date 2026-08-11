@@ -7,7 +7,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  CheckCircle2,
   Download,
+  Eye,
   Gift,
   Pencil,
   Plus,
@@ -25,7 +27,7 @@ import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills
 import SketchCard from "@/components/admin/common/SketchCard";
 import { api } from "@/lib/api";
 import { getGrades, getSections, type Grade, type Section } from "@/lib/classrooms";
-import type { ConductRecord } from "@/lib/conduct";
+import { resolveConductRecord, type ConductRecord } from "@/lib/conduct";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -39,8 +41,9 @@ type RubricItem = {
   category: RubricCategory;
 };
 
-type PermissionType = "Early exit" | "Late arrival" | "Absent period" | "Medical" | "School trip";
-type PermissionStatus = "Pending" | "Approved" | "Denied";
+type PermissionType = "ONE_TIME" | "RECURRING";
+type PermissionStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+type RequestedBy = "ADMIN" | "TEACHER" | "PARENT";
 
 type PermissionRequest = {
   id: string;
@@ -48,26 +51,36 @@ type PermissionRequest = {
   studentName: string;
   sectionId: string;
   sectionName: string;
-  type: PermissionType;
-  date: string;
+  permissionType: PermissionType;
+  fromDate: string;
+  toDate: string;
   reason: string;
   status: PermissionStatus;
+  requestedBy: RequestedBy;
   approvedBy?: string;
-  notes?: string;
+  remarks?: string;
+  schedule?: { days?: number[] } | null;
 };
 
+// Real shape returned by GET /permissions — nested student/grade/section
 type ApiPermission = {
   id: string;
   studentId: string;
-  studentName?: string;
-  sectionId?: string;
-  sectionName?: string;
-  type?: string;
-  date?: string;
+  permissionType?: string;
+  fromDate?: string;
+  toDate?: string;
   reason?: string;
   status?: string;
+  requestedBy?: string;
   approvedBy?: string;
-  notes?: string;
+  remarks?: string;
+  schedule?: { days?: number[] } | null;
+  student?: {
+    firstName: string;
+    lastName: string;
+    grade?: { name: string; code?: string };
+    section?: { id: string; name: string };
+  };
 };
 
 // Real behaviour points from /conduct/points
@@ -106,7 +119,23 @@ const CATEGORY_CONFIG: Record<RubricCategory, { icon: React.ElementType; textCol
 
 const BASELINE = 100;
 
-const PERMISSION_TYPES: PermissionType[] = ["Early exit", "Late arrival", "Absent period", "Medical", "School trip"];
+const PERMISSION_TYPE_OPTIONS: { value: PermissionType; label: string }[] = [
+  { value: "ONE_TIME", label: "One-Time" },
+  { value: "RECURRING", label: "Recurring" },
+];
+
+const PERMISSION_STATUS_LABEL: Record<PermissionStatus, string> = {
+  PENDING: "Pending",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  EXPIRED: "Expired",
+};
+
+const REQUESTED_BY_CONFIG: Record<RequestedBy, { label: string; classes: string }> = {
+  PARENT: { label: "Parent", classes: "border-indigo-200 bg-indigo-50 text-indigo-700" },
+  TEACHER: { label: "Teacher", classes: "border-sky-200 bg-sky-50 text-sky-700" },
+  ADMIN: { label: "Staff", classes: "border-zinc-200 bg-zinc-50 text-zinc-600" },
+};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -117,24 +146,89 @@ function behaviourStatus(pts: number): { label: string; classes: string } {
   return { label: "Serious", classes: "border-rose-200 bg-rose-50 text-rose-700" };
 }
 
+// Backend ConductType enum is WARNING | SUSPENSION | PRAISE | DETENTION —
+// derive one from the rubric rule since the rubric only tracks category + points.
+function deriveConductType(rule: RubricItem): "WARNING" | "SUSPENSION" | "PRAISE" | "DETENTION" {
+  if (rule.category === "Reward") return "PRAISE";
+  const abs = Math.abs(rule.points);
+  if (abs >= 10) return "SUSPENSION";
+  if (abs >= 5) return "DETENTION";
+  return "WARNING";
+}
+
+// Backend severity is an integer 1-3 (Minor/Moderate/Major), not a string label.
+function deriveSeverity(rule: RubricItem): 1 | 2 | 3 {
+  const abs = Math.abs(rule.points);
+  if (abs >= 10) return 3;
+  if (abs >= 5) return 2;
+  return 1;
+}
+
 function permStatusClasses(s: PermissionStatus) {
-  if (s === "Approved") return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  if (s === "Denied") return "border-rose-200 bg-rose-50 text-rose-700";
+  if (s === "APPROVED") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (s === "REJECTED") return "border-rose-200 bg-rose-50 text-rose-700";
+  if (s === "EXPIRED") return "border-zinc-200 bg-zinc-50 text-zinc-500";
   return "border-amber-200 bg-amber-50 text-amber-700";
 }
 
-function fmtDate(d: string) {
-  return new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+function fmtDate(d?: string) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function mapPermStatus(s?: string): PermissionStatus {
-  if (s === "APPROVED") return "Approved";
-  if (s === "DENIED" || s === "REJECTED") return "Denied";
-  return "Pending";
+// The sanction (ConductRecord.type) that was applied for an incident.
+const SANCTION_LABEL: Record<ConductRecord["type"], { label: string; classes: string }> = {
+  WARNING: { label: "Warning", classes: "border-amber-200 bg-amber-50 text-amber-700" },
+  DETENTION: { label: "Detention", classes: "border-orange-200 bg-orange-50 text-orange-700" },
+  SUSPENSION: { label: "Suspension", classes: "border-rose-200 bg-rose-50 text-rose-700" },
+  PRAISE: { label: "Praise", classes: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+};
+
+function severityLabel(s: number) {
+  return s >= 3 ? "Major" : s === 2 ? "Moderate" : "Minor";
+}
+
+function mapApiPermission(p: ApiPermission): PermissionRequest {
+  return {
+    id: p.id,
+    studentId: p.studentId,
+    studentName: p.student ? `${p.student.firstName} ${p.student.lastName}` : "—",
+    sectionId: p.student?.section?.id ?? "",
+    sectionName: p.student?.grade && p.student?.section
+      ? `${p.student.grade.code ?? p.student.grade.name}${p.student.section.name}`
+      : (p.student?.section?.name ?? "—"),
+    permissionType: (p.permissionType as PermissionType) ?? "ONE_TIME",
+    fromDate: p.fromDate ?? "",
+    toDate: p.toDate ?? "",
+    reason: p.reason ?? "",
+    status: (p.status as PermissionStatus) ?? "PENDING",
+    requestedBy: (p.requestedBy as RequestedBy) ?? "ADMIN",
+    approvedBy: p.approvedBy,
+    remarks: p.remarks,
+    schedule: p.schedule ?? null,
+  };
 }
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
+}
+
+const DAYS_OF_WEEK = [
+  { value: 0, label: "Sun" },
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+];
+
+const WEEKDAYS = [1, 2, 3, 4, 5];
+
+function toggleScheduleDay(days: number[], day: number): number[] {
+  return days.includes(day)
+    ? days.filter((d) => d !== day)
+    : [...days, day].sort((a, b) => a - b);
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -163,6 +257,86 @@ function SelectorRow({ label, children }: { label: string; children: React.React
   );
 }
 
+// Search-as-you-type picker: type to filter, click a result to select.
+// Generic so it can drive both the student and rule/reward pickers below.
+function SearchCombobox<T>({
+  items,
+  value,
+  onSelect,
+  getId,
+  getLabel,
+  getSublabel,
+  placeholder,
+}: {
+  items: T[];
+  value: string;
+  onSelect: (id: string) => void;
+  getId: (item: T) => string;
+  getLabel: (item: T) => string;
+  getSublabel?: (item: T) => string;
+  placeholder: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const selected = items.find((i) => getId(i) === value);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const pool = q ? items.filter((i) => getLabel(i).toLowerCase().includes(q)) : items;
+    return pool.slice(0, 8);
+  }, [items, query]);
+
+  return (
+    <div className="relative">
+      <div className="relative">
+        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+        <input
+          type="text"
+          value={open ? query : (selected ? getLabel(selected) : "")}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+            if (value) onSelect("");
+          }}
+          onFocus={() => {
+            setQuery("");
+            setOpen(true);
+          }}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder={placeholder}
+          className="w-full rounded-xl border border-zinc-200 bg-white pl-8 pr-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-400 focus:border-zinc-400"
+        />
+      </div>
+      {open && (
+        <div className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-zinc-200 bg-white shadow-lg">
+          {results.length === 0 ? (
+            <p className="px-3 py-2 body-font text-xs text-zinc-400">No matches</p>
+          ) : (
+            results.map((item) => (
+              <button
+                key={getId(item)}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onSelect(getId(item));
+                  setQuery("");
+                  setOpen(false);
+                }}
+                className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-zinc-50 transition-colors"
+              >
+                <span className="body-font text-sm font-medium text-[#1A1020]">{getLabel(item)}</span>
+                {getSublabel && (
+                  <span className="body-font text-xs text-zinc-400">{getSublabel(item)}</span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PointsBar({ pts }: { pts: number }) {
   const pct = Math.min(Math.max(pts, 0), 100);
   const color = pts >= 95 ? "bg-emerald-500" : pts >= 80 ? "bg-green-500" : pts >= 60 ? "bg-amber-500" : "bg-rose-500";
@@ -173,6 +347,89 @@ function PointsBar({ pts }: { pts: number }) {
       </div>
       <span className="body-font text-xs font-bold text-zinc-700">{pts} pts</span>
     </div>
+  );
+}
+
+// Expanded per-student incident log: shows the DATE, the SANCTION (record.type)
+// together with the description, the severity, and the incident status.
+function IncidentDetailTable({
+  records,
+  onResolve,
+}: {
+  records: ConductRecord[];
+  onResolve: (record: ConductRecord) => void;
+}) {
+  if (records.length === 0) {
+    return <p className="body-font text-xs text-zinc-400 italic py-1">No incidents recorded.</p>;
+  }
+  return (
+    <table className="w-full body-font text-xs text-left">
+      <thead>
+        <tr className="text-zinc-400">
+          <th className="pr-6 py-1 font-medium w-28">Date</th>
+          <th className="pr-6 py-1 font-medium">Sanction &amp; description</th>
+          <th className="pr-6 py-1 font-medium w-24">Severity</th>
+          <th className="py-1 font-medium w-24">Status</th>
+          <th className="py-1 font-medium w-24 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {records.map((rec) => {
+          const sanction = SANCTION_LABEL[rec.type] ?? {
+            label: rec.type,
+            classes: "border-zinc-200 bg-zinc-50 text-zinc-600",
+          };
+          return (
+            <tr key={rec.id} className="border-t border-zinc-200 align-top">
+              <td className="pr-6 py-2 font-semibold text-zinc-600 whitespace-nowrap">{fmtDate(rec.date)}</td>
+              <td className="pr-6 py-2">
+                <span className={`mr-2 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sanction.classes}`}>
+                  {sanction.label}
+                </span>
+                <span className="font-semibold text-zinc-700">{rec.description || "—"}</span>
+                {rec.resolutionNotes ? (
+                  <p className="mt-1 text-[11px] leading-4 text-zinc-400">
+                    Resolution: {rec.resolutionNotes}
+                  </p>
+                ) : null}
+              </td>
+              <td className="pr-6 py-2 text-zinc-500">{severityLabel(rec.severity)}</td>
+              <td className="py-2">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                    rec.incidentStatus === "RESOLVED"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : rec.incidentStatus === "DISMISSED"
+                        ? "border-zinc-200 bg-zinc-100 text-zinc-500"
+                        : "border-amber-200 bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {rec.incidentStatus === "RESOLVED"
+                    ? "Resolved"
+                    : rec.incidentStatus === "DISMISSED"
+                      ? "Dismissed"
+                      : "Active"}
+                </span>
+              </td>
+              <td className="py-2 text-right">
+                {rec.incidentStatus === "ACTIVE" ? (
+                  <button
+                    type="button"
+                    onClick={() => onResolve(rec)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                  >
+                    <CheckCircle2 size={11} />
+                    Resolve
+                  </button>
+                ) : (
+                  <span className="text-zinc-300">—</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -196,9 +453,13 @@ export default function AcademicsDisciplinePage() {
   const [studentPoints, setStudentPoints] = useState<StudentPoints[]>([]);
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [showIncidentForm, setShowIncidentForm] = useState(false);
-  const [incDraft, setIncDraft] = useState({ studentId: "", rubricItemId: "", date: todayIso(), notes: "", reportedBy: "" });
+  const [incDraft, setIncDraft] = useState({ studentId: "", rubricItemId: "", date: todayIso(), notes: "" });
   const [incSubmitting, setIncSubmitting] = useState(false);
   const [sectionStudents, setSectionStudents] = useState<{ id: string; name: string }[]>([]);
+  const [resolvingRecord, setResolvingRecord] = useState<ConductRecord | null>(null);
+  const [resolveDraft, setResolveDraft] = useState({ resolutionNotes: "", actionTaken: "" });
+  const [resolveSubmitting, setResolveSubmitting] = useState(false);
+  const [resolveError, setResolveError] = useState("");
 
   // ── Permissions ───────────────────────────────────────────────────────────
   const [permissions, setPermissions] = useState<PermissionRequest[]>([]);
@@ -206,8 +467,16 @@ export default function AcademicsDisciplinePage() {
   const [showPermForm, setShowPermForm] = useState(false);
   const [permStatusFilter, setPermStatusFilter] = useState<"All" | PermissionStatus>("All");
   const [permSearchQuery, setPermSearchQuery] = useState("");
-  const [permDraft, setPermDraft] = useState({ studentName: "", sectionId: "", type: "Early exit" as PermissionType, date: todayIso(), reason: "" });
+  const [permDraft, setPermDraft] = useState({
+    studentId: "",
+    permissionType: "ONE_TIME" as PermissionType,
+    fromDate: todayIso(),
+    toDate: todayIso(),
+    reason: "",
+    scheduleDays: [] as number[],
+  });
   const [permSubmitting, setPermSubmitting] = useState(false);
+  const [viewingPermission, setViewingPermission] = useState<PermissionRequest | null>(null);
 
   // ── Rubric ────────────────────────────────────────────────────────────────
   const [rubric, setRubric] = useState<RubricItem[]>(INITIAL_RUBRIC);
@@ -297,20 +566,7 @@ export default function AcademicsDisciplinePage() {
     api.get<ApiPermission[]>("/permissions", { page: 1, limit: 200 })
       .then((res) => {
         const raw = (res as unknown as { data: ApiPermission[] }).data ?? [];
-        const mapped: PermissionRequest[] = raw.map((p) => ({
-          id: p.id,
-          studentId: p.studentId,
-          studentName: p.studentName ?? "—",
-          sectionId: p.sectionId ?? "",
-          sectionName: p.sectionName ?? "—",
-          type: (p.type as PermissionType) ?? "Medical",
-          date: p.date ?? todayIso(),
-          reason: p.reason ?? "",
-          status: mapPermStatus(p.status),
-          approvedBy: p.approvedBy,
-          notes: p.notes,
-        }));
-        setPermissions(mapped);
+        setPermissions(raw.map(mapApiPermission));
       })
       .catch(() => setPermissions([]))
       .finally(() => setIsLoadingPerms(false));
@@ -384,11 +640,10 @@ export default function AcademicsDisciplinePage() {
       // 1) Record the incident in the conduct log
       await api.post("/conduct/records", {
         studentId: incDraft.studentId,
-        incidentType: rule.points < 0 ? "WARNING" : "OTHER",
-        incidentDescription: reason,
-        incidentDate: incDraft.date,
-        severity: Math.abs(rule.points) >= 10 ? "HIGH" : Math.abs(rule.points) >= 5 ? "MEDIUM" : "LOW",
-        reportedBy: incDraft.reportedBy || undefined,
+        type: deriveConductType(rule),
+        description: reason,
+        date: incDraft.date,
+        severity: deriveSeverity(rule),
       });
 
       // 2) Apply the real behaviour-point change
@@ -411,7 +666,7 @@ export default function AcademicsDisciplinePage() {
       const res = await api.get<ConductRecord[]>("/conduct/records", { sectionId: selectedSectionId, page: 1, limit: 200 });
       setConductRecords((res as unknown as { data: ConductRecord[] }).data ?? []);
       loadPoints(selectedSectionId);
-      setIncDraft({ studentId: "", rubricItemId: "", date: todayIso(), notes: "", reportedBy: "" });
+      setIncDraft({ studentId: "", rubricItemId: "", date: todayIso(), notes: "" });
       setShowIncidentForm(false);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to log incident.");
@@ -420,42 +675,85 @@ export default function AcademicsDisciplinePage() {
     }
   }
 
+  function openResolveDialog(record: ConductRecord) {
+    setResolvingRecord(record);
+    setResolveDraft({
+      resolutionNotes: record.resolutionNotes ?? "",
+      actionTaken: record.actionTaken ?? "",
+    });
+    setResolveError("");
+  }
+
+  function closeResolveDialog() {
+    if (resolveSubmitting) return;
+    setResolvingRecord(null);
+    setResolveDraft({ resolutionNotes: "", actionTaken: "" });
+    setResolveError("");
+  }
+
+  async function resolveIncident() {
+    if (!resolvingRecord || !resolveDraft.resolutionNotes.trim()) return;
+    setResolveSubmitting(true);
+    setResolveError("");
+
+    try {
+      const updated = await resolveConductRecord(
+        resolvingRecord.id,
+        resolveDraft.resolutionNotes.trim(),
+        resolveDraft.actionTaken.trim(),
+      );
+      setConductRecords((records) =>
+        records.map((record) =>
+          record.id === resolvingRecord.id ? updated : record,
+        ),
+      );
+      setResolvingRecord(null);
+      setResolveDraft({ resolutionNotes: "", actionTaken: "" });
+    } catch (error) {
+      setResolveError(
+        error instanceof Error ? error.message : "Failed to resolve this case.",
+      );
+    } finally {
+      setResolveSubmitting(false);
+    }
+  }
+
   // ── Permission handlers ───────────────────────────────────────────────────
   async function approvePermission(id: string) {
     try {
-      await api.post(`/permissions/${id}/approve`);
-      setPermissions((prev) => prev.map((p) => p.id === id ? { ...p, status: "Approved", approvedBy: "Admin" } : p));
+      const res = await api.post<ApiPermission>(`/permissions/${id}/approve`);
+      const updated = (res as unknown as { data: ApiPermission }).data;
+      setPermissions((prev) => prev.map((p) => (p.id === id ? mapApiPermission(updated) : p)));
     } catch { /* ignore */ }
   }
 
   async function denyPermission(id: string) {
     try {
-      await api.post(`/permissions/${id}/reject`);
-      setPermissions((prev) => prev.map((p) => p.id === id ? { ...p, status: "Denied" } : p));
+      const res = await api.post<ApiPermission>(`/permissions/${id}/reject`);
+      const updated = (res as unknown as { data: ApiPermission }).data;
+      setPermissions((prev) => prev.map((p) => (p.id === id ? mapApiPermission(updated) : p)));
     } catch { /* ignore */ }
   }
 
   async function logPermission() {
-    if (!permDraft.studentName || !permDraft.reason) return;
+    if (!permDraft.studentId || !permDraft.reason) return;
+    if (permDraft.permissionType === "RECURRING" && permDraft.scheduleDays.length === 0) return;
     setPermSubmitting(true);
     try {
       await api.post("/permissions", {
-        studentName: permDraft.studentName,
-        sectionId: permDraft.sectionId || undefined,
-        type: permDraft.type,
-        date: permDraft.date,
+        studentId: permDraft.studentId,
+        permissionType: permDraft.permissionType,
         reason: permDraft.reason,
+        fromDate: permDraft.fromDate,
+        toDate: permDraft.toDate,
+        scheduleDays:
+          permDraft.permissionType === "RECURRING" ? permDraft.scheduleDays : undefined,
       });
       // Refresh
       const res = await api.get<ApiPermission[]>("/permissions", { page: 1, limit: 200 });
       const raw = (res as unknown as { data: ApiPermission[] }).data ?? [];
-      setPermissions(raw.map((p) => ({
-        id: p.id, studentId: p.studentId, studentName: p.studentName ?? "—",
-        sectionId: p.sectionId ?? "", sectionName: p.sectionName ?? "—",
-        type: (p.type as PermissionType) ?? "Medical", date: p.date ?? todayIso(),
-        reason: p.reason ?? "", status: mapPermStatus(p.status), approvedBy: p.approvedBy, notes: p.notes,
-      })));
-      setPermDraft({ studentName: "", sectionId: "", type: "Early exit", date: todayIso(), reason: "" });
+      setPermissions(raw.map(mapApiPermission));
+      setPermDraft({ studentId: "", permissionType: "ONE_TIME", fromDate: todayIso(), toDate: todayIso(), reason: "", scheduleDays: [] });
       setShowPermForm(false);
     } catch { /* ignore */ } finally {
       setPermSubmitting(false);
@@ -684,28 +982,7 @@ export default function AcademicsDisciplinePage() {
                                 {isExp && (
                                   <tr className="bg-zinc-50/70 border-t border-zinc-100">
                                     <td colSpan={5} className="px-6 py-3">
-                                      {records.length === 0 ? (
-                                        <p className="body-font text-xs text-zinc-400 italic py-1">No incidents recorded.</p>
-                                      ) : (
-                                        <table className="w-full body-font text-xs text-left">
-                                          <thead><tr className="text-zinc-400">
-                                            <th className="pr-6 py-1 font-medium">Date</th>
-                                            <th className="pr-6 py-1 font-medium">Description</th>
-                                            <th className="pr-6 py-1 font-medium">Severity</th>
-                                            <th className="py-1 font-medium">Status</th>
-                                          </tr></thead>
-                                          <tbody>
-                                            {records.map((rec) => (
-                                              <tr key={rec.id} className="border-t border-zinc-200">
-                                                <td className="pr-6 py-2 text-zinc-500">{fmtDate(rec.incidentDate)}</td>
-                                                <td className="pr-6 py-2 font-semibold text-zinc-700">{rec.incidentDescription}</td>
-                                                <td className="pr-6 py-2 text-zinc-500">{rec.severity}</td>
-                                                <td className="py-2 text-zinc-400">{rec.incidentStatus}</td>
-                                              </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
-                                      )}
+                                      <IncidentDetailTable records={records} onResolve={openResolveDialog} />
                                     </td>
                                   </tr>
                                 )}
@@ -788,39 +1065,46 @@ export default function AcademicsDisciplinePage() {
                   {showIncidentForm && (
                     <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
                       <p className="body-font text-xs font-semibold text-zinc-700 mb-3">New Incident</p>
-                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                         <div>
                           <label className="body-font text-xs text-zinc-500">Student</label>
-                          <select value={incDraft.studentId} onChange={(e) => setIncDraft((d) => ({ ...d, studentId: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
-                            <option value="">Select student</option>
-                            {sectionStudents.map((s) => (
-                              <option key={s.id} value={s.id}>{s.name}</option>
-                            ))}
-                          </select>
+                          <div className="mt-1">
+                            <SearchCombobox
+                              items={sectionStudents}
+                              value={incDraft.studentId}
+                              onSelect={(id) => setIncDraft((d) => ({ ...d, studentId: id }))}
+                              getId={(s) => s.id}
+                              getLabel={(s) => s.name}
+                              placeholder="Search student by name…"
+                            />
+                          </div>
                         </div>
                         <div>
                           <label className="body-font text-xs text-zinc-500">Rule / Reward</label>
-                          <select value={incDraft.rubricItemId} onChange={(e) => setIncDraft((d) => ({ ...d, rubricItemId: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
-                            <option value="">Select rule</option>
-                            {rubric.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.points > 0 ? "+" : ""}{r.points} pts)</option>)}
-                          </select>
+                          <div className="mt-1">
+                            <SearchCombobox
+                              items={rubric}
+                              value={incDraft.rubricItemId}
+                              onSelect={(id) => setIncDraft((d) => ({ ...d, rubricItemId: id }))}
+                              getId={(r) => r.id}
+                              getLabel={(r) => r.name}
+                              getSublabel={(r) => `${r.category} · ${r.points > 0 ? "+" : ""}${r.points} pts`}
+                              placeholder="Search rule or reward…"
+                            />
+                          </div>
                         </div>
                         <div>
                           <label className="body-font text-xs text-zinc-500">Date</label>
                           <input type="date" value={incDraft.date} onChange={(e) => setIncDraft((d) => ({ ...d, date: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700" />
                         </div>
-                        <div>
-                          <label className="body-font text-xs text-zinc-500">Reported by</label>
-                          <input type="text" value={incDraft.reportedBy} onChange={(e) => setIncDraft((d) => ({ ...d, reportedBy: e.target.value }))} placeholder="Teacher name" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-                        </div>
-                        <div className="sm:col-span-2 xl:col-span-4">
+                        <div className="sm:col-span-2 xl:col-span-3">
                           <label className="body-font text-xs text-zinc-500">Notes</label>
                           <input type="text" value={incDraft.notes} onChange={(e) => setIncDraft((d) => ({ ...d, notes: e.target.value }))} placeholder="Optional notes…" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
                         </div>
                       </div>
                       <div className="mt-4 flex justify-end gap-2">
                         <button onClick={() => setShowIncidentForm(false)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5 hover:text-zinc-600">Cancel</button>
-                        <button onClick={logIncident} disabled={incSubmitting} className="body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5 disabled:opacity-60">
+                        <button onClick={logIncident} disabled={incSubmitting || !incDraft.studentId || !incDraft.rubricItemId} className="body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5 disabled:opacity-60">
                           {incSubmitting ? "Logging..." : "Log Incident"}
                         </button>
                       </div>
@@ -866,28 +1150,7 @@ export default function AcademicsDisciplinePage() {
                                   {isExp && (
                                     <tr className="bg-zinc-50/70 border-t border-zinc-100">
                                       <td colSpan={5} className="px-6 py-3">
-                                        {records.length === 0 ? (
-                                          <p className="body-font text-xs text-zinc-400 italic py-1">No incidents recorded for this student.</p>
-                                        ) : (
-                                          <table className="w-full body-font text-xs text-left">
-                                            <thead><tr className="text-zinc-400">
-                                              <th className="pr-6 py-1 font-medium">Date</th>
-                                              <th className="pr-6 py-1 font-medium">Description</th>
-                                              <th className="pr-6 py-1 font-medium">Severity</th>
-                                              <th className="py-1 font-medium">Status</th>
-                                            </tr></thead>
-                                            <tbody>
-                                              {records.map((rec) => (
-                                                <tr key={rec.id} className="border-t border-zinc-200">
-                                                  <td className="pr-6 py-2 text-zinc-500">{fmtDate(rec.incidentDate)}</td>
-                                                  <td className="pr-6 py-2 font-semibold text-zinc-700">{rec.incidentDescription}</td>
-                                                  <td className="pr-6 py-2 text-zinc-500">{rec.severity}</td>
-                                                  <td className="py-2 text-zinc-400">{rec.incidentStatus}</td>
-                                                </tr>
-                                              ))}
-                                            </tbody>
-                                          </table>
-                                        )}
+                                        <IncidentDetailTable records={records} onResolve={openResolveDialog} />
                                       </td>
                                     </tr>
                                   )}
@@ -957,10 +1220,10 @@ export default function AcademicsDisciplinePage() {
                 <div className="flex flex-col gap-1.5">
                   <label className="body-font text-xs text-zinc-500">Status</label>
                   <div className="inline-flex rounded-xl border border-zinc-200 overflow-hidden">
-                    {(["All", "Pending", "Approved", "Denied"] as const).map((s) => (
+                    {(["All", "PENDING", "APPROVED", "REJECTED", "EXPIRED"] as const).map((s) => (
                       <button key={s} onClick={() => setPermStatusFilter(s)}
                         className={`px-3 py-2 body-font text-xs font-semibold transition-colors ${permStatusFilter === s ? "bg-[#427AB5] text-white" : "bg-white text-zinc-500 hover:bg-zinc-50"}`}
-                      >{s}</button>
+                      >{s === "All" ? "All" : PERMISSION_STATUS_LABEL[s]}</button>
                     ))}
                   </div>
                 </div>
@@ -974,43 +1237,116 @@ export default function AcademicsDisciplinePage() {
               {showPermForm && (
                 <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
                   <p className="body-font text-xs font-semibold text-zinc-700 mb-3">Log Permission Request</p>
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <div>
-                      <label className="body-font text-xs text-zinc-500">Student Name</label>
-                      <input type="text" value={permDraft.studentName} onChange={(e) => setPermDraft((d) => ({ ...d, studentName: e.target.value }))} placeholder="Full name" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-                    </div>
-                    <div>
-                      <label className="body-font text-xs text-zinc-500">Classroom (Section ID)</label>
-                      <select value={permDraft.sectionId} onChange={(e) => setPermDraft((d) => ({ ...d, sectionId: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
-                        <option value="">Select classroom</option>
-                        {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="body-font text-xs text-zinc-500">Type</label>
-                      <select value={permDraft.type} onChange={(e) => setPermDraft((d) => ({ ...d, type: e.target.value as PermissionType }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
-                        {PERMISSION_TYPES.map((t) => <option key={t}>{t}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="body-font text-xs text-zinc-500">Date</label>
-                      <input type="date" value={permDraft.date} onChange={(e) => setPermDraft((d) => ({ ...d, date: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700" />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="body-font text-xs text-zinc-500">Reason</label>
-                      <input type="text" value={permDraft.reason} onChange={(e) => setPermDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="State the reason for this request" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
-                    </div>
-                  </div>
-                  <div className="mt-4 flex justify-end gap-2">
-                    <button onClick={() => setShowPermForm(false)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5 hover:text-zinc-600">Cancel</button>
-                    <button onClick={logPermission} disabled={permSubmitting} className="body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5 disabled:opacity-60">
-                      {permSubmitting ? "Submitting..." : "Submit Request"}
-                    </button>
-                  </div>
+                  {!selectedSectionId ? (
+                    <p className="body-font text-xs text-zinc-400 italic">
+                      Select a classroom above first to choose a student.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        <div>
+                          <label className="body-font text-xs text-zinc-500">Student</label>
+                          <select value={permDraft.studentId} onChange={(e) => setPermDraft((d) => ({ ...d, studentId: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
+                            <option value="">Select student</option>
+                            {sectionStudents.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="body-font text-xs text-zinc-500">Type</label>
+                          <select value={permDraft.permissionType} onChange={(e) => setPermDraft((d) => ({ ...d, permissionType: e.target.value as PermissionType }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700">
+                            {PERMISSION_TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                          </select>
+                        </div>
+                        <div />
+                        <div>
+                          <label className="body-font text-xs text-zinc-500">From date</label>
+                          <input type="date" value={permDraft.fromDate} onChange={(e) => setPermDraft((d) => ({ ...d, fromDate: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700" />
+                        </div>
+                        <div>
+                          <label className="body-font text-xs text-zinc-500">To date</label>
+                          <input type="date" value={permDraft.toDate} onChange={(e) => setPermDraft((d) => ({ ...d, toDate: e.target.value }))} className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700" />
+                        </div>
+                        <div className="sm:col-span-2 xl:col-span-3">
+                          <label className="body-font text-xs text-zinc-500">Reason</label>
+                          <input type="text" value={permDraft.reason} onChange={(e) => setPermDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="State the reason for this request" className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300" />
+                        </div>
+                        {permDraft.permissionType === "RECURRING" && (
+                          <div className="sm:col-span-2 xl:col-span-3">
+                            <div className="flex items-center justify-between">
+                              <label className="body-font text-xs text-zinc-500">Days of week <span className="text-red-400">*</span></label>
+                              <button
+                                type="button"
+                                onClick={() => setPermDraft((d) => ({ ...d, scheduleDays: [...WEEKDAYS] }))}
+                                className="body-font text-[11px] font-semibold text-[#427AB5] hover:underline"
+                              >
+                                Mon–Fri
+                              </button>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap gap-2">
+                              {DAYS_OF_WEEK.map((day) => {
+                                const active = permDraft.scheduleDays.includes(day.value);
+                                return (
+                                  <button
+                                    key={day.value}
+                                    type="button"
+                                    onClick={() =>
+                                      setPermDraft((d) => ({ ...d, scheduleDays: toggleScheduleDay(d.scheduleDays, day.value) }))
+                                    }
+                                    className={`rounded-lg border px-3 py-1.5 body-font text-xs font-semibold transition-colors ${
+                                      active
+                                        ? "border-[#427AB5] bg-[#427AB5] text-white"
+                                        : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50"
+                                    }`}
+                                  >
+                                    {day.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {permDraft.scheduleDays.length === 0 && (
+                              <p className="mt-1.5 body-font text-[11px] text-amber-600">Select at least one day for a recurring permission.</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-4 flex justify-end gap-2">
+                        <button onClick={() => setShowPermForm(false)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5 hover:text-zinc-600">Cancel</button>
+                        <button onClick={logPermission} disabled={permSubmitting || !permDraft.studentId || !permDraft.reason || (permDraft.permissionType === "RECURRING" && permDraft.scheduleDays.length === 0)} className="body-font text-xs text-white bg-[#1A1020] rounded-lg px-3 py-1.5 disabled:opacity-60">
+                          {permSubmitting ? "Submitting..." : "Submit Request"}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </SketchCard>
               )}
 
               <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
+                {!isLoadingPerms && (
+                  <div className="mb-3 flex items-center justify-between rounded-xl border border-zinc-100 bg-zinc-50/60 px-3 py-2">
+                    <span className="body-font text-xs text-zinc-500">
+                      Showing <span className="font-semibold text-[#1A1020]">{filteredPermissions.length}</span>
+                      {filteredPermissions.length !== permissions.length && (
+                        <> of {permissions.length}</>
+                      )}{" "}
+                      request{permissions.length === 1 ? "" : "s"}
+                      {(permStatusFilter !== "All" || selectedSectionId || permSearchQuery.trim()) && (
+                        <span className="text-zinc-400"> · filtered</span>
+                      )}
+                    </span>
+                    {(permStatusFilter !== "All" || selectedSectionId || permSearchQuery.trim()) && (
+                      <button
+                        onClick={() => {
+                          setPermStatusFilter("All");
+                          setPermSearchQuery("");
+                          clearSelection();
+                        }}
+                        className="inline-flex items-center gap-1 body-font text-xs text-zinc-400 hover:text-zinc-600"
+                      >
+                        <X size={11} /> Clear filters
+                      </button>
+                    )}
+                  </div>
+                )}
                 {isLoadingPerms ? (
                   <p className="body-font text-xs text-zinc-400 py-6 text-center">Loading...</p>
                 ) : filteredPermissions.length === 0 ? (
@@ -1027,8 +1363,9 @@ export default function AcademicsDisciplinePage() {
                           <th className="px-4 py-2.5 font-medium">Student</th>
                           <th className="px-4 py-2.5 font-medium">Class</th>
                           <th className="px-4 py-2.5 font-medium">Type</th>
-                          <th className="px-4 py-2.5 font-medium">Date</th>
+                          <th className="px-4 py-2.5 font-medium">Dates</th>
                           <th className="px-4 py-2.5 font-medium">Reason</th>
+                          <th className="px-4 py-2.5 font-medium">Requested by</th>
                           <th className="px-4 py-2.5 font-medium">Status</th>
                           <th className="px-4 py-2.5 font-medium">Approved by</th>
                           <th className="px-4 py-2.5" />
@@ -1040,21 +1377,33 @@ export default function AcademicsDisciplinePage() {
                             <td className="px-4 py-3 font-semibold">{perm.studentName}</td>
                             <td className="px-4 py-3 text-zinc-600">{perm.sectionName}</td>
                             <td className="px-4 py-3">
-                              <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs font-semibold text-zinc-600">{perm.type}</span>
+                              <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs font-semibold text-zinc-600">
+                                {perm.permissionType === "RECURRING" ? "Recurring" : "One-Time"}
+                              </span>
                             </td>
-                            <td className="px-4 py-3 text-zinc-600">{fmtDate(perm.date)}</td>
+                            <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">{fmtDate(perm.fromDate)} → {fmtDate(perm.toDate)}</td>
                             <td className="px-4 py-3 text-zinc-500 max-w-52 truncate" title={perm.reason}>{perm.reason}</td>
                             <td className="px-4 py-3">
-                              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${permStatusClasses(perm.status)}`}>{perm.status}</span>
+                              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${REQUESTED_BY_CONFIG[perm.requestedBy].classes}`}>
+                                {REQUESTED_BY_CONFIG[perm.requestedBy].label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${permStatusClasses(perm.status)}`}>{PERMISSION_STATUS_LABEL[perm.status]}</span>
                             </td>
                             <td className="px-4 py-3 text-zinc-400 text-xs">{perm.approvedBy ?? "—"}</td>
                             <td className="px-4 py-3">
-                              {perm.status === "Pending" && (
-                                <div className="flex gap-1.5">
-                                  <button onClick={() => approvePermission(perm.id)} className="body-font text-[11px] font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-2 py-1 hover:bg-emerald-100 transition-colors">Approve</button>
-                                  <button onClick={() => denyPermission(perm.id)} className="body-font text-[11px] font-semibold text-rose-700 border border-rose-200 bg-rose-50 rounded-lg px-2 py-1 hover:bg-rose-100 transition-colors">Deny</button>
-                                </div>
-                              )}
+                              <div className="flex gap-1.5">
+                                <button onClick={() => setViewingPermission(perm)} className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-zinc-500 border border-zinc-200 bg-white rounded-lg px-2 py-1 hover:bg-zinc-50 transition-colors">
+                                  <Eye size={11} /> View
+                                </button>
+                                {perm.status === "PENDING" && (
+                                  <>
+                                    <button onClick={() => approvePermission(perm.id)} className="body-font text-[11px] font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-2 py-1 hover:bg-emerald-100 transition-colors">Approve</button>
+                                    <button onClick={() => denyPermission(perm.id)} className="body-font text-[11px] font-semibold text-rose-700 border border-rose-200 bg-rose-50 rounded-lg px-2 py-1 hover:bg-rose-100 transition-colors">Reject</button>
+                                  </>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1065,7 +1414,241 @@ export default function AcademicsDisciplinePage() {
               </SketchCard>
             </div>
           )}
+
+          {/* ── Permission detail modal ─────────────────────────────────── */}
+          {viewingPermission && (
+            <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 sm:p-8">
+              <SketchCard className="w-full max-w-lg rounded-2xl bg-white p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <h3 className="atlas-font text-base font-black text-[#1A1020]">Permission Request</h3>
+                  <button onClick={() => setViewingPermission(null)} className="text-zinc-400 hover:text-zinc-600">
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="body-font text-sm font-semibold text-[#1A1020]">{viewingPermission.studentName}</p>
+                      <p className="body-font text-xs text-zinc-500">{viewingPermission.sectionName}</p>
+                    </div>
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${permStatusClasses(viewingPermission.status)}`}>
+                      {PERMISSION_STATUS_LABEL[viewingPermission.status]}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 rounded-xl bg-zinc-50 border border-zinc-100 p-3">
+                    <div>
+                      <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">Type</p>
+                      <p className="body-font text-sm text-zinc-700">{viewingPermission.permissionType === "RECURRING" ? "Recurring" : "One-Time"}</p>
+                    </div>
+                    {viewingPermission.permissionType === "RECURRING" && (
+                      <div className="col-span-2">
+                        <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">Repeats on</p>
+                        <p className="body-font text-sm text-zinc-700">
+                          {viewingPermission.schedule?.days && viewingPermission.schedule.days.length > 0
+                            ? viewingPermission.schedule.days
+                                .slice()
+                                .sort((a, b) => a - b)
+                                .map((d) => DAYS_OF_WEEK.find((x) => x.value === d)?.label ?? String(d))
+                                .join(", ")
+                            : "—"}
+                        </p>
+                      </div>
+                    )}
+                    <div>
+                      <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">Requested by</p>
+                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${REQUESTED_BY_CONFIG[viewingPermission.requestedBy].classes}`}>
+                        {REQUESTED_BY_CONFIG[viewingPermission.requestedBy].label}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">From</p>
+                      <p className="body-font text-sm text-zinc-700">{fmtDate(viewingPermission.fromDate)}</p>
+                    </div>
+                    <div>
+                      <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">To</p>
+                      <p className="body-font text-sm text-zinc-700">{fmtDate(viewingPermission.toDate)}</p>
+                    </div>
+                    {viewingPermission.approvedBy && (
+                      <div className="col-span-2">
+                        <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide">Approved / Rejected by</p>
+                        <p className="body-font text-sm text-zinc-700">{viewingPermission.approvedBy}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide mb-1">Reason</p>
+                    <p className="body-font text-sm text-zinc-700 whitespace-pre-wrap rounded-xl border border-zinc-100 bg-white p-3">
+                      {viewingPermission.reason || "—"}
+                    </p>
+                  </div>
+
+                  {viewingPermission.remarks && (
+                    <div>
+                      <p className="body-font text-[11px] text-zinc-400 uppercase tracking-wide mb-1">Remarks</p>
+                      <p className="body-font text-sm text-zinc-700 whitespace-pre-wrap rounded-xl border border-zinc-100 bg-white p-3">
+                        {viewingPermission.remarks}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex justify-end gap-2">
+                  {viewingPermission.status === "PENDING" && (
+                    <>
+                      <button
+                        onClick={() => { denyPermission(viewingPermission.id); setViewingPermission(null); }}
+                        className="body-font text-xs font-semibold text-rose-700 border border-rose-200 bg-rose-50 rounded-lg px-3 py-1.5 hover:bg-rose-100 transition-colors"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        onClick={() => { approvePermission(viewingPermission.id); setViewingPermission(null); }}
+                        className="body-font text-xs font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg px-3 py-1.5 hover:bg-emerald-100 transition-colors"
+                      >
+                        Approve
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => setViewingPermission(null)} className="body-font text-xs text-zinc-400 border border-zinc-200 rounded-lg px-3 py-1.5 hover:text-zinc-600">
+                    Close
+                  </button>
+                </div>
+              </SketchCard>
+            </div>
+          )}
         </>
+      )}
+
+      {resolvingRecord && (
+        <div
+          className="fixed inset-0 z-60 flex items-start justify-center overflow-y-auto bg-black/35 p-4 sm:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resolve-case-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeResolveDialog();
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="resolve-case-title"
+                  className="atlas-font text-base font-black text-[#1A1020]"
+                >
+                  Resolve discipline case
+                </h2>
+                <p className="body-font mt-1 text-xs text-zinc-500">
+                  Record the outcome before closing this incident.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeResolveDialog}
+                disabled={resolveSubmitting}
+                aria-label="Close resolve case dialog"
+                className="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 disabled:opacity-50"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-zinc-100 bg-zinc-50 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="body-font text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                  {severityLabel(resolvingRecord.severity)}
+                </span>
+                <span className="text-zinc-300">·</span>
+                <span className="body-font text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                  {SANCTION_LABEL[resolvingRecord.type]?.label ?? resolvingRecord.type}
+                </span>
+              </div>
+              <p className="body-font mt-1 text-sm font-semibold text-zinc-700">
+                {resolvingRecord.description}
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label
+                  htmlFor="resolution-notes"
+                  className="body-font text-xs font-semibold text-zinc-600"
+                >
+                  Resolution notes <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  id="resolution-notes"
+                  value={resolveDraft.resolutionNotes}
+                  onChange={(event) =>
+                    setResolveDraft((draft) => ({
+                      ...draft,
+                      resolutionNotes: event.target.value,
+                    }))
+                  }
+                  rows={4}
+                  autoFocus
+                  placeholder="Describe how the case was concluded…"
+                  className="body-font mt-1.5 w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 outline-none placeholder:text-zinc-300 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="action-taken"
+                  className="body-font text-xs font-semibold text-zinc-600"
+                >
+                  Final action taken
+                </label>
+                <input
+                  id="action-taken"
+                  type="text"
+                  value={resolveDraft.actionTaken}
+                  onChange={(event) =>
+                    setResolveDraft((draft) => ({
+                      ...draft,
+                      actionTaken: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Parent meeting completed"
+                  className="body-font mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 outline-none placeholder:text-zinc-300 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+            </div>
+
+            {resolveError ? (
+              <p
+                className="body-font mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                role="alert"
+              >
+                {resolveError}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeResolveDialog}
+                disabled={resolveSubmitting}
+                className="body-font rounded-lg border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-500 transition-colors hover:bg-zinc-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={resolveIncident}
+                disabled={
+                  resolveSubmitting || !resolveDraft.resolutionNotes.trim()
+                }
+                className="body-font inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <CheckCircle2 size={13} />
+                {resolveSubmitting ? "Resolving…" : "Resolve case"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

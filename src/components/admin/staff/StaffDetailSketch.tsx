@@ -3,16 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ChevronLeft, CheckCircle2, Eye, MinusCircle, ShieldCheck,
+  ChevronLeft, CheckCircle2, Eye, MinusCircle,
   LayoutDashboard, Users, GraduationCap, Briefcase, DollarSign,
   BookOpen, CalendarCheck, BarChart2, Settings as SettingsIcon,
-  Mail, Phone, Calendar, Building2, FileText, Upload, ChevronDown,
+  Upload, ChevronDown,
   Pencil, X, Save, Trash2, Camera, AlertTriangle,
 } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import SketchCard from "@/components/admin/common/SketchCard";
-import SketchPill from "@/components/admin/common/SketchPill";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,7 +35,7 @@ interface StaffMember {
   };
 }
 
-type PermRole = "Admin" | "Academic" | "Finance" | "Library" | "Medical" | "Operations";
+type PermRole = "Admin" | "Academic" | "Finance";
 type AccessLevel = "full" | "read" | "none";
 type OverrideValue = AccessLevel | "role-default";
 
@@ -47,31 +46,25 @@ const MODULES = [
 type Module = (typeof MODULES)[number];
 
 const MODULE_COLORS: Record<Module, string> = {
-  Dashboard: "#406AAF", Students: "#427AB5", Teachers: "#427AB5",
-  Staff: "#406AAF", Finance: "#427AB5", Library: "#406AAF",
-  Attendance: "#F7DD7D", Reports: "#F7DD7D", Settings: "#888",
+  Dashboard: "#71717A", Students: "#71717A", Teachers: "#71717A",
+  Staff: "#71717A", Finance: "#71717A", Library: "#71717A",
+  Attendance: "#71717A", Reports: "#71717A", Settings: "#71717A",
 };
 
 const ROLE_PERMISSIONS: Record<PermRole, { color: string; description: string; access: Record<Module, AccessLevel> }> = {
   Admin:      { color: "#406AAF", description: "Unrestricted system access — manages users, roles, and settings.",     access: { Dashboard:"full",  Students:"full",  Teachers:"full",  Staff:"full",  Finance:"full",  Library:"full",  Attendance:"full",  Reports:"full",  Settings:"full"  } },
   Academic:   { color: "#427AB5", description: "Academic operations — students, classes, attendance, and grades.",      access: { Dashboard:"read",  Students:"full",  Teachers:"read",  Staff:"none", Finance:"none",  Library:"read",  Attendance:"full",  Reports:"read",  Settings:"none"  } },
   Finance:    { color: "#2E8C6A", description: "Fee collection, payments, and financial reporting.",                    access: { Dashboard:"read",  Students:"read",  Teachers:"none",  Staff:"none", Finance:"full",  Library:"none",  Attendance:"none",  Reports:"full",  Settings:"none"  } },
-  Library:    { color: "#7C3AED", description: "Book inventory and student borrowing management.",                      access: { Dashboard:"read",  Students:"read",  Teachers:"none",  Staff:"none", Finance:"none",  Library:"full",  Attendance:"none",  Reports:"read",  Settings:"none"  } },
-  Medical:    { color: "#B45309", description: "Student health records and medical notes.",                             access: { Dashboard:"read",  Students:"read",  Teachers:"none",  Staff:"none", Finance:"none",  Library:"none",  Attendance:"read",  Reports:"read",  Settings:"none"  } },
-  Operations: { color: "#6B7280", description: "General staff with read-only access to the dashboard.",                access: { Dashboard:"read",  Students:"none",  Teachers:"none",  Staff:"none", Finance:"none",  Library:"none",  Attendance:"none",  Reports:"none",  Settings:"none"  } },
 };
 
-const PERM_ROLES: PermRole[] = ["Admin", "Academic", "Finance", "Library", "Medical", "Operations"];
+const PERM_ROLES: PermRole[] = ["Admin", "Academic", "Finance"];
 
 // Map API staffRole string → PermRole display
 function toPermRole(staffRole?: string): PermRole {
   const r = (staffRole ?? "").toLowerCase();
   if (r === "admin")      return "Admin";
-  if (r === "academic" || r === "discipline") return "Academic";
-  if (r === "finance")    return "Finance";
-  if (r === "library")    return "Library";
-  if (r === "medical")    return "Medical";
-  return "Operations";
+  if (r === "finance" || r === "bursar") return "Finance";
+  return "Academic";
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -174,8 +167,8 @@ function EditDrawer({
 
       onSaved({ ...res.data, user: member.user });
       onClose();
-    } catch (e: any) {
-      setError(e?.message ?? "Failed to save changes.");
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : "Failed to save changes.");
     } finally {
       setSaving(false);
     }
@@ -199,6 +192,7 @@ function EditDrawer({
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
                 {(photoPreview ?? member.photoUrl ?? member.user?.avatar) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={photoPreview ?? member.photoUrl ?? member.user?.avatar}
                     className="h-14 w-14 rounded-full object-cover border-2 border-zinc-100" alt={fullName(member)} />
                 ) : (
@@ -240,8 +234,7 @@ function EditDrawer({
             <div>
               <label className="body-font text-xs font-medium text-zinc-500 block mb-1">Role</label>
               <select className={inputCls} value={form.staffRole} onChange={e => set("staffRole", e.target.value)}>
-                {[["admin","Admin"],["academic","Academic"],["finance","Finance"],
-                  ["library","Library"],["medical","Medical"],["operations","Operations"]].map(([v, l]) => (
+                {[["admin","Admin"],["academic","Academic"],["finance","Finance"]].map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
               </select>
@@ -286,77 +279,77 @@ function StaffBio({
   onDelete: () => void;
   actionLoading: boolean;
 }) {
-  const permRole = toPermRole(member.staffRole);
-  const roleConf = ROLE_PERMISSIONS[permRole];
   const isActive = member.user?.status === "ACTIVE";
   const photo = member.photoUrl ?? member.user?.avatar;
 
   return (
-    <SketchCard className="bg-white border border-zinc-200/70">
-      <div className="flex flex-col items-center text-center pb-5 border-b border-zinc-100">
+    <section className="rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
         {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt={fullName(member)}
-            className="h-20 w-20 rounded-2xl object-cover border border-zinc-200 mb-3" />
+            className="h-20 w-20 shrink-0 rounded-full border border-zinc-200 object-cover" />
         ) : (
-          <div className="h-20 w-20 rounded-2xl bg-[#EEF4FB] flex items-center justify-center mb-3">
-            <span className="atlas-font text-2xl font-black text-[#406AAF]">{initials(fullName(member))}</span>
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-zinc-100">
+            <span className="atlas-font text-xl font-black text-zinc-600">{initials(fullName(member))}</span>
           </div>
         )}
-        <h2 className="atlas-font text-xl font-black text-[#1A1020] leading-tight">{fullName(member)}</h2>
-        <p className="body-font text-sm text-zinc-500 mt-0.5">{member.staffRole ?? "Staff"}</p>
-        <div className="flex items-center gap-2 mt-3 flex-wrap justify-center">
-          <SketchPill tone={isActive ? "good" : "neutral"}>{isActive ? "Active" : (member.user?.status ?? "Inactive")}</SketchPill>
-          <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 body-font text-xs font-medium"
-            style={{ backgroundColor: `${roleConf.color}18`, color: roleConf.color }}>
-            <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ backgroundColor: roleConf.color }} />
-            {permRole}
-          </span>
-        </div>
-      </div>
-
-      <div className="pt-4 space-y-3">
-        {[
-          { Icon: Building2, label: "Department", value: member.department ?? "—" },
-          { Icon: Mail,      label: "Email",      value: member.user?.email ?? "—" },
-          { Icon: Phone,     label: "Phone",      value: member.user?.phone ?? "—" },
-          { Icon: Calendar,  label: "Joined",     value: fmtDate(member.joiningDate) },
-        ].map(({ Icon, label, value }) => (
-          <div key={label} className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-zinc-50 flex items-center justify-center shrink-0">
-              <Icon size={12} className="text-zinc-400" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="atlas-font text-2xl font-black leading-tight text-zinc-950">{fullName(member)}</h1>
+              <p className="body-font mt-1 text-sm text-zinc-500 capitalize">
+                {member.staffRole ?? "Staff"}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span
+                  className={`body-font inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                    isActive
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-zinc-100 text-zinc-600"
+                  }`}
+                >
+                  {isActive ? "Active" : (member.user?.status ?? "Inactive")}
+                </span>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="body-font text-[10px] text-zinc-400">{label}</p>
-              <p className="body-font text-xs font-medium text-[#1A1020] truncate">{value}</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={onEdit}
+                className="body-font inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800">
+                <Pencil size={12} /> Edit
+              </button>
+              <button
+                onClick={onStatusToggle}
+                disabled={actionLoading}
+                className="body-font rounded-lg border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
+              >
+                {isActive ? "Deactivate" : "Activate"}
+              </button>
+              <button
+                onClick={onDelete}
+                disabled={actionLoading}
+                aria-label="Remove staff member"
+                className="rounded-lg border border-zinc-200 p-2 text-zinc-400 hover:border-rose-200 hover:text-rose-600 disabled:opacity-50">
+                <Trash2 size={14} />
+              </button>
             </div>
           </div>
-        ))}
-      </div>
 
-      <div className="mt-5 pt-4 border-t border-zinc-100 space-y-2">
-        <button onClick={onEdit}
-          className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#1A1020] py-2.5 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity">
-          <Pencil size={12} /> Edit Profile
-        </button>
-        <button
-          onClick={onStatusToggle}
-          disabled={actionLoading}
-          className={`w-full rounded-xl border py-2.5 body-font text-xs font-semibold transition-colors disabled:opacity-50 ${
-            isActive
-              ? "border-amber-200 text-amber-600 hover:bg-amber-50"
-              : "border-emerald-200 text-emerald-600 hover:bg-emerald-50"
-          }`}
-        >
-          {isActive ? "Deactivate" : "Activate"}
-        </button>
-        <button
-          onClick={onDelete}
-          disabled={actionLoading}
-          className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 py-2.5 body-font text-xs font-semibold text-rose-500 hover:bg-rose-50 transition-colors disabled:opacity-50">
-          <Trash2 size={12} /> Remove Staff
-        </button>
+          <div className="body-font mt-5 grid gap-x-6 gap-y-3 border-t border-zinc-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Email", value: member.user?.email ?? "—" },
+              { label: "Phone", value: member.user?.phone ?? "—" },
+              { label: "Joined", value: fmtDate(member.joiningDate) },
+            ].map(({ label, value }) => (
+              <div key={label} className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wide text-zinc-400">{label}</p>
+                <p className="mt-1 truncate font-medium text-zinc-700">{value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-    </SketchCard>
+    </section>
   );
 }
 
@@ -364,71 +357,39 @@ function StaffBio({
 
 function ProfileTab({ member }: { member: StaffMember }) {
   const permRole = toPermRole(member.staffRole);
-  const roleConf = ROLE_PERMISSIONS[permRole];
   const joined = member.joiningDate ? new Date(member.joiningDate) : null;
   const yrs = joined ? new Date().getFullYear() - joined.getFullYear() : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <section className="rounded-xl border border-zinc-200 bg-white">
+      <div className="border-b border-zinc-100 px-5 py-4">
+        <h2 className="atlas-font text-base font-black text-zinc-950">Employment details</h2>
+        <p className="body-font mt-1 text-xs text-zinc-500">
+          Core employment and account information.
+        </p>
+      </div>
+      <dl className="grid sm:grid-cols-2">
         {[
-          { label: "Years of Service", value: `${yrs} yr${yrs !== 1 ? "s" : ""}`, color: "#406AAF" },
-          { label: "Department",       value: member.department ?? "—",             color: "#427AB5" },
-          { label: "Status",           value: member.user?.status ?? "—",           color: "#406AAF" },
-        ].map(s => (
-          <div key={s.label} className="rounded-2xl bg-white border border-zinc-200/70 p-4">
-            <div className="flex items-center gap-1.5 mb-1.5">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
-              <p className="body-font text-xs text-zinc-400">{s.label}</p>
-            </div>
-            <p className="atlas-font text-xl font-black text-[#1A1020]">{s.value}</p>
+          ["Department", member.department ?? "—"],
+          ["Staff role", member.staffRole ?? "—"],
+          ["System role", permRole],
+          ["Joining date", fmtDate(member.joiningDate)],
+          ["Years of service", `${yrs} yr${yrs !== 1 ? "s" : ""}`],
+          ["Email", member.user?.email ?? "—"],
+          ["Phone", member.user?.phone ?? "—"],
+        ].map(([label, value], index) => (
+          <div
+            key={label}
+            className={`body-font flex items-start justify-between gap-4 px-5 py-3.5 text-sm ${
+              index < 5 ? "border-b border-zinc-100" : ""
+            } ${index % 2 === 0 ? "sm:border-r sm:border-zinc-100" : ""}`}
+          >
+            <dt className="text-xs text-zinc-400">{label}</dt>
+            <dd className="text-right text-xs font-medium text-zinc-700">{value}</dd>
           </div>
         ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SketchCard className="bg-white border border-zinc-200/70">
-          <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020] mb-4">Employment Details</h3>
-          <div className="space-y-4">
-            {[
-              { Icon: ShieldCheck, label: "Staff ID",     value: member.id,                   colored: false },
-              { Icon: Briefcase,   label: "Role",         value: member.staffRole ?? "—",      colored: false },
-              { Icon: Building2,   label: "Department",   value: member.department ?? "—",     colored: false },
-              { Icon: Calendar,    label: "Joining Date", value: fmtDate(member.joiningDate),  colored: false },
-              { Icon: ShieldCheck, label: "System Role",  value: permRole,                     colored: true  },
-            ].map(({ Icon, label, value, colored }) => (
-              <div key={label} className="flex items-center justify-between gap-3 body-font text-sm">
-                <div className="flex items-center gap-2 text-zinc-400 shrink-0">
-                  <Icon size={13} /><span className="text-xs">{label}</span>
-                </div>
-                {colored ? (
-                  <span className="text-xs font-semibold" style={{ color: roleConf.color }}>{value}</span>
-                ) : (
-                  <span className="text-xs font-medium text-[#1A1020]">{value}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        </SketchCard>
-
-        <SketchCard className="bg-white border border-zinc-200/70">
-          <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020] mb-4">Contact Details</h3>
-          <div className="space-y-4">
-            {[
-              { Icon: Mail,  label: "Email", value: member.user?.email ?? "—" },
-              { Icon: Phone, label: "Phone", value: member.user?.phone ?? "—" },
-            ].map(({ Icon, label, value }) => (
-              <div key={label} className="flex items-start justify-between gap-3 body-font text-sm">
-                <div className="flex items-center gap-2 text-zinc-400 shrink-0">
-                  <Icon size={13} /><span className="text-xs">{label}</span>
-                </div>
-                <span className="text-xs font-medium text-[#1A1020] text-right">{value}</span>
-              </div>
-            ))}
-          </div>
-        </SketchCard>
-      </div>
-    </div>
+      </dl>
+    </section>
   );
 }
 
@@ -467,8 +428,11 @@ function PermissionsTab({ member, onRoleSaved }: { member: StaffMember; onRoleSa
       onRoleSaved(selectedRole.toLowerCase());
       setDirty(false);
       setMsg({ ok: true, text: "Permissions saved." });
-    } catch (e: any) {
-      setMsg({ ok: false, text: e?.message ?? "Failed to save." });
+    } catch (error: unknown) {
+      setMsg({
+        ok: false,
+        text: error instanceof Error ? error.message : "Failed to save.",
+      });
     } finally { setSaving(false); }
   }
 
@@ -479,10 +443,9 @@ function PermissionsTab({ member, onRoleSaved }: { member: StaffMember; onRoleSa
           <div>
             <p className="body-font text-xs text-zinc-400 mb-1.5">Assigned Role</p>
             <div className="flex items-center gap-2.5 mb-1.5">
-              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: roleConf.color }} />
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-400" />
               <span className="atlas-font font-black text-[#1A1020] text-lg leading-none">{selectedRole}</span>
-              <span className="inline-flex rounded-full px-2.5 py-1 body-font text-xs font-medium"
-                style={{ backgroundColor: `${roleConf.color}15`, color: roleConf.color }}>
+              <span className="body-font inline-flex rounded-md bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-600">
                 {fullCount} full · {readCount} read
               </span>
             </div>
@@ -531,8 +494,7 @@ function PermissionsTab({ member, onRoleSaved }: { member: StaffMember; onRoleSa
                   <tr key={mod} className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: `${MODULE_COLORS[mod]}15` }}>
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-100">
                           <ModuleIcon module={mod} />
                         </div>
                         <span className="font-medium text-[#1A1020] text-xs">{mod}</span>
@@ -609,18 +571,23 @@ export default function StaffDetailSketch({ id }: { id: string }) {
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  async function load() {
-    try {
-      const res = await api.get<StaffMember>(`/staff/${id}`);
-      setMember(res.data);
-    } catch {
-      setNotFound(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => {
+    let active = true;
+    api
+      .get<StaffMember>(`/staff/${id}`)
+      .then((response) => {
+        if (active) setMember(response.data);
+      })
+      .catch(() => {
+        if (active) setNotFound(true);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   async function handleStatusToggle() {
     if (!member?.user) return;
@@ -646,10 +613,8 @@ export default function StaffDetailSketch({ id }: { id: string }) {
     return (
       <div className="p-6 animate-pulse space-y-4">
         <div className="h-6 w-32 bg-zinc-100 rounded-lg" />
-        <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
-          <div className="h-80 bg-zinc-100 rounded-2xl" />
-          <div className="h-80 bg-zinc-100 rounded-2xl" />
-        </div>
+        <div className="h-52 bg-zinc-100 rounded-xl" />
+        <div className="h-72 bg-zinc-100 rounded-xl" />
       </div>
     );
   }
@@ -665,29 +630,26 @@ export default function StaffDetailSketch({ id }: { id: string }) {
   }
 
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="space-y-4 bg-[#F8F9FB] p-4 sm:p-6">
       <Link href="/staff"
-        className="inline-flex items-center gap-1.5 body-font text-sm text-zinc-400 hover:text-[#1A1020] transition-colors">
+        className="inline-flex items-center gap-1.5 body-font text-sm text-zinc-500 hover:text-zinc-900 transition-colors">
         <ChevronLeft size={15} /> Back to Staff
       </Link>
 
-      <div className="grid gap-4 xl:items-start xl:grid-cols-[300px_minmax(0,1fr)]">
-        <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
-          <StaffBio
-            member={member}
-            onEdit={() => setEditOpen(true)}
-            onStatusToggle={handleStatusToggle}
-            onDelete={() => setConfirmDelete(true)}
-            actionLoading={actionLoading}
-          />
-        </aside>
+      <StaffBio
+        member={member}
+        onEdit={() => setEditOpen(true)}
+        onStatusToggle={handleStatusToggle}
+        onDelete={() => setConfirmDelete(true)}
+        actionLoading={actionLoading}
+      />
 
-        <section className="min-w-0 space-y-4">
-          <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-200/70 rounded-2xl p-1 w-fit overflow-x-auto [scrollbar-width:none]">
+      <section className="min-w-0 space-y-4">
+          <div className="flex items-center gap-6 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none]">
             {TABS.map(tab => (
               <button key={tab} onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap shrink-0 px-4 py-2 rounded-xl text-sm font-medium body-font transition-all ${
-                  activeTab === tab ? "bg-white text-[#1A1020] shadow-sm" : "text-zinc-400 hover:text-zinc-600"
+                className={`body-font -mb-px shrink-0 whitespace-nowrap border-b-2 px-0 py-2.5 text-sm font-medium transition-colors ${
+                  activeTab === tab ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-400 hover:text-zinc-700"
                 }`}>
                 {tab}
               </button>
@@ -697,8 +659,7 @@ export default function StaffDetailSketch({ id }: { id: string }) {
           {activeTab === "Profile"     && <ProfileTab member={member} />}
           {activeTab === "Permissions" && <PermissionsTab member={member} onRoleSaved={role => setMember(m => m ? { ...m, staffRole: role } : m)} />}
           {activeTab === "Documents"   && <DocumentsTab />}
-        </section>
-      </div>
+      </section>
 
       {/* Edit drawer */}
       {editOpen && (
@@ -721,7 +682,7 @@ export default function StaffDetailSketch({ id }: { id: string }) {
                 </div>
                 <div>
                   <p className="body-font text-sm font-semibold text-[#1A1020]">Remove Staff Member</p>
-                  <p className="body-font text-xs text-zinc-400 mt-0.5">This will delete {fullName(member)}'s staff profile. This cannot be undone.</p>
+                  <p className="body-font text-xs text-zinc-400 mt-0.5">This will delete {fullName(member)}&apos;s staff profile. This cannot be undone.</p>
                 </div>
               </div>
               <div className="flex gap-2">

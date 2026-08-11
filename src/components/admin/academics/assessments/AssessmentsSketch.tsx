@@ -7,7 +7,7 @@ import {
   BookCheck,
   CalendarClock,
   ChevronLeft,
-  FileCheck2,
+  ChevronRight,
   Plus,
   Save,
   ShieldCheck,
@@ -15,14 +15,13 @@ import {
   X,
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
-import AcademicsActionButton from "@/components/admin/academics/shared/AcademicsActionButton";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import AcademicsStatusBadge from "@/components/admin/academics/shared/AcademicsStatusBadge";
+import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type AssessmentKind = "Formative" | "Summative";
-type ModerationState = "Draft" | "Approved";
 type ApiStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 
 // Formative = academic assignment, Summative = academic exam
@@ -39,7 +38,6 @@ type AssessmentItem = {
   kind: AssessmentKind;
   method: string;
   scheduledDate: string;
-  moderation: ModerationState;
   rubricText: string;
   weight: number;
   status: ApiStatus;
@@ -60,6 +58,7 @@ type CreateDraft = {
 };
 
 const termOptions = ["Term 1, 2026", "Term 2, 2026", "Term 3, 2026"];
+const termFilterOptions = ["All Terms", ...termOptions];
 
 const rebRequiredChecks = [
   "Alignment with learning outcomes",
@@ -72,8 +71,11 @@ const rebRequiredChecks = [
 const kindTone = (kind: AssessmentKind): "primary" | "success" =>
   kind === "Formative" ? "primary" : "success";
 
-const moderationTone = (state: ModerationState): "neutral" | "success" =>
-  state === "Approved" ? "success" : "neutral";
+const statusTone = (status: ApiStatus): "neutral" | "success" =>
+  status === "PUBLISHED" ? "success" : "neutral";
+
+const statusLabel = (status: ApiStatus): string =>
+  status === "PUBLISHED" ? "Published" : status === "ARCHIVED" ? "Archived" : "Draft";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -93,12 +95,52 @@ function emptyDraft(term: string): CreateDraft {
   };
 }
 
+// ─── Pill selector primitives (matches Attendance's classroom selector) ───────
+
+function PillButton({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`inline-flex items-center rounded-xl border px-3.5 py-2 body-font text-sm font-semibold transition-colors focus:outline-none ${
+        active
+          ? "border-[#427AB5] bg-[#427AB5] text-white"
+          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function SelectorRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="body-font text-xs text-zinc-400 whitespace-nowrap pt-2.5 w-16 shrink-0 text-right">
+        {label}
+      </span>
+      <ChevronRight size={13} className="text-zinc-300 mt-2.5 shrink-0" />
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
 export default function AssessmentsSketch() {
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedTerm, setSelectedTerm] = useState(termOptions[0]);
+  const [selectedTerm, setSelectedTerm] = useState(termFilterOptions[0]);
   const [selectedKind, setSelectedKind] = useState<"All" | AssessmentKind>("All");
-  const [selectedClass, setSelectedClass] = useState("All Classes");
+  const [selectedGradeId, setSelectedGradeId] = useState("");
+  const [selectedSectionId, setSelectedSectionId] = useState("");
+  const [filterSections, setFilterSections] = useState<Section[]>([]);
+  const [isLoadingFilterSections, setIsLoadingFilterSections] = useState(false);
   const [courseQuery, setCourseQuery] = useState("");
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
@@ -132,7 +174,7 @@ export default function AssessmentsSketch() {
       id: e.id,
       recordType: "exam",
       title: e.title,
-      term: e.term || selectedTerm,
+      term: e.term || termOptions[0],
       gradeId: e.gradeId,
       classLevel: buildClassLevel(e),
       subjectId: e.subjectId,
@@ -141,7 +183,6 @@ export default function AssessmentsSketch() {
       kind: "Summative",
       method: "Exam",
       scheduledDate: (e.examDate || e.createdAt || "").slice(0, 10),
-      moderation: e.status === "PUBLISHED" ? "Approved" : "Draft",
       rubricText: e.description || "",
       weight: 100,
       status: e.status || "DRAFT",
@@ -152,7 +193,7 @@ export default function AssessmentsSketch() {
       id: a.id,
       recordType: "assignment",
       title: a.title,
-      term: a.term || selectedTerm,
+      term: a.term || termOptions[0],
       gradeId: a.gradeId,
       classLevel: buildClassLevel(a),
       subjectId: a.subjectId,
@@ -161,7 +202,6 @@ export default function AssessmentsSketch() {
       kind: "Formative",
       method: "Assignment",
       scheduledDate: (a.dueDate || a.createdAt || "").slice(0, 10),
-      moderation: a.status === "PUBLISHED" ? "Approved" : "Draft",
       rubricText: a.description || "",
       weight: a.maxScore ?? 10,
       status: a.status || "DRAFT",
@@ -215,30 +255,53 @@ export default function AssessmentsSketch() {
       .catch(() => setFormSections([]));
   }, [draft.gradeId]);
 
+  // Load sections for the grade chosen in the register's classroom filter
+  useEffect(() => {
+    setSelectedSectionId("");
+    if (!selectedGradeId) {
+      setFilterSections([]);
+      return;
+    }
+    setIsLoadingFilterSections(true);
+    getSections(selectedGradeId)
+      .then((res) => setFilterSections(res.items ?? []))
+      .catch(() => setFilterSections([]))
+      .finally(() => setIsLoadingFilterSections(false));
+  }, [selectedGradeId]);
+
+  function clearFilters() {
+    setSelectedGradeId("");
+    setSelectedTerm(termFilterOptions[0]);
+    setSelectedKind("All");
+    setCourseQuery("");
+  }
+
   const subjectsForGrade = useMemo(
     () => (draft.gradeId ? subjects.filter((s) => s.gradeId === draft.gradeId) : subjects),
     [subjects, draft.gradeId],
   );
 
-  const classOptions = useMemo(
-    () => ["All Classes", ...Array.from(new Set(assessments.map((a) => a.classLevel))).sort()],
-    [assessments],
-  );
-
   const filteredAssessments = useMemo(() => {
     const query = courseQuery.trim().toLowerCase();
     return assessments.filter((assessment) => {
-      const termMatch = assessment.term === selectedTerm;
+      const termMatch = selectedTerm === "All Terms" || assessment.term === selectedTerm;
       const kindMatch = selectedKind === "All" || assessment.kind === selectedKind;
-      const classMatch =
-        selectedClass === "All Classes" || assessment.classLevel === selectedClass;
+      const gradeMatch = !selectedGradeId || assessment.gradeId === selectedGradeId;
+      const sectionMatch = !selectedSectionId || assessment.sectionId === selectedSectionId;
       const courseMatch =
         query.length === 0 ||
         assessment.course.toLowerCase().includes(query) ||
         assessment.title.toLowerCase().includes(query);
-      return termMatch && kindMatch && classMatch && courseMatch;
+      return termMatch && kindMatch && gradeMatch && sectionMatch && courseMatch;
     });
-  }, [assessments, selectedTerm, selectedKind, selectedClass, courseQuery]);
+  }, [
+    assessments,
+    selectedTerm,
+    selectedKind,
+    selectedGradeId,
+    selectedSectionId,
+    courseQuery,
+  ]);
 
   const selectedAssessment =
     assessments.find((assessment) => assessment.id === selectedAssessmentId) ??
@@ -249,7 +312,7 @@ export default function AssessmentsSketch() {
     total: filteredAssessments.length,
     formative: filteredAssessments.filter((a) => a.kind === "Formative").length,
     summative: filteredAssessments.filter((a) => a.kind === "Summative").length,
-    pendingModeration: filteredAssessments.filter((a) => a.moderation !== "Approved").length,
+    drafts: filteredAssessments.filter((a) => a.status === "DRAFT").length,
   };
 
   // ── Local edits in the workspace ────────────────────────────────────────────
@@ -289,7 +352,7 @@ export default function AssessmentsSketch() {
     try {
       await api.patch(path, {
         description: selectedAssessment.rubricText,
-        status: selectedAssessment.moderation === "Approved" ? "PUBLISHED" : "DRAFT",
+        status: selectedAssessment.status,
       });
       loadAssessments();
     } finally {
@@ -299,7 +362,8 @@ export default function AssessmentsSketch() {
 
   // ── Create ──────────────────────────────────────────────────────────────────
   function openCreate() {
-    setDraft(emptyDraft(selectedTerm));
+    const draftTerm = selectedTerm === "All Terms" ? termOptions[0] : selectedTerm;
+    setDraft(emptyDraft(draftTerm));
     setFormError(null);
     setShowCreate(true);
   }
@@ -325,7 +389,7 @@ export default function AssessmentsSketch() {
           sectionId: draft.sectionId || undefined,
           subjectId: draft.subjectId || undefined,
           description: draft.description.trim() || undefined,
-          status: "DRAFT",
+          status: "PUBLISHED",
         });
       } else {
         await api.post("/academics/assignments", {
@@ -337,7 +401,7 @@ export default function AssessmentsSketch() {
           subjectId: draft.subjectId || undefined,
           maxScore: draft.maxScore,
           description: draft.description.trim() || undefined,
-          status: "DRAFT",
+          status: "PUBLISHED",
         });
       }
       setShowCreate(false);
@@ -368,18 +432,15 @@ export default function AssessmentsSketch() {
     <div className="space-y-5">
       <AcademicsSectionHeader
         title="Assessments"
-        subtitle="Create and manage formative (assignments) and summative (exams) assessments per class and subject, with moderation and rubric workflows."
+        subtitle="Create and manage formative (assignments) and summative (exams) assessments per class and subject, with rubric authoring."
         breadcrumbs={["Academics", "Assessments"]}
         actions={
-          <>
-            <AcademicsActionButton icon={FileCheck2}>Moderation Queue</AcademicsActionButton>
-            <button
-              onClick={openCreate}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:bg-zinc-800"
-            >
-              <Plus size={13} /> New Assessment
-            </button>
-          </>
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:bg-zinc-800"
+          >
+            <Plus size={13} /> New Assessment
+          </button>
         }
       />
 
@@ -549,50 +610,93 @@ export default function AssessmentsSketch() {
             <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">{summary.summative}</p>
           </SketchCard>
           <SketchCard className="rounded-xl bg-white p-4">
-            <p className="body-font text-xs text-zinc-400">Pending Moderation</p>
-            <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">{summary.pendingModeration}</p>
+            <p className="body-font text-xs text-zinc-400">Drafts</p>
+            <p className="atlas-font mt-1 text-2xl font-black text-[#1A1020]">{summary.drafts}</p>
           </SketchCard>
         </section>
       ) : null}
 
       {!detailOpen ? (
-        <section className="rounded-xl bg-[#F8FAFD] p-3 sm:p-4">
-          <div className="grid gap-2 md:grid-cols-4">
-            <select
-              value={selectedTerm}
-              onChange={(e) => setSelectedTerm(e.target.value)}
-              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 body-font text-xs text-zinc-700"
-            >
-              {termOptions.map((term) => (
-                <option key={term}>{term}</option>
-              ))}
-            </select>
-            <select
-              value={selectedKind}
-              onChange={(e) => setSelectedKind(e.target.value as "All" | AssessmentKind)}
-              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 body-font text-xs text-zinc-700"
-            >
-              <option>All</option>
-              <option>Formative</option>
-              <option>Summative</option>
-            </select>
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 body-font text-xs text-zinc-700"
-            >
-              {classOptions.map((cls) => (
-                <option key={cls}>{cls}</option>
-              ))}
-            </select>
-            <input
-              value={courseQuery}
-              onChange={(e) => setCourseQuery(e.target.value)}
-              placeholder="Search course or assessment"
-              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 body-font text-xs outline-none focus:border-[#406AAF]"
-            />
-          </div>
-        </section>
+        <>
+          {/* ── Classroom selector (matches Attendance) ─────────────────── */}
+          <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
+            <div className="flex items-center justify-between mb-4">
+              <p className="body-font text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+                Filter Assessments
+              </p>
+              <button
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 body-font text-xs text-zinc-400 hover:text-zinc-600"
+              >
+                <X size={11} /> Clear
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <GradeLevelPills
+                grades={grades}
+                value={selectedGradeId}
+                onChange={setSelectedGradeId}
+                allLabel="All Grades"
+              />
+
+              {selectedGradeId && !isLoadingFilterSections && filterSections.length > 0 && (
+                <SelectorRow label="Class">
+                  <PillButton
+                    label="All"
+                    active={selectedSectionId === ""}
+                    onClick={() => setSelectedSectionId("")}
+                  />
+                  {filterSections.map((s) => (
+                    <PillButton
+                      key={s.id}
+                      label={s.name}
+                      active={selectedSectionId === s.id}
+                      onClick={() => setSelectedSectionId(s.id)}
+                    />
+                  ))}
+                </SelectorRow>
+              )}
+
+              <SelectorRow label="Term">
+                {termFilterOptions.map((term) => (
+                  <PillButton
+                    key={term}
+                    label={term}
+                    active={selectedTerm === term}
+                    onClick={() => setSelectedTerm(term)}
+                  />
+                ))}
+              </SelectorRow>
+
+              <SelectorRow label="Kind">
+                {(["All", "Formative", "Summative"] as const).map((k) => (
+                  <PillButton
+                    key={k}
+                    label={k}
+                    active={selectedKind === k}
+                    onClick={() => setSelectedKind(k)}
+                  />
+                ))}
+              </SelectorRow>
+            </div>
+          </SketchCard>
+
+          {/* ── Search ────────────────────────────────────────────────── */}
+          <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
+            <div className="flex flex-col">
+              <label className="body-font text-xs text-zinc-500">
+                Search course or assessment
+              </label>
+              <input
+                value={courseQuery}
+                onChange={(e) => setCourseQuery(e.target.value)}
+                placeholder="e.g. Mathematics, End of Term Exam…"
+                className="mt-1 block w-full max-w-sm rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-700 focus:border-[#427AB5]"
+              />
+            </div>
+          </SketchCard>
+        </>
       ) : null}
 
       {!detailOpen ? (
@@ -608,7 +712,7 @@ export default function AssessmentsSketch() {
               <table className="w-full min-w-245 body-font text-xs">
                 <thead>
                   <tr className="text-left text-zinc-400">
-                    {["Assessment", "Class", "Subject", "Kind", "Date", "Moderation", ""].map((head) => (
+                    {["Assessment", "Class", "Subject", "Kind", "Date", "Status", ""].map((head) => (
                       <th key={head} className="px-4 py-3 font-medium">
                         {head}
                       </th>
@@ -650,8 +754,8 @@ export default function AssessmentsSketch() {
                         </td>
                         <td className="px-4 py-3 text-zinc-500">{assessment.scheduledDate || "—"}</td>
                         <td className="px-4 py-3">
-                          <AcademicsStatusBadge tone={moderationTone(assessment.moderation)}>
-                            {assessment.moderation}
+                          <AcademicsStatusBadge tone={statusTone(assessment.status)}>
+                            {statusLabel(assessment.status)}
                           </AcademicsStatusBadge>
                         </td>
                         <td className="px-4 py-3">
@@ -694,7 +798,7 @@ export default function AssessmentsSketch() {
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-3">
               <div>
                 <h3 className="atlas-font text-sm font-black text-[#1A1020]">Assessment Workspace</h3>
-                <p className="body-font mt-1 text-xs text-zinc-500">Detail, moderation, and rubric authoring.</p>
+                <p className="body-font mt-1 text-xs text-zinc-500">Detail, status, and rubric authoring.</p>
               </div>
               <button
                 onClick={saveDetail}
@@ -718,16 +822,17 @@ export default function AssessmentsSketch() {
 
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="space-y-1">
-                    <span className="body-font text-[11px] text-zinc-500">Moderation</span>
+                    <span className="body-font text-[11px] text-zinc-500">Status</span>
                     <select
-                      value={selectedAssessment.moderation}
+                      value={selectedAssessment.status}
                       onChange={(e) =>
-                        updateAssessment(selectedAssessment.id, "moderation", e.target.value as ModerationState)
+                        updateAssessment(selectedAssessment.id, "status", e.target.value as ApiStatus)
                       }
                       className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs"
                     >
-                      <option>Draft</option>
-                      <option>Approved</option>
+                      <option value="DRAFT">Draft</option>
+                      <option value="PUBLISHED">Published</option>
+                      <option value="ARCHIVED">Archived</option>
                     </select>
                   </label>
 
@@ -785,7 +890,7 @@ export default function AssessmentsSketch() {
             </div>
             <p className="body-font text-xs text-zinc-600">
               Formative assessments (assignments) are continuous and class-level. Summative assessments (exams)
-              follow term windows and REB moderation requirements before publication.
+              follow term windows and publish immediately once created.
             </p>
           </SketchCard>
         </section>

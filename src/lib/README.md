@@ -70,7 +70,9 @@ Each API client has a corresponding React hook for easy use in components:
 - **`useAttendance(date?, sectionId?, page, limit)`** - Attendance records
 - **`useConductRecords(page, limit, status?)`** - Conduct records
 - **`useStudents(page, limit, status?)`** - Student list
-- **`useFinanceStats()`** - Finance statistics and overdue invoices
+- **`useFinance.ts`** (React Query) - `useAllInvoices()`, `useInvoicesSummary()`, `usePendingSubmissions()`,
+  `usePendingPromises()`, `useExpiringSoonPromises()`, plus mutations for posting/editing/archiving/deleting
+  fee items and reviewing submissions/promises
 
 ## Hook Usage Pattern
 

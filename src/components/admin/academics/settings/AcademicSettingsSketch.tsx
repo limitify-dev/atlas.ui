@@ -1,299 +1,319 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { AtSign, Camera, Mail, Pencil, Phone, Save, User, X } from "lucide-react";
-import { api } from "@/lib/api";
-import { useAuth } from "@/context/AuthContext";
-import type { AuthUser } from "@/types/auth";
+import { useEffect, useState } from "react";
+import {
+  CalendarDays,
+  Check,
+  Clock3,
+  Globe2,
+  Save,
+  ShieldCheck,
+} from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 
-const inputCls =
-  "w-full body-font text-sm text-[#1A1020] bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#427AB5]/20 focus:border-[#427AB5] transition-colors";
+type AttendanceSchedule = {
+  timezone: string;
+  startTime: string | null;
+  endTime: string | null;
+  schoolDays: number[];
+  configured: boolean;
+};
 
-function Field({
-  label,
-  icon: Icon,
-  children,
-}: {
-  label: string;
-  icon: React.ElementType;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <label className="flex items-center gap-1.5 body-font text-xs font-medium text-zinc-500 mb-1.5">
-        <Icon size={11} className="text-zinc-300" />
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
+const WEEKDAYS = [
+  { value: 1, label: "Monday", short: "Mon" },
+  { value: 2, label: "Tuesday", short: "Tue" },
+  { value: 3, label: "Wednesday", short: "Wed" },
+  { value: 4, label: "Thursday", short: "Thu" },
+  { value: 5, label: "Friday", short: "Fri" },
+  { value: 6, label: "Saturday", short: "Sat" },
+  { value: 0, label: "Sunday", short: "Sun" },
+];
 
-function Card({
-  title,
-  subtitle,
-  action,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-white rounded-2xl border border-zinc-100 overflow-hidden">
-      <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-zinc-50">
-        <div>
-          <h2 className="body-font text-sm font-semibold text-[#1A1020]">{title}</h2>
-          <p className="body-font text-xs text-zinc-400 mt-0.5">{subtitle}</p>
-        </div>
-        {action}
-      </div>
-      <div className="px-6 py-5">{children}</div>
-    </div>
-  );
-}
+const COMMON_TIMEZONES = [
+  "UTC",
+  "Africa/Kigali",
+  "Africa/Kampala",
+  "Africa/Nairobi",
+  "Africa/Dar_es_Salaam",
+  "Africa/Lagos",
+  "Africa/Johannesburg",
+  "Europe/London",
+  "America/New_York",
+  "Asia/Dubai",
+];
 
-function DisplayValue({ value, mono }: { value?: string | null; mono?: boolean }) {
-  return (
-    <p
-      className={`body-font text-sm text-[#1A1020] px-3.5 py-2.5 rounded-xl bg-zinc-50/60 border border-transparent ${
-        mono ? "font-mono" : ""
-      } ${value ? "" : "text-zinc-300"}`}
-    >
-      {value || "—"}
-    </p>
-  );
-}
+const inputClass =
+  "mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 body-font text-sm text-[#1A1020] outline-none transition focus:border-[#427AB5] focus:ring-2 focus:ring-[#427AB5]/10";
 
 export default function AcademicSettingsSketch() {
-  const { user, setUser } = useAuth();
-
-  const [profile, setProfile] = useState({
-    name: user?.name ?? "",
-    username: user?.username ?? "",
-    email: user?.email ?? "",
-    phone: user?.phone ?? "",
+  const { user } = useAuth();
+  const canEdit = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
+  const [schedule, setSchedule] = useState({
+    timezone: user?.timezone ?? "UTC",
+    startTime: "08:00",
+    endTime: "17:00",
+    schoolDays: [1, 2, 3, 4, 5],
   });
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
-  function startEdit() {
-    setProfile({
-      name: user?.name ?? "",
-      username: user?.username ?? "",
-      email: user?.email ?? "",
-      phone: user?.phone ?? "",
-    });
-    setProfileMsg(null);
-    setIsEditing(true);
+  useEffect(() => {
+    api
+      .get<AttendanceSchedule>("/attendance/settings")
+      .then((response) => {
+        const value = response.data;
+        setSchedule({
+          timezone: value.timezone,
+          startTime: value.startTime ?? "08:00",
+          endTime: value.endTime ?? "17:00",
+          schoolDays:
+            value.schoolDays.length > 0 ? value.schoolDays : [1, 2, 3, 4, 5],
+        });
+      })
+      .catch(() =>
+        setMessage({ ok: false, text: "Could not load school settings." }),
+      )
+      .finally(() => setLoading(false));
+  }, []);
+
+  function toggleDay(day: number) {
+    if (!canEdit) return;
+    setSchedule((current) => ({
+      ...current,
+      schoolDays: current.schoolDays.includes(day)
+        ? current.schoolDays.filter((value) => value !== day)
+        : [...current.schoolDays, day],
+    }));
   }
 
-  function cancelEdit() {
-    setProfile({
-      name: user?.name ?? "",
-      username: user?.username ?? "",
-      email: user?.email ?? "",
-      phone: user?.phone ?? "",
-    });
-    setAvatarFile(null);
-    setAvatarPreview(null);
-    setProfileMsg(null);
-    setIsEditing(false);
-  }
+  async function saveSchedule() {
+    if (schedule.schoolDays.length === 0) {
+      setMessage({ ok: false, text: "Select at least one school day." });
+      return;
+    }
+    if (schedule.startTime >= schedule.endTime) {
+      setMessage({
+        ok: false,
+        text: "School start time must be earlier than the end time.",
+      });
+      return;
+    }
 
-  function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
-  }
-
-  async function handleProfileSave() {
-    setProfileSaving(true);
-    setProfileMsg(null);
+    setSaving(true);
+    setMessage(null);
     try {
-      const fd = new FormData();
-      if (profile.name) fd.append("name", profile.name);
-      if (profile.username) fd.append("username", profile.username);
-      fd.append("email", profile.email);
-      fd.append("phone", profile.phone);
-      if (avatarFile) fd.append("avatarFile", avatarFile);
-
-      const res = await api.patch<AuthUser>("/auth/profile", fd);
-      setUser(res.data);
-      setAvatarFile(null);
-      setAvatarPreview(null);
-      setIsEditing(false);
-      setProfileMsg({ ok: true, text: "Profile saved." });
-    } catch (e: any) {
-      setProfileMsg({ ok: false, text: e?.message ?? "Failed to save profile." });
+      const response = await api.patch<AttendanceSchedule>(
+        "/attendance/settings",
+        schedule,
+      );
+      const saved = response.data;
+      setSchedule({
+        timezone: saved.timezone,
+        startTime: saved.startTime ?? schedule.startTime,
+        endTime: saved.endTime ?? schedule.endTime,
+        schoolDays: saved.schoolDays,
+      });
+      setMessage({ ok: true, text: "School schedule updated." });
+    } catch (error) {
+      setMessage({
+        ok: false,
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not update the school schedule.",
+      });
     } finally {
-      setProfileSaving(false);
+      setSaving(false);
     }
   }
-
-  const currentAvatar = avatarPreview ?? user?.avatar;
-  const initials = (user?.name ?? "A")
-    .split(" ")
-    .slice(0, 2)
-    .map((n) => n[0]?.toUpperCase() ?? "")
-    .join("");
 
   return (
     <div className="space-y-5">
       <AcademicsSectionHeader
-        title="Settings"
-        subtitle="Manage your profile and security settings."
-        breadcrumbs={["Academics", "Settings"]}
+        title="School Settings"
+        subtitle="Set the operating schedule used by attendance."
+        breadcrumbs={["Academics", "School Settings"]}
       />
 
-      <div className="max-w-2xl space-y-5">
-        {/* Profile card */}
-        <Card
-          title="Profile"
-          subtitle="Your name, username, contact info, and profile photo."
-          action={
-            !isEditing ? (
-              <button
-                onClick={startEdit}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors"
-              >
-                <Pencil size={12} /> Edit
-              </button>
-            ) : null
-          }
-        >
-          <div className="space-y-5">
-            {/* Avatar */}
-            <div className="flex items-center gap-4">
-              <div className="relative shrink-0">
-                {currentAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentAvatar}
-                    alt={user?.name}
-                    className="h-16 w-16 rounded-full object-cover border-2 border-zinc-100"
-                  />
-                ) : (
-                  <div className="h-16 w-16 rounded-full bg-[#427AB5] flex items-center justify-center text-white text-xl font-bold">
-                    {initials}
-                  </div>
-                )}
-                {isEditing && (
-                  <>
-                    <button
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full bg-white border border-zinc-200 shadow flex items-center justify-center hover:bg-zinc-50 transition-colors"
-                    >
-                      <Camera size={11} className="text-zinc-500" />
-                    </button>
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleAvatarChange}
-                    />
-                  </>
-                )}
-              </div>
+      <div className="max-w-4xl">
+        <section className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white">
+          <div className="flex flex-col gap-4 border-b border-zinc-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#427AB5]/10 text-[#427AB5]">
+                <Clock3 size={18} />
+              </span>
               <div>
-                <p className="body-font text-sm font-semibold text-[#1A1020]">{user?.name}</p>
-                <p className="body-font text-xs text-zinc-400 mt-0.5">@{user?.username}</p>
-                {avatarFile && (
-                  <p className="body-font text-[11px] text-[#427AB5] mt-1">
-                    {avatarFile.name} — save to apply
-                  </p>
-                )}
+                <h2 className="atlas-font text-base font-black text-[#1A1020]">
+                  School day
+                </h2>
+                <p className="mt-1 body-font text-xs leading-5 text-zinc-500">
+                  These hours determine late arrivals and when unmarked
+                  attendance closes.
+                </p>
               </div>
             </div>
-
-            {/* Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Full Name" icon={User}>
-                {isEditing ? (
-                  <input
-                    className={inputCls}
-                    value={profile.name}
-                    onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="Your full name"
-                  />
-                ) : (
-                  <DisplayValue value={user?.name} />
-                )}
-              </Field>
-              <Field label="Username" icon={AtSign}>
-                {isEditing ? (
-                  <input
-                    className={`${inputCls} font-mono`}
-                    value={profile.username}
-                    onChange={(e) => setProfile((p) => ({ ...p, username: e.target.value }))}
-                    placeholder="username"
-                  />
-                ) : (
-                  <DisplayValue value={user?.username} mono />
-                )}
-              </Field>
-              <Field label="Email" icon={Mail}>
-                {isEditing ? (
-                  <input
-                    type="email"
-                    className={inputCls}
-                    value={profile.email}
-                    onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))}
-                    placeholder="you@school.edu"
-                  />
-                ) : (
-                  <DisplayValue value={user?.email} />
-                )}
-              </Field>
-              <Field label="Phone" icon={Phone}>
-                {isEditing ? (
-                  <input
-                    className={inputCls}
-                    value={profile.phone}
-                    onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))}
-                    placeholder="+250 700 000 000"
-                  />
-                ) : (
-                  <DisplayValue value={user?.phone} />
-                )}
-              </Field>
-            </div>
-
-            {profileMsg && (
-              <p className={`body-font text-xs ${profileMsg.ok ? "text-emerald-600" : "text-rose-600"}`}>
-                {profileMsg.text}
-              </p>
-            )}
-
-            {isEditing && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleProfileSave}
-                  disabled={profileSaving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-4 py-2 body-font text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-                >
-                  <Save size={12} />
-                  {profileSaving ? "Saving…" : "Save Profile"}
-                </button>
-                <button
-                  onClick={cancelEdit}
-                  disabled={profileSaving}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 body-font text-xs font-semibold text-zinc-500 hover:bg-zinc-50 disabled:opacity-50 transition-colors"
-                >
-                  <X size={12} /> Cancel
-                </button>
-              </div>
-            )}
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 body-font text-[11px] font-semibold text-emerald-700">
+              <ShieldCheck size={12} />
+              Tenant-wide setting
+            </span>
           </div>
-        </Card>
+
+          {loading ? (
+            <div className="px-6 py-12 text-center body-font text-sm text-zinc-400">
+              Loading school schedule…
+            </div>
+          ) : (
+            <>
+              <div className="px-6 py-6">
+                <div className="grid gap-5 md:grid-cols-[1fr_1fr_1.35fr]">
+                  <label className="body-font text-xs font-semibold text-zinc-600">
+                    <span className="flex items-center gap-1.5">
+                      <Clock3 size={12} className="text-zinc-400" />
+                      Start time
+                    </span>
+                    <input
+                      type="time"
+                      value={schedule.startTime}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        setSchedule((current) => ({
+                          ...current,
+                          startTime: event.target.value,
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </label>
+
+                  <label className="body-font text-xs font-semibold text-zinc-600">
+                    <span className="flex items-center gap-1.5">
+                      <Clock3 size={12} className="text-zinc-400" />
+                      End time
+                    </span>
+                    <input
+                      type="time"
+                      value={schedule.endTime}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        setSchedule((current) => ({
+                          ...current,
+                          endTime: event.target.value,
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </label>
+
+                  <label className="body-font text-xs font-semibold text-zinc-600">
+                    <span className="flex items-center gap-1.5">
+                      <Globe2 size={12} className="text-zinc-400" />
+                      Timezone
+                    </span>
+                    <input
+                      list="school-timezones"
+                      value={schedule.timezone}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        setSchedule((current) => ({
+                          ...current,
+                          timezone: event.target.value,
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                    <datalist id="school-timezones">
+                      {COMMON_TIMEZONES.map((timezone) => (
+                        <option key={timezone} value={timezone} />
+                      ))}
+                    </datalist>
+                  </label>
+                </div>
+
+                <div className="mt-7 border-t border-zinc-100 pt-6">
+                  <div className="flex items-center gap-2">
+                    <CalendarDays size={14} className="text-zinc-400" />
+                    <p className="body-font text-xs font-semibold text-zinc-600">
+                      Operating days
+                    </p>
+                  </div>
+                  <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                    {WEEKDAYS.map((day) => {
+                      const selected = schedule.schoolDays.includes(day.value);
+                      return (
+                        <button
+                          key={day.value}
+                          type="button"
+                          title={day.label}
+                          disabled={!canEdit}
+                          onClick={() => toggleDay(day.value)}
+                          className={`relative rounded-xl border px-2 py-3 body-font text-xs font-semibold transition ${
+                            selected
+                              ? "border-[#427AB5] bg-[#427AB5] text-white"
+                              : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50"
+                          } disabled:cursor-default`}
+                        >
+                          {selected && (
+                            <Check
+                              size={10}
+                              className="absolute right-1.5 top-1.5 opacity-70"
+                            />
+                          )}
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-6 flex items-start gap-3 rounded-xl bg-zinc-50 px-4 py-3">
+                  <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#427AB5]" />
+                  <p className="body-font text-xs leading-5 text-zinc-500">
+                    Arrivals after <strong>{schedule.startTime}</strong> are
+                    late. Students without an attendance mark remain pending
+                    until <strong>{schedule.endTime}</strong>, then become
+                    absent on operating days. All times use{" "}
+                    <strong>{schedule.timezone}</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50/40 px-6 py-4">
+                <div>
+                  {message && (
+                    <p
+                      className={`body-font text-xs font-medium ${
+                        message.ok ? "text-emerald-700" : "text-rose-600"
+                      }`}
+                    >
+                      {message.text}
+                    </p>
+                  )}
+                  {!canEdit && (
+                    <p className="body-font text-xs text-zinc-400">
+                      Only tenant administrators can change this schedule.
+                    </p>
+                  )}
+                </div>
+                {canEdit && (
+                  <button
+                    onClick={saveSchedule}
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] px-4 py-2.5 body-font text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    <Save size={13} />
+                    {saving ? "Saving…" : "Save School Schedule"}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
       </div>
     </div>
   );

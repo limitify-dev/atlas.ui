@@ -32,6 +32,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ message }, { status: apiRes.status });
   }
 
+  if (payload?.pendingApproval) {
+    return NextResponse.json(
+      { pendingApproval: true, message: payload.message },
+      { status: 200 },
+    );
+  }
+
   const { accessToken, refreshToken, user } = payload as AuthResponse;
   await setTokenCookies(accessToken, refreshToken, user);
   return NextResponse.json({ user }, { status: 200 });

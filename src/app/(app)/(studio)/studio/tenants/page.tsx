@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Plus, Search, ChevronRight, Upload, X } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  Globe2,
+  Plus,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import { api } from "@/lib/api";
 
 interface Tenant {
@@ -14,10 +24,22 @@ interface Tenant {
   phone?: string;
   timezone?: string;
   status: string;
+  subscriptionStatus?: string | null;
+  suspendedManually?: boolean;
+  suspensionReason?: string | null;
   createdAt: string;
   studioSubscription?: { plan: string; status: string };
   _count?: { users: number; teachers: number };
 }
+
+const SUB_STATUS_CONFIG: Record<string, { bg: string; text: string; label: string }> = {
+  TRIAL:         { bg: "bg-blue-50",    text: "text-blue-700",    label: "Trial" },
+  ACTIVE:        { bg: "bg-emerald-50", text: "text-emerald-700", label: "Active" },
+  EXPIRING_SOON: { bg: "bg-amber-50",   text: "text-amber-700",   label: "Expiring Soon" },
+  EXPIRED:       { bg: "bg-rose-50",    text: "text-rose-700",    label: "Expired" },
+  SUSPENDED:     { bg: "bg-rose-50",    text: "text-rose-700",    label: "Suspended" },
+  CANCELLED:     { bg: "bg-zinc-100",   text: "text-zinc-500",    label: "Cancelled" },
+};
 
 const STATUS_CONFIG: Record<string, { bg: string; text: string }> = {
   ACTIVE:    { bg: "bg-emerald-50",  text: "text-emerald-700" },
@@ -25,6 +47,19 @@ const STATUS_CONFIG: Record<string, { bg: string; text: string }> = {
   SUSPENDED: { bg: "bg-amber-50",    text: "text-amber-700" },
   CANCELLED: { bg: "bg-zinc-100",    text: "text-zinc-500" },
 };
+
+const COMMON_TIMEZONES = [
+  "UTC",
+  "Africa/Kigali",
+  "Africa/Kampala",
+  "Africa/Nairobi",
+  "Africa/Dar_es_Salaam",
+  "Africa/Lagos",
+  "Africa/Johannesburg",
+  "Europe/London",
+  "America/New_York",
+  "Asia/Dubai",
+];
 
 export default function StudioTenantsPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -34,6 +69,8 @@ export default function StudioTenantsPage() {
   const [form, setForm] = useState({
     name: "", slug: "", adminEmail: "",
     plan: "BASIC", trialDays: "30",
+    timezone: "UTC", attendanceStartTime: "08:00",
+    attendanceEndTime: "17:00", schoolDays: [1, 2, 3, 4, 5],
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -72,7 +109,17 @@ export default function StudioTenantsPage() {
 
   function resetCreate() {
     setShowCreate(false);
-    setForm({ name: "", slug: "", adminEmail: "", plan: "BASIC", trialDays: "30" });
+    setForm({
+      name: "",
+      slug: "",
+      adminEmail: "",
+      plan: "BASIC",
+      trialDays: "30",
+      timezone: "UTC",
+      attendanceStartTime: "08:00",
+      attendanceEndTime: "17:00",
+      schoolDays: [1, 2, 3, 4, 5],
+    });
     clearLogo();
     setSaveError("");
   }
@@ -80,6 +127,15 @@ export default function StudioTenantsPage() {
   async function handleCreate() {
     if (!form.name.trim() || !form.slug.trim()) {
       setSaveError("Name and slug are required.");
+      return;
+    }
+    if (
+      form.attendanceStartTime >= form.attendanceEndTime ||
+      form.schoolDays.length === 0
+    ) {
+      setSaveError(
+        "Choose at least one school day and an end time after the start time.",
+      );
       return;
     }
     setIsSaving(true);
@@ -91,6 +147,10 @@ export default function StudioTenantsPage() {
         adminEmail: form.adminEmail.trim() || undefined,
         plan: form.plan,
         trialDays: parseInt(form.trialDays) || 30,
+        timezone: form.timezone,
+        attendanceStartTime: form.attendanceStartTime,
+        attendanceEndTime: form.attendanceEndTime,
+        schoolDays: form.schoolDays,
       });
 
       // Upload logo if selected
@@ -113,7 +173,7 @@ export default function StudioTenantsPage() {
   }
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="max-w-5xl mx-auto space-y-5">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="atlas-font text-xl font-black text-[#1A1020] tracking-tight">Tenants</h1>
@@ -202,6 +262,108 @@ export default function StudioTenantsPage() {
             </div>
           </div>
 
+          {/* School operations */} 
+          <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4">
+            <div className="mb-3 flex items-start justify-between gap-4">
+              <div>
+                <p className="body-font text-xs font-semibold text-[#1A1020]">
+                  School operating schedule
+                </p>
+                <p className="mt-0.5 body-font text-[10px] text-zinc-400">
+                  Used for attendance cutoffs and late arrivals.
+                </p>
+              </div>
+              <Clock3 size={15} className="text-[#427AB5]" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="body-font text-[11px] font-medium text-zinc-500">
+                <span className="flex items-center gap-1">
+                  <Clock3 size={10} /> Start time
+                </span>
+                <input
+                  type="time"
+                  value={form.attendanceStartTime}
+                  onChange={(event) =>
+                    setForm({ ...form, attendanceStartTime: event.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-xs outline-none focus:border-zinc-400"
+                />
+              </label>
+              <label className="body-font text-[11px] font-medium text-zinc-500">
+                <span className="flex items-center gap-1">
+                  <Clock3 size={10} /> End time
+                </span>
+                <input
+                  type="time"
+                  value={form.attendanceEndTime}
+                  onChange={(event) =>
+                    setForm({ ...form, attendanceEndTime: event.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-xs outline-none focus:border-zinc-400"
+                />
+              </label>
+              <label className="body-font text-[11px] font-medium text-zinc-500">
+                <span className="flex items-center gap-1">
+                  <Globe2 size={10} /> Timezone
+                </span>
+                <input
+                  list="studio-tenant-timezones"
+                  value={form.timezone}
+                  onChange={(event) =>
+                    setForm({ ...form, timezone: event.target.value })
+                  }
+                  placeholder="Africa/Kigali"
+                  className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 body-font text-xs outline-none focus:border-zinc-400"
+                />
+                <datalist id="studio-tenant-timezones">
+                  {COMMON_TIMEZONES.map((timezone) => (
+                    <option key={timezone} value={timezone} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+            <div className="mt-3">
+              <p className="mb-2 flex items-center gap-1 body-font text-[11px] font-medium text-zinc-500">
+                <CalendarDays size={10} /> School days
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  [1, "Mon"],
+                  [2, "Tue"],
+                  [3, "Wed"],
+                  [4, "Thu"],
+                  [5, "Fri"],
+                  [6, "Sat"],
+                  [0, "Sun"],
+                ].map(([value, label]) => {
+                  const day = Number(value);
+                  const selected = form.schoolDays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          schoolDays: selected
+                            ? form.schoolDays.filter((item) => item !== day)
+                            : [...form.schoolDays, day],
+                        })
+                      }
+                      className={`rounded-lg border px-2.5 py-1.5 body-font text-[10px] font-semibold ${
+                        selected
+                          ? "border-[#427AB5] bg-[#427AB5] text-white"
+                          : "border-zinc-200 bg-white text-zinc-500"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* Row 2 — billing */}
           <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-zinc-100">
             <div>
@@ -280,7 +442,14 @@ export default function StudioTenantsPage() {
               {filtered.map((t) => {
                 const sc = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.TRIAL;
                 const plan = t.studioSubscription?.plan;
-                const subStatus = t.studioSubscription?.status;
+                // A manual suspension is a deliberate lockout and must always
+                // be visible, regardless of what plan/status is set — showing
+                // "Active" for a suspended tenant would hide that they're
+                // actually blocked. Otherwise, reflect exactly what's set on
+                // StudioSubscription (what admins directly edit), not the
+                // background computed engine.
+                const effectiveSubStatus = t.suspendedManually ? "SUSPENDED" : t.studioSubscription?.status;
+                const subStatusCfg = effectiveSubStatus ? SUB_STATUS_CONFIG[effectiveSubStatus] : undefined;
                 return (
                   <tr key={t.id} className="border-t border-zinc-50 hover:bg-zinc-50/50 transition-colors">
                     <td className="px-4 py-3">
@@ -309,14 +478,9 @@ export default function StudioTenantsPage() {
                       {plan ? (
                         <div className="flex flex-col gap-0.5">
                           <span className="body-font text-xs font-semibold text-[#1A1020]">{plan}</span>
-                          {subStatus && (
-                            <span className={`inline-block w-fit rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                              subStatus === "ACTIVE"    ? "bg-emerald-50 text-emerald-700"
-                              : subStatus === "TRIAL"   ? "bg-blue-50 text-blue-700"
-                              : subStatus === "EXPIRED" ? "bg-rose-50 text-rose-700"
-                              : "bg-zinc-100 text-zinc-500"
-                            }`}>
-                              {subStatus.charAt(0) + subStatus.slice(1).toLowerCase()}
+                          {subStatusCfg && (
+                            <span className={`inline-block w-fit rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${subStatusCfg.bg} ${subStatusCfg.text}`}>
+                              {subStatusCfg.label}
                             </span>
                           )}
                         </div>

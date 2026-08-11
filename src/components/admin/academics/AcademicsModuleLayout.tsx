@@ -17,7 +17,6 @@ import {
   UserCheck,
   FileCheck2,
   BarChart3,
-  CalendarCog,
   Settings2,
   Crown,
   LogOut,
@@ -66,6 +65,11 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
         href: "/academics/report-cards",
         icon: FileText,
       },
+      {
+        label: "Consultations",
+        href: "/academics/consultations",
+        icon: CalendarClock,
+      },
     ],
   },
   {
@@ -77,7 +81,7 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
         icon: BookCopy,
         premium: true,
       },
-      { label: "Timeline", href: "/academics/timeline", icon: CalendarCog },
+      { label: "Academic Years", href: "/academics/timeline", icon: BookOpen },
     ],
   },
   {
@@ -113,7 +117,11 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
         icon: BarChart3,
         premium: true,
       },
-      { label: "Settings", href: "/academics/settings", icon: Settings2 },
+      {
+        label: "School Settings",
+        href: "/academics/settings",
+        icon: Settings2,
+      },
     ],
   },
 ];

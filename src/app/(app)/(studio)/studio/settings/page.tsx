@@ -87,7 +87,7 @@ export default function StudioSettingsPage() {
   const initials = (user?.name ?? "S").charAt(0).toUpperCase();
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6">
       <div>
         <h1 className="atlas-font text-xl font-black tracking-tight text-[#1A1020]">Settings</h1>
         <p className="body-font text-sm text-zinc-400 mt-0.5">Manage your profile and account details.</p>

@@ -6,6 +6,7 @@ import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 import { useStudents } from "@/hooks/useStudents";
+import { useClassrooms } from "@/hooks/useClassrooms";
 import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
 import RegisterStudentDrawer from "./RegisterStudentDrawer";
 
@@ -50,8 +51,9 @@ function pageWindow(current: number, total: number): (number | "ellipsis")[] {
 export default function StudentsManagementSketch() {
   const router = useRouter();
   const { students: apiStudents, isLoading, refetch } = useStudents(1, 900);
+  const { grades } = useClassrooms();
   const [query, setQuery] = useState("");
-  const [selectedClass, setSelectedClass] = useState("All Classes");
+  const [selectedGrade, setSelectedGrade] = useState("All Grades");
   const [selectedGender, setSelectedGender] = useState("All");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState("Bulk Action");
@@ -96,15 +98,22 @@ export default function StudentsManagementSketch() {
       : 0;
   const femalePct = 100 - malePct;
 
+  const gradeOptions = useMemo(() => {
+    const items = (grades?.items ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    return ["All Grades", ...items.map((g) => g.name)];
+  }, [grades]);
+
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
-    return studentRows.filter(
-      (s) =>
-        (!query || s.name.toLowerCase().includes(q) || s.id.includes(q)) &&
-        (selectedClass === "All Classes" || s.className === selectedClass) &&
-        (selectedGender === "All" || s.gender === selectedGender),
-    );
-  }, [query, selectedClass, selectedGender, studentRows]);
+    return studentRows
+      .filter(
+        (s) =>
+          (!query || s.name.toLowerCase().includes(q) || s.id.includes(q)) &&
+          (selectedGrade === "All Grades" || s.className === selectedGrade) &&
+          (selectedGender === "All" || s.gender === selectedGender),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [query, selectedGrade, selectedGender, studentRows]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -231,14 +240,14 @@ export default function StudentsManagementSketch() {
             className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-sm outline-none focus:border-[#406AAF] focus:bg-white transition-all placeholder:text-zinc-400"
           />
           <select
-            value={selectedClass}
+            value={selectedGrade}
             onChange={(e) => {
-              setSelectedClass(e.target.value);
+              setSelectedGrade(e.target.value);
               setPage(1);
             }}
             className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-600 cursor-pointer"
           >
-            {["All Classes", "8", "9", "10", "11", "12"].map((o) => (
+            {gradeOptions.map((o) => (
               <option key={o}>{o}</option>
             ))}
           </select>
@@ -358,6 +367,8 @@ export default function StudentsManagementSketch() {
                         <td className="px-4 py-3">
                           <button
                             onClick={() =>
+                              // Student details live inside the Academics module
+                              // (wrapped in AcademicsModuleLayout), so open there.
                               router.push(`/academics/students/${s.uuid}`)
                             }
                             className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020] transition-colors"

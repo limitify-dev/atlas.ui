@@ -7,16 +7,20 @@ import { api } from './api';
 export interface ConductRecord {
   id: string;
   studentId: string;
-  studentName: string;
-  incidentType: 'WARNING' | 'DETENTION' | 'SUSPENSION' | 'OTHER';
-  incidentDescription: string;
-  incidentDate: string;
+  studentName?: string;
+  // NOTE: these mirror the API's actual field names (formatConductRecordResponse):
+  // `type` (the sanction), `description`, `date`. Earlier the client read
+  // `incidentType/incidentDescription/incidentDate`, which don't exist on the
+  // payload — so the sanction, description and date rendered blank / "—".
+  type: 'WARNING' | 'DETENTION' | 'SUSPENSION' | 'PRAISE';
+  description: string;
+  date: string;
   reportedBy?: string;
-  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  severity: number; // 1 = Minor, 2 = Moderate, 3 = Major
   incidentStatus: 'ACTIVE' | 'RESOLVED' | 'DISMISSED';
-  action?: string;
-  resolutionDate?: string;
-  notes?: string;
+  actionTaken?: string;
+  resolutionNotes?: string;
+  resolvedAt?: string;
   createdAt: string;
 }
 
@@ -43,7 +47,7 @@ export async function getConductRecords(
   limit = 50,
   status?: string,
 ): Promise<ConductRecordsResponse> {
-  const response = await api.get<any>('/conduct/records', {
+  const response = await api.get<ConductRecord[]>('/conduct/records', {
     page,
     limit,
     status,
@@ -69,10 +73,12 @@ export async function createConductRecord(data: Partial<ConductRecord>): Promise
 
 export async function resolveConductRecord(
   id: string,
-  resolution: string,
+  resolutionNotes: string,
+  actionTaken?: string,
 ): Promise<ConductRecord> {
   const response = await api.put<ConductRecord>(`/conduct/records/${id}/resolve`, {
-    resolution,
+    resolutionNotes,
+    actionTaken: actionTaken || undefined,
   });
   return response.data;
 }

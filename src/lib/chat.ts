@@ -28,6 +28,23 @@ export interface LastMessage {
   createdAt: string;
 }
 
+export interface Attachment {
+  fileUrl: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  type: "IMAGE" | "FILE" | "AUDIO" | "VIDEO";
+  thumbnailUrl?: string;
+  duration?: number;
+}
+
+export interface ReplyPreview {
+  id: string;
+  content: string;
+  type: string;
+  sender: { id: string; name: string };
+}
+
 export interface Conversation {
   id: string;
   type: "DIRECT" | "GROUP" | "CHANNEL";
@@ -58,6 +75,9 @@ export interface ChatMessage {
   createdAt: string;
   isRead?: boolean;
   sender: { id: string; name: string; avatar: string | null };
+  metadata?: Attachment | null;
+  replyToId?: string | null;
+  replyTo?: ReplyPreview | null;
 }
 
 export interface ConversationsPage {
@@ -105,12 +125,35 @@ export async function startConversation(participantId: string): Promise<Conversa
 export async function sendMessageRest(
   conversationId: string,
   content: string,
+  type = "TEXT",
+  attachment?: Attachment,
+  replyToId?: string,
 ): Promise<ChatMessage> {
   const res = await api.post<ChatMessage>(
     `/chat/conversations/${conversationId}/messages`,
-    { content },
+    { content, type, attachment, replyToId },
   );
   return res.data;
+}
+
+export async function uploadAttachment(
+  conversationId: string,
+  file: File,
+): Promise<Attachment> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await api.post<Attachment>(
+    `/chat/conversations/${conversationId}/attachments`,
+    formData,
+  );
+  return res.data;
+}
+
+export async function deleteMessage(
+  conversationId: string,
+  messageId: string,
+): Promise<void> {
+  await api.delete(`/chat/conversations/${conversationId}/messages/${messageId}`);
 }
 
 export async function markRead(conversationId: string): Promise<void> {
@@ -168,4 +211,23 @@ export function conversationSubtitle(conv: Conversation): string {
     return `${role} · ${names}`;
   }
   return role;
+}
+
+export function formatFileSize(bytes?: number): string {
+  if (!bytes) return "";
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const QUOTE_PREVIEW_LABELS: Record<string, string> = {
+  IMAGE: "📷 Photo",
+  FILE: "📄 Document",
+  AUDIO: "🎤 Voice message",
+  VIDEO: "🎥 Video",
+};
+
+export function quotePreviewText(msg?: { content?: string | null; type?: string | null } | null): string {
+  if (!msg) return "Message";
+  if (msg.content && msg.content.trim()) return msg.content;
+  return (msg.type && QUOTE_PREVIEW_LABELS[msg.type]) || "Message";
 }

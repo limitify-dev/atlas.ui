@@ -74,7 +74,23 @@ export function AuthProvider({
     // blocking the UI — middleware already guards the routes.
     async function verify() {
       try {
-        const res = await fetch('/api/auth/me', { credentials: 'include' });
+        let res = await fetch('/api/auth/me', { credentials: 'include' });
+
+        // The access token cookie is short-lived (14 min) and expires on a
+        // fixed schedule regardless of user activity. Before treating a 401
+        // here as "logged out", try a silent refresh — the refresh token is
+        // valid for 7 days and this is the same recovery apiFetch() already
+        // does for API calls made during the session.
+        if (res.status === 401 || res.status === 403) {
+          const refreshRes = await fetch('/api/auth/refresh', {
+            method: 'POST',
+            credentials: 'include',
+          });
+          if (refreshRes.ok) {
+            invalidateTokenCache();
+            res = await fetch('/api/auth/me', { credentials: 'include' });
+          }
+        }
 
         if (res.status === 401 || res.status === 403) {
           setUser(null);
@@ -161,9 +177,10 @@ export function useAuth(): AuthContextValue {
 /* ─── Role-based redirect helper ────────────────────────────── */
 
 const STAFF_ROLE_HOME: Record<string, string> = {
-  academic:   '/academics',
-  discipline: '/academics',
-  medical:    '/academics',
+  academic:        '/academics',
+  discipline:      '/academics',
+  'staff-academics': '/academics',
+  medical:         '/academics',
   finance:    '/finance',
   library:    '/library',
   operations: '/dashboard',

@@ -11,71 +11,69 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
     {
       label: "Enrolled Students",
       value: stats?.totalStudents?.toLocaleString() ?? "0",
-      note: `${stats?.attendanceChange ?? "0%"} vs yesterday`,
+      note: `${stats?.activeClasses ?? 0} active classes`,
       icon: GraduationCap,
-      iconBg: "#406AAF",
-      iconFg: "#FFFFFF",
+      accent: "bg-[#406AAF]",
+      iconStyle: "bg-[#EAF1FB] text-[#406AAF]",
     },
     {
       label: "Attendance Today",
       value: stats?.attendanceRate ?? "0%",
       note: `${stats?.todayPresent ?? 0} of ${stats?.todayTotal ?? 0} present`,
       icon: NotebookPen,
-      iconBg: "#F7DD7D",
-      iconFg: "#1A1020",
+      accent: "bg-emerald-500",
+      iconStyle: "bg-emerald-50 text-emerald-700",
     },
     {
       label: "Pending Approvals",
       value: stats?.pendingPermissions ?? "0",
       note: `${stats?.todayApprovedPermissions ?? 0} approved today`,
       icon: AlertTriangle,
-      iconBg: "#FFE8BE",
-      iconFg: "#8A4B00",
+      accent: "bg-amber-400",
+      iconStyle: "bg-amber-50 text-amber-700",
     },
     {
       label: "Active Teachers",
       value: stats?.totalTeachers ?? "0",
-      note: `${stats?.activeIncidents ?? 0} incidents`,
+      note:
+        (stats?.totalTeachers ?? 0) > 0
+          ? `1 per ${Math.round(
+              (stats?.totalStudents ?? 0) / (stats?.totalTeachers ?? 1),
+            )} students`
+          : "No teachers recorded",
       icon: BriefcaseBusiness,
-      iconBg: "#427AB5",
-      iconFg: "#FFFFFF",
+      accent: "bg-violet-500",
+      iconStyle: "bg-violet-50 text-violet-700",
     },
   ];
 
   return (
-    <section className="overflow-hidden rounded-3xl bg-linear-to-b from-white to-[#F7FAFF]">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((card, idx) => (
-          <div
-            key={card.label}
-            className={[
-              "p-4 sm:p-5",
-              idx < 2 ? "sm:border-b sm:border-zinc-200/80 xl:border-b-0" : "",
-              idx < 3 ? "xl:border-r xl:border-zinc-200/80" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <p className="body-font text-sm text-zinc-500">{card.label}</p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <div>
-                <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
-                  {isLoading ? "—" : card.value}
-                </p>
-                <p className="body-font mt-1 text-xs text-zinc-400">
-                  {card.note}
-                </p>
-              </div>
-              <div
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full"
-                style={{ backgroundColor: card.iconBg, color: card.iconFg }}
-              >
+    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {cards.map((card) => (
+        <article
+          key={card.label}
+          className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="body-font text-xs font-medium text-zinc-500">
+                {card.label}
+              </p>
+              <p className="atlas-font mt-2 text-3xl font-black tracking-tight text-[#1A1020]">
+                {isLoading ? "—" : card.value}
+              </p>
+              <p className="body-font mt-1 text-xs text-zinc-400">
+                {isLoading ? "Loading current data…" : card.note}
+              </p>
+            </div>
+            <div
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.iconStyle}`}
+            >
                 <card.icon size={18} strokeWidth={2.1} />
-              </div>
             </div>
           </div>
-        ))}
-      </div>
+        </article>
+      ))}
     </section>
   );
 }

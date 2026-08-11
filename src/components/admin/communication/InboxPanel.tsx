@@ -30,22 +30,34 @@ import {
   Trophy,
   Atom,
   Compass,
+  Paperclip,
+  Image as ImageIcon,
+  File as FileIcon,
+  Reply,
+  Trash2,
+  Loader2,
+  ImageOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   type Conversation,
   type ChatMessage,
   type ChatParticipant,
+  type Attachment,
   getConversations,
   getMessages,
   startConversation,
   sendMessageRest,
+  uploadAttachment,
+  deleteMessage,
   markRead,
   getContacts,
   createSectionGroup,
   conversationName,
   conversationAvatar,
   conversationSubtitle,
+  formatFileSize,
+  quotePreviewText,
 } from "@/lib/chat";
 import { getSections, type Section } from "@/lib/academics-config";
 
@@ -147,20 +159,102 @@ function Bubble({
   isMe,
   isFirst,
   isLast,
+  canReply,
+  canDelete,
+  onReply,
+  onDelete,
+  onImageClick,
 }: {
   msg: ChatMessage;
   isMe: boolean;
   isFirst: boolean; // first in a consecutive run from same sender
   isLast: boolean;  // last in a consecutive run from same sender
+  canReply: boolean;
+  canDelete: boolean;
+  onReply: (msg: ChatMessage) => void;
+  onDelete: (msg: ChatMessage) => void;
+  onImageClick: (url: string) => void;
 }) {
+  const attachment = msg.metadata;
+  const isImage = msg.type === "IMAGE" && !!attachment?.fileUrl;
+  const isFileAttachment = !isImage && !!attachment?.fileUrl;
+  // Optimistic attachment messages start out pointing at a local blob: URL
+  // (not yet a real https:// upload) — while that's true, render a "sending" preview.
+  const isPendingUpload = msg.id.startsWith("temp-") && !!attachment && !/^https?:\/\//.test(attachment.fileUrl);
+
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [imageLoadFailed, setImageLoadFailed] = useState(false);
+
+  const replyQuote = msg.replyTo && (
+    <div className={cn("flex gap-1.5 rounded-lg overflow-hidden mb-1.5", isMe ? "bg-white/15" : "bg-zinc-100")}>
+      <div className={cn("w-0.75 shrink-0", isMe ? "bg-white" : "bg-[#2F5FA1]")} />
+      <div className="py-1 pr-2 min-w-0">
+        <p className={cn("text-[11px] font-semibold truncate", isMe ? "text-white" : "text-[#2F5FA1]")}>
+          {msg.replyTo.sender?.name ?? "Message"}
+        </p>
+        <p className={cn("text-[11px] truncate", isMe ? "text-white/75" : "text-zinc-500")}>
+          {quotePreviewText(msg.replyTo)}
+        </p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className={cn("flex gap-2 items-start", isMe ? "flex-row-reverse" : "flex-row", !isLast && "mb-0.5")}>
+    <div className={cn("group flex gap-2 items-start", isMe ? "flex-row-reverse" : "flex-row", !isLast && "mb-0.5")}>
       {/* Avatar: shown only on first bubble of a run, spacer otherwise */}
       {!isMe && (
         isFirst
           ? <Avatar src={msg.sender.avatar} name={msg.sender.name} size={6} />
           : <div className="w-6 shrink-0" />
       )}
+
+      {/* Hover actions — reply / delete (no swipe/long-press on desktop) */}
+      <div
+        onMouseLeave={() => setConfirmingDelete(false)}
+        className={cn(
+          "flex items-center gap-0.5 self-center opacity-0 group-hover:opacity-100 transition-opacity",
+          isMe ? "flex-row-reverse" : "flex-row",
+        )}
+      >
+        {canReply && !confirmingDelete && (
+          <button
+            onClick={() => onReply(msg)}
+            title="Reply"
+            className="h-6 w-6 rounded-full hover:bg-zinc-200/70 flex items-center justify-center text-zinc-400 hover:text-zinc-600 transition-colors"
+          >
+            <Reply size={13} />
+          </button>
+        )}
+        {canDelete && (
+          confirmingDelete ? (
+            <>
+              <button
+                onClick={() => onDelete(msg)}
+                title="Confirm delete"
+                className="h-6 w-6 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-white transition-colors"
+              >
+                <Check size={13} />
+              </button>
+              <button
+                onClick={() => setConfirmingDelete(false)}
+                title="Cancel"
+                className="h-6 w-6 rounded-full hover:bg-zinc-200/70 flex items-center justify-center text-zinc-400 hover:text-zinc-600 transition-colors"
+              >
+                <X size={13} />
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setConfirmingDelete(true)}
+              title="Delete"
+              className="h-6 w-6 rounded-full hover:bg-red-50 flex items-center justify-center text-zinc-400 hover:text-red-500 transition-colors"
+            >
+              <Trash2 size={13} />
+            </button>
+          )
+        )}
+      </div>
+
       <div className={cn("max-w-[72%] flex flex-col", isMe ? "items-end" : "items-start")}>
         {isFirst && !isMe && (
           <span className="body-font text-[10px] font-semibold text-zinc-500 mb-0.5 ml-1">
@@ -169,24 +263,113 @@ function Bubble({
         )}
         <div
           className={cn(
-            "px-3.5 py-2 body-font text-sm leading-relaxed",
+            "body-font text-sm leading-relaxed shadow-sm transition-all duration-300 animate-in fade-in slide-in-from-bottom-2",
+            isImage ? "overflow-hidden" : "px-3.5 py-2",
             isMe
-              ? "bg-[#2F5FA1] text-white"
-              : "bg-white text-zinc-800 border border-zinc-100 shadow-sm",
+              ? "bg-gradient-to-br from-[#2F5FA1] to-[#1C427B] text-white shadow-[#2F5FA1]/20"
+              : "backdrop-blur-md bg-white/90 text-zinc-800 border border-white/50",
             isMe
               ? `rounded-l-2xl ${isFirst ? "rounded-tr-sm" : "rounded-tr-md"} ${isLast ? "rounded-br-2xl" : "rounded-br-md"}`
               : `rounded-r-2xl ${isFirst ? "rounded-tl-sm" : "rounded-tl-md"} ${isLast ? "rounded-bl-2xl" : "rounded-bl-md"}`,
           )}
         >
-          {msg.content}
+          {isImage && imageLoadFailed ? (
+            <>
+              <div className="w-60 py-5 px-4 flex flex-col items-center justify-center">
+                <ImageOff size={22} className={isMe ? "text-white/80" : "text-zinc-400"} />
+                <p className={cn("mt-1.5 text-[12px] font-medium text-center", isMe ? "text-white" : "text-zinc-700")}>
+                  Photo failed to load
+                </p>
+                {!isMe && (
+                  <p className="mt-0.5 text-[11px] text-center text-zinc-400">
+                    Ask {msg.sender.name} to send it again
+                  </p>
+                )}
+              </div>
+              {isLast && (
+                <div className={cn("flex items-center gap-1 px-3.5 pb-2", isMe ? "flex-row-reverse" : "flex-row")}>
+                  <span className={cn("body-font text-[9px]", isMe ? "text-white/70" : "text-zinc-400")}>
+                    {msgTime(msg.createdAt)}
+                  </span>
+                  {isMe && (
+                    msg.isRead
+                      ? <CheckCheck size={10} className="text-[#93C5FD]" />
+                      : <Check size={10} className="text-white/70" />
+                  )}
+                </div>
+              )}
+            </>
+          ) : isImage ? (
+            <button
+              type="button"
+              onClick={() => !isPendingUpload && attachment && onImageClick(attachment.fileUrl)}
+              className="relative block"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={attachment!.fileUrl}
+                alt={attachment!.fileName || "Photo"}
+                className="max-w-60 max-h-60 object-cover block"
+                onError={() => setImageLoadFailed(true)}
+              />
+              {isPendingUpload ? (
+                <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                  <Loader2 size={18} className="text-white animate-spin" />
+                </div>
+              ) : (
+                <div className="absolute right-1.5 bottom-1.5 flex items-center gap-1 bg-black/45 rounded-full px-1.5 py-0.5">
+                  <span className="text-[9px] text-white">{msgTime(msg.createdAt)}</span>
+                  {isMe && (
+                    msg.isRead
+                      ? <CheckCheck size={10} className="text-[#93C5FD]" />
+                      : <Check size={10} className="text-white" />
+                  )}
+                </div>
+              )}
+            </button>
+          ) : (
+            <>
+              {replyQuote}
+              {isFileAttachment ? (
+                <a
+                  href={isPendingUpload ? undefined : attachment!.fileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => isPendingUpload && e.preventDefault()}
+                  className="flex items-center gap-2"
+                >
+                  <div
+                    className={cn(
+                      "h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
+                      isMe ? "bg-white/15" : "bg-zinc-100",
+                    )}
+                  >
+                    {isPendingUpload
+                      ? <Loader2 size={15} className={cn("animate-spin", isMe ? "text-white" : "text-zinc-500")} />
+                      : <FileIcon size={15} className={isMe ? "text-white" : "text-zinc-500"} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold truncate max-w-40">
+                      {attachment?.fileName || "Document"}
+                    </p>
+                    <p className={cn("text-[11px]", isMe ? "text-white/70" : "text-zinc-500")}>
+                      {isPendingUpload ? "Uploading…" : formatFileSize(attachment?.fileSize)}
+                    </p>
+                  </div>
+                </a>
+              ) : (
+                msg.content
+              )}
+            </>
+          )}
         </div>
-        {/* Timestamp + read receipt: only on last bubble of a run */}
-        {isLast && (
+        {/* Timestamp + read receipt: only on last bubble of a run (image has its own overlay) */}
+        {isLast && !isImage && (
           <div className={cn("flex items-center gap-1 mt-0.5", isMe ? "flex-row-reverse" : "flex-row")}>
             <span className="body-font text-[9px] text-zinc-400">{msgTime(msg.createdAt)}</span>
             {isMe && (
               msg.isRead
-                ? <CheckCheck size={10} className="text-[#427AB5]" />
+                ? <CheckCheck size={10} className="text-[#2F5FA1]" />
                 : <Check size={10} className="text-zinc-400" />
             )}
           </div>
@@ -807,9 +990,10 @@ interface InboxPanelProps {
   meId: string;
   token: string | null;
   socketUrl: string;
+  meRole?: string;
 }
 
-export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) {
+export default function InboxPanel({ meId, token, socketUrl, meRole }: InboxPanelProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -825,13 +1009,24 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
   const [showNewConvo, setShowNewConvo] = useState(false);
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [filter, setFilter] = useState<"all" | "direct" | "groups">("all");
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const selectedConv = conversations.find((c) => c.id === selectedId) ?? null;
+  const canDeleteMessage = useCallback(
+    (msg: ChatMessage) =>
+      msg.senderId === meId ||
+      (selectedConv?.type !== "DIRECT" && meRole === "ADMIN"),
+    [meId, meRole, selectedConv],
+  );
 
   // ── Load conversations ────────────────────────────────────────────
   const loadConversations = useCallback(async () => {
@@ -876,6 +1071,21 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
     socket.on("new_message", (msg: ChatMessage) => {
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
+        // Replace the matching optimistic bubble (if this is our own echoed
+        // message) instead of leaving it to be removed separately — avoids
+        // a flash where the just-sent message briefly disappears.
+        const tempIdx = prev.findIndex((m) => {
+          if (!m.id.startsWith("temp-") || m.senderId !== msg.senderId) return false;
+          if (msg.type !== "TEXT") {
+            return !!m.metadata?.fileUrl && m.metadata.fileUrl === msg.metadata?.fileUrl;
+          }
+          return m.content === msg.content;
+        });
+        if (tempIdx !== -1) {
+          const next = [...prev];
+          next[tempIdx] = msg;
+          return next;
+        }
         return [...prev, msg];
       });
       // Update conversation last message
@@ -943,6 +1153,10 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
       }
     });
 
+    socket.on("message_deleted", ({ messageId }: { conversationId: string; messageId: string }) => {
+      setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    });
+
     return () => {
       socket.disconnect();
       socketRef.current = null;
@@ -994,10 +1208,21 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
   async function sendMsg() {
     if (!draft.trim() || !selectedId || sending) return;
     const content = draft.trim();
+    const replyToId = replyingTo?.id;
+    const replyToSnippet = replyingTo
+      ? {
+          id: replyingTo.id,
+          content: replyingTo.content,
+          type: replyingTo.type,
+          sender: { id: replyingTo.senderId, name: replyingTo.sender?.name ?? "" },
+        }
+      : null;
     setDraft("");
+    setReplyingTo(null);
     setSending(true);
 
-    // Optimistic
+    // Optimistic — stays until `new_message` echoes it back (see the
+    // dedup-by-content match above), so it never flashes away and returns.
     const tempId = `temp-${Date.now()}`;
     const optimistic: ChatMessage = {
       id: tempId,
@@ -1007,6 +1232,8 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
       type: "TEXT",
       createdAt: new Date().toISOString(),
       sender: { id: meId, name: "You", avatar: null },
+      replyToId,
+      replyTo: replyToSnippet,
     };
     setMessages((prev) => [...prev, optimistic]);
 
@@ -1015,17 +1242,102 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
         socketRef.current.emit("send_message", {
           conversationId: selectedId,
           content,
+          replyToId,
         });
-        // Remove optimistic once server echo arrives via new_message
-        setMessages((prev) => prev.filter((m) => m.id !== tempId));
       } else {
-        const sent = await sendMessageRest(selectedId, content);
-        setMessages((prev) => [...prev.filter((m) => m.id !== tempId), sent]);
+        const sent = await sendMessageRest(selectedId, content, "TEXT", undefined, replyToId);
+        setMessages((prev) => prev.map((m) => (m.id === tempId ? sent : m)));
       }
     } catch {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
     } finally {
       setSending(false);
+    }
+  }
+
+  // ── Send attachment ───────────────────────────────────────────────
+  async function sendAttachment(file: File, guessedType: "IMAGE" | "FILE") {
+    if (!selectedId) return;
+    setUploadError(null);
+
+    const replyToId = replyingTo?.id;
+    const replyToSnippet = replyingTo
+      ? {
+          id: replyingTo.id,
+          content: replyingTo.content,
+          type: replyingTo.type,
+          sender: { id: replyingTo.senderId, name: replyingTo.sender?.name ?? "" },
+        }
+      : null;
+    setReplyingTo(null);
+
+    // Show the picked file immediately via a local blob URL so the bubble
+    // reads as "sending" (WhatsApp-style), before the upload completes.
+    const localUrl = URL.createObjectURL(file);
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversationId: selectedId,
+      senderId: meId,
+      content: "",
+      type: guessedType,
+      createdAt: new Date().toISOString(),
+      sender: { id: meId, name: "You", avatar: null },
+      metadata: { fileUrl: localUrl, fileName: file.name, fileSize: file.size, mimeType: file.type, type: guessedType },
+      replyToId,
+      replyTo: replyToSnippet,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+
+    try {
+      const attachment: Attachment = await uploadAttachment(selectedId, file);
+      URL.revokeObjectURL(localUrl);
+
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, type: attachment.type, metadata: attachment } : m)),
+      );
+
+      if (socketRef.current?.connected) {
+        socketRef.current.emit("send_message", {
+          conversationId: selectedId,
+          content: "",
+          type: attachment.type,
+          attachment,
+          replyToId,
+        });
+      } else {
+        const sent = await sendMessageRest(selectedId, "", attachment.type, attachment, replyToId);
+        setMessages((prev) => prev.map((m) => (m.id === tempId ? sent : m)));
+      }
+    } catch (err) {
+      URL.revokeObjectURL(localUrl);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setUploadError(err instanceof Error ? err.message : "Could not send the attachment.");
+    }
+  }
+
+  function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>, guessedType: "IMAGE" | "FILE") {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) sendAttachment(file, guessedType);
+  }
+
+  function handleReply(msg: ChatMessage) {
+    setReplyingTo(msg);
+    inputRef.current?.focus();
+  }
+
+  async function handleDeleteMessage(msg: ChatMessage) {
+    if (!selectedId) return;
+    if (socketRef.current?.connected) {
+      socketRef.current.emit("delete_message", { conversationId: selectedId, messageId: msg.id });
+    } else {
+      try {
+        await deleteMessage(selectedId, msg.id);
+        setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : "Could not delete the message.");
+      }
     }
   }
 
@@ -1172,14 +1484,14 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowNewConvo(true)}
-                    className="body-font text-xs font-semibold text-[#427AB5] hover:underline"
+                    className="body-font text-xs font-semibold text-[#2F5FA1] hover:underline"
                   >
                     Message someone
                   </button>
                   <span className="text-zinc-300 text-xs">·</span>
                   <button
                     onClick={() => setShowNewGroup(true)}
-                    className="body-font text-xs font-semibold text-[#427AB5] hover:underline"
+                    className="body-font text-xs font-semibold text-[#2F5FA1] hover:underline"
                   >
                     Create group
                   </button>
@@ -1324,6 +1636,11 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
                             isMe={msg.senderId === meId}
                             isFirst={isFirst}
                             isLast={isLast}
+                            canReply={!selectedConv.isReadOnly}
+                            canDelete={canDeleteMessage(msg)}
+                            onReply={handleReply}
+                            onDelete={handleDeleteMessage}
+                            onImageClick={setLightboxUrl}
                           />
                         );
                       })}
@@ -1346,26 +1663,86 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
               </p>
             </div>
           ) : (
-            <div className="bg-white border-t border-zinc-100 p-3 flex gap-2 shrink-0">
-              <input
-                ref={inputRef}
-                value={draft}
-                onChange={handleDraftChange}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  selectedConv.type === "DIRECT"
-                    ? `Message ${conversationName(selectedConv, meId)}…`
-                    : `Message ${selectedConv.name}…`
-                }
-                className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 body-font text-sm outline-none text-zinc-700 placeholder-zinc-400 focus:border-zinc-300"
-              />
-              <button
-                onClick={sendMsg}
-                disabled={!draft.trim() || sending}
-                className="shrink-0 h-10 w-10 rounded-xl bg-[#2F5FA1] text-white flex items-center justify-center hover:bg-zinc-800 transition-colors disabled:opacity-40"
-              >
-                <Send size={14} />
-              </button>
+            <div className="bg-white/80 backdrop-blur-xl border-t border-zinc-100 shrink-0">
+              {uploadError && (
+                <div className="px-4 pt-2 flex items-center justify-between">
+                  <p className="body-font text-[11px] text-red-500">{uploadError}</p>
+                  <button onClick={() => setUploadError(null)} className="text-zinc-400 hover:text-zinc-600">
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
+
+              {replyingTo && (
+                <div className="px-4 pt-2 flex items-center gap-2">
+                  <div className="flex-1 flex gap-2 rounded-lg bg-zinc-50 border border-zinc-100 px-2.5 py-1.5 min-w-0">
+                    <div className="w-0.75 shrink-0 rounded-full bg-[#2F5FA1]" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-[#2F5FA1] truncate">
+                        {replyingTo.senderId === meId ? "You" : replyingTo.sender.name}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 truncate">{quotePreviewText(replyingTo)}</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setReplyingTo(null)}
+                    className="h-6 w-6 rounded-full hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-zinc-600 shrink-0"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
+              <div className="p-3 flex gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => handleFileSelected(e, "FILE")}
+                />
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleFileSelected(e, "IMAGE")}
+                />
+                <div className="flex gap-1 shrink-0">
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-10 w-10 rounded-full hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-[#2F5FA1] transition-colors"
+                    title="Attach file"
+                  >
+                    <Paperclip size={18} />
+                  </button>
+                  <button
+                    onClick={() => imageInputRef.current?.click()}
+                    className="h-10 w-10 rounded-full hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-[#2F5FA1] transition-colors"
+                    title="Attach photo"
+                  >
+                    <ImageIcon size={18} />
+                  </button>
+                </div>
+                <input
+                  ref={inputRef}
+                  value={draft}
+                  onChange={handleDraftChange}
+                  onKeyDown={handleKeyDown}
+                  placeholder={
+                    selectedConv.type === "DIRECT"
+                      ? `Message ${conversationName(selectedConv, meId)}…`
+                      : `Message ${selectedConv.name}…`
+                  }
+                  className="flex-1 rounded-full border border-zinc-200 bg-zinc-50/50 px-4 py-2.5 body-font text-sm outline-none text-zinc-700 placeholder-zinc-400 focus:border-[#2F5FA1]/30 focus:ring-4 focus:ring-[#2F5FA1]/10 transition-all"
+                />
+                <button
+                  onClick={sendMsg}
+                  disabled={!draft.trim() || sending}
+                  className="shrink-0 h-10 w-10 rounded-full bg-[#2F5FA1] text-white flex items-center justify-center hover:bg-zinc-800 transition-colors disabled:opacity-40"
+                >
+                  <Send size={16} className="-ml-0.5" />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1398,6 +1775,28 @@ export default function InboxPanel({ meId, token, socketUrl }: InboxPanelProps) 
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── Image lightbox ── */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <button
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <X size={20} />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxUrl}
+            alt="Attachment preview"
+            className="max-w-[90vw] max-h-[85vh] object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>

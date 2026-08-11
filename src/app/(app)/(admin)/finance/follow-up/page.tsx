@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, CheckCheck, CheckCircle2, Clock3, X, Send } from "lucide-react";
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
+import type { PaymentPromise } from "@/lib/finance";
+import { usePendingPromises, useExpiringSoonPromises, useReviewPromise } from "@/hooks/useFinance";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,28 +31,6 @@ type PromiseToPay = {
   reminderSent: boolean;
 };
 
-type ApiPromise = {
-  id: string;
-  invoiceId?: string;
-  promisedDate?: string;
-  note?: string;
-  status?: string;
-  approvalNote?: string;
-  invoice?: {
-    id?: string;
-    title?: string;
-    amount?: number | string;
-    amountPaid?: number | string;
-    student?: {
-      firstName?: string;
-      lastName?: string;
-      grade?: { name?: string; code?: string };
-      section?: { name?: string };
-    };
-  };
-};
-
-
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function fmtAmt(n: number, cur = "RWF") {
@@ -71,7 +50,7 @@ function toNum(v: unknown): number {
   return 0;
 }
 
-function apiPromiseToPromise(p: ApiPromise): PromiseToPay {
+function apiPromiseToPromise(p: PaymentPromise): PromiseToPay {
   const inv = p.invoice;
   const student = inv?.student;
   const amount = toNum(inv?.amount);
@@ -125,28 +104,21 @@ function PromiseStatusBadge({ status }: { status: PromiseStatus }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FinanceFollowUpPage() {
-  const [graceRequests, setGraceRequests] = useState<PromiseToPay[]>([]);
-  const [expiringSoon, setExpiringSoon] = useState<PromiseToPay[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const pendingQuery = usePendingPromises();
+  const expiringQuery = useExpiringSoonPromises();
+  const reviewMutation = useReviewPromise();
+  const isLoading = pendingQuery.isLoading || expiringQuery.isLoading;
+  const [reminderSentIds, setReminderSentIds] = useState<Set<string>>(new Set());
+  const graceRequests = (pendingQuery.data ?? []).map((p) => ({
+    ...apiPromiseToPromise(p),
+    reminderSent: reminderSentIds.has(p.id),
+  }));
+  const expiringSoon = (expiringQuery.data ?? []).map((p) => ({
+    ...apiPromiseToPromise(p),
+    reminderSent: reminderSentIds.has(p.id),
+  }));
   const [actionError, setActionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"requests" | "expiring" | "paid">("requests");
-
-  const loadData = () => {
-    setIsLoading(true);
-    Promise.all([
-      api.get<ApiPromise[]>("/finance/promises/pending")
-        .then((res) => Array.isArray(res.data) ? res.data : [])
-        .catch(() => [] as ApiPromise[]),
-      api.get<ApiPromise[]>("/finance/promises/expiring-soon")
-        .then((res) => Array.isArray(res.data) ? res.data : [])
-        .catch(() => [] as ApiPromise[]),
-    ]).then(([reqs, expiring]) => {
-      setGraceRequests(reqs.map(apiPromiseToPromise));
-      setExpiringSoon(expiring.map(apiPromiseToPromise));
-    }).finally(() => setIsLoading(false));
-  };
-
-  useEffect(() => { loadData(); }, []);
 
   const activeRequests = graceRequests.filter((p) => p.status === "ACTIVE");
   const approvedRequests = graceRequests.filter((p) => p.status === "APPROVED");
@@ -158,8 +130,7 @@ export default function FinanceFollowUpPage() {
   async function approvePromise(id: string, note?: string) {
     setActionError(null);
     try {
-      await api.post(`/finance/promises/${id}/review`, { approved: true, approvalNote: note });
-      loadData();
+      await reviewMutation.mutateAsync({ id, approved: true, approvalNote: note });
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to approve grace request.");
     }
@@ -168,15 +139,14 @@ export default function FinanceFollowUpPage() {
   async function refusePromise(id: string, note?: string) {
     setActionError(null);
     try {
-      await api.post(`/finance/promises/${id}/review`, { approved: false, approvalNote: note });
-      loadData();
+      await reviewMutation.mutateAsync({ id, approved: false, approvalNote: note });
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to refuse grace request.");
     }
   }
 
   async function sendReminder(id: string) {
-    setGraceRequests(prev => prev.map(p => p.id === id ? { ...p, reminderSent: true } : p));
+    setReminderSentIds((prev) => new Set([...prev, id]));
   }
 
   const getCurrentList = () => {

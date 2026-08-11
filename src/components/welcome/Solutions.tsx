@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, CheckCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import IPhoneFrame from "./IPhoneFrame";
 
 /* ── Data ────────────────────────────────────────────────── */
 
@@ -26,7 +27,7 @@ const eventLog = [
 const stats = [
   { value: "99.95%", label: "Uptime" },
   { value: "<5s", label: "Latency" },
-  { value: "SMS", label: "Fall back" },
+  { value: "Push", label: "Notifications" },
 ];
 
 const plans = [
@@ -85,9 +86,9 @@ export default function Solutions() {
                     Talk Like Family
                   </h3>
                   <p className="body-font mt-3 text-[14px] leading-[1.7] text-[#9EB2C9]">
-                    Enable emoji reactions, voice notes, rich media, and direct
-                    teacher–parent threads. Support for push notifications
-                    and SMS is included.
+                    Direct teacher–parent threads, class-wide groups, and rich
+                    media sharing — with instant push notifications and
+                    read receipts, so nothing gets missed.
                   </p>
                 </div>
                 <a
@@ -99,35 +100,17 @@ export default function Solutions() {
                 </a>
               </div>
 
-              {/* Chat UI */}
-              <div className="flex min-h-55 flex-col justify-end gap-3 bg-[#0B1220] p-5 lg:min-h-0">
-                {/* Typing indicator */}
-                <div className="flex items-end gap-2">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E3250] text-[10px] font-semibold text-[#7BB4F0]">
-                    P
-                  </div>
-                  <div className="rounded-2xl rounded-bl-sm bg-[#172336] px-3.5 py-2.5">
-                    <p className="body-font text-[12.5px] leading-normal text-[#C8D8EA]">
-                      Hi Ms. Ngo, has Amara's report card been released yet?
-                    </p>
-                  </div>
-                </div>
+              {/* Phone showcase */}
+              <div className="relative flex min-h-72 items-center justify-center overflow-hidden bg-[#0B1220] p-6 lg:min-h-0">
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(37,99,235,0.18),transparent_65%)]" />
 
-                {/* Teacher reply */}
-                <div className="flex items-end justify-end gap-2">
-                  <div className="max-w-[78%] rounded-2xl rounded-br-sm bg-[#2563EB] px-3.5 py-2.5">
-                    <p className="body-font text-[12.5px] leading-normal text-white">
-                      Yes! It's on Atlas now — she did brilliantly this term 🎉
-                    </p>
-                  </div>
-                </div>
-
-                {/* Status */}
-                <div className="flex items-center justify-end gap-1.5">
-                  <CheckCheck size={12} className="text-[#3B82F6]" />
-                  <span className="body-font text-[10px] text-[#3B5470]">
-                    Read · 10:42 AM
-                  </span>
+                {/* Primary phone — messaging */}
+                <div className="relative z-10 w-[55%] drop-shadow-2xl sm:w-[48%]">
+                  <IPhoneFrame
+                    src="/assets/messaging.jpeg"
+                    alt="Atlas messaging inbox with class groups and direct messages"
+                    priority
+                  />
                 </div>
               </div>
             </div>
@@ -166,7 +149,7 @@ export default function Solutions() {
             </h3>
             <p className="body-font mt-2 text-[14px] leading-[1.7] text-[#9EB2C9]">
               Build mission-critical school workflows with the confidence of
-              low latency, high throughput, and SMS fallback.
+              low latency, high throughput, and reliable push delivery.
             </p>
 
             <div className="mt-6 grid grid-cols-3 gap-4 border-t border-white/[0.08] pt-6">

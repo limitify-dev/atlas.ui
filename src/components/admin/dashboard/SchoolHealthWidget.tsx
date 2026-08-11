@@ -1,86 +1,93 @@
-import SketchCard from "@/components/admin/common/SketchCard";
+import { Activity, BookOpenCheck, ShieldAlert } from "lucide-react";
 import type { DashboardStatsProps } from "./DashboardSketch";
 
 export default function SchoolHealthWidget({ stats, isLoading }: DashboardStatsProps) {
-  const schoolHealth = [
-    {
-      label: "Attendance (Today)",
-      value: stats?.attendanceRate ?? "0%",
-      trend: stats?.attendanceChange ?? null,
-      color: "#406AAF",
-    },
-    {
-      label: "Present Today",
-      value: `${stats?.todayPresent ?? 0}/${stats?.todayTotal ?? 0}`,
-      trend: null,
-      color: "#2E8C6A",
-    },
-    {
-      label: "Active Classes",
-      value: String(stats?.activeClasses ?? 0),
-      trend: null,
-      color: "#427AB5",
-    },
-    {
-      label: "Open Incidents",
-      value: String(stats?.activeIncidents ?? 0),
-      trend: null,
-      color: "#B45309",
-    },
-  ];
-
-  const week = stats?.weeklyChartData ?? [];
+  const attendanceRate = Number.parseFloat(stats?.attendanceRate ?? "0") || 0;
+  const schoolDays = (stats?.weeklyChartData ?? [])
+    .filter((day) => {
+      const weekday = new Date(`${day.date}T00:00:00`).getDay();
+      return weekday !== 0 && weekday !== 6;
+    })
+    .slice(-5);
+  const hasWeeklyAttendance = schoolDays.some((day) => day.total > 0);
 
   return (
-    <SketchCard title="School Health" className="rounded-2xl bg-[#F8FAFD] p-4 shadow-none">
-      <div className="grid gap-2 sm:grid-cols-2">
-        {schoolHealth.map((item) => (
-          <div key={item.label} className="rounded-xl bg-white/85 p-3">
-            <p className="body-font text-xs text-zinc-500">{item.label}</p>
-            <div className="mt-1.5 flex items-end justify-between">
-              <p className="atlas-font text-2xl font-black tracking-tight text-[#1A1020]">
-                {isLoading ? "—" : item.value}
-              </p>
-              {item.trend ? (
-                <span className="body-font text-xs font-semibold" style={{ color: item.color }}>
-                  {item.trend}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ))}
+    <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="atlas-font mt-1 text-lg font-black text-[#1A1020]">
+            Attendance overview
+          </h2>
+          <p className="body-font mt-1 text-xs text-zinc-500">
+            Daily coverage and submitted registers this week.
+          </p>
+        </div>
+        <span className="body-font rounded-full bg-[#EEF4FC] px-2.5 py-1 text-xs font-semibold text-[#406AAF]">
+          {isLoading ? "Loading…" : `${stats?.attendanceChange ?? "0%"} vs yesterday`}
+        </span>
       </div>
 
-      <div className="mt-4 border-t border-zinc-200/80 pt-4">
-        <p className="body-font text-xs font-semibold text-zinc-600">Attendance This Week</p>
-        {isLoading ? (
-          <p className="body-font mt-3 text-xs text-zinc-400">Loading…</p>
-        ) : week.length === 0 ? (
-          <p className="body-font mt-3 text-xs text-zinc-400">No attendance recorded this week yet.</p>
-        ) : (
-          <div className="mt-3 space-y-2.5">
-            {week.map((d) => (
-              <div key={d.date}>
-                <div className="mb-1 flex items-center justify-between body-font text-xs">
-                  <span className="text-zinc-500">{d.day}</span>
-                  <span className="font-semibold text-[#1A1020]">
-                    {d.rate}%
-                    <span className="ml-1 font-normal text-zinc-400">
-                      ({d.present}/{d.total})
-                    </span>
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-white">
-                  <div
-                    className="h-2 rounded-full bg-[#406AAF]"
-                    style={{ width: `${Math.min(Math.max(d.rate, 0), 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+      <div className="mt-5">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="body-font text-xs font-semibold text-zinc-600">
+              Weekday register rate
+            </p>
+            <p className="body-font text-[11px] text-zinc-400">
+              Present / marked
+            </p>
           </div>
-        )}
+          {isLoading ? (
+            <div className="mt-4 h-28 animate-pulse rounded-xl bg-zinc-100" />
+          ) : hasWeeklyAttendance ? (
+            <div className="mt-3 flex h-32 items-end gap-3">
+              {schoolDays.map((day) => (
+                <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+                  <p className="body-font mb-1 text-center text-[11px] font-semibold text-zinc-600">
+                    {day.rate}%
+                  </p>
+                  <div className="flex h-24 items-end overflow-hidden rounded-lg bg-[#F2F5F9]">
+                    <div
+                      className="w-full rounded-lg bg-[#406AAF]"
+                      style={{ height: `${Math.max(day.rate, day.total > 0 ? 6 : 0)}%` }}
+                    />
+                  </div>
+                  <p className="body-font mt-1.5 text-center text-[11px] text-zinc-400">
+                    {day.day}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 flex h-32 items-center justify-center rounded-xl border border-dashed border-zinc-200 bg-[#FAFBFD] px-4 text-center">
+              <p className="body-font text-xs text-zinc-400">
+                No registers have been submitted this week.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
-    </SketchCard>
+
+      <div className="mt-4 grid gap-2 border-t border-zinc-100 pt-4 sm:grid-cols-2">
+        <div className="flex items-center gap-3 rounded-xl bg-[#F7F9FC] px-3 py-2.5">
+          <BookOpenCheck size={17} className="text-[#406AAF]" />
+          <div>
+            <p className="body-font text-[11px] text-zinc-400">Active classes</p>
+            <p className="atlas-font text-base font-black text-[#1A1020]">
+              {isLoading ? "—" : stats?.activeClasses ?? 0}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl bg-[#F7F9FC] px-3 py-2.5">
+          <ShieldAlert size={17} className="text-amber-600" />
+          <div>
+            <p className="body-font text-[11px] text-zinc-400">Open incidents</p>
+            <p className="atlas-font text-base font-black text-[#1A1020]">
+              {isLoading ? "—" : stats?.activeIncidents ?? 0}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

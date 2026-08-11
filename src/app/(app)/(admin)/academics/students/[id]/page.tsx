@@ -4,22 +4,23 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import StudentBioSketch from '@/components/admin/students/StudentBioSketch';
-import StudentsSectionSketch from '@/components/admin/students/StudentsSectionSketch';
+import StudentOverviewSimple, {
+  type StudentProfile,
+} from '@/components/admin/students/StudentOverviewSimple';
 
 export default function AcademicsStudentDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [student, setStudent] = useState<any>(null);
+  const [student, setStudent] = useState<StudentProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     params.then(({ id }) => {
       api
-        .get<any>(`/students/${id}`)
+        .get<StudentProfile>(`/students/${id}`)
         .then((res) => setStudent(res.data))
         .catch(() => setError('Failed to load student.'))
         .finally(() => setIsLoading(false));
@@ -57,14 +58,7 @@ export default function AcademicsStudentDetailPage({
         <ChevronLeft size={15} /> Back to Students
       </Link>
 
-      <div className="grid gap-4 xl:items-start xl:grid-cols-[330px_minmax(0,1fr)]">
-        <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
-          <StudentBioSketch student={student} onUpdated={setStudent} />
-        </aside>
-        <section className="min-w-0">
-          <StudentsSectionSketch student={student} />
-        </section>
-      </div>
+      <StudentOverviewSimple student={student} />
     </div>
   );
 }

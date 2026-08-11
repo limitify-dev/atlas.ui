@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UserCheck, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { UserCheck, Clock, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import { api } from "@/lib/api";
 
 interface Approval {
@@ -65,15 +65,17 @@ type Filter = (typeof FILTERS)[number];
 export default function StudioApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState<Filter>("PENDING");
   const [actionId, setActionId] = useState<string | null>(null);
 
   const load = () => {
     setIsLoading(true);
+    setLoadError(false);
     api
       .get<Approval[]>("/studio/approvals")
       .then((r) => setApprovals(Array.isArray(r.data) ? r.data : []))
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setIsLoading(false));
   };
 
@@ -105,14 +107,14 @@ export default function StudioApprovalsPage() {
       await api.patch(`/studio/approvals/${id}`, { status, notes });
       load();
     } catch {
-      // silently handle
+      alert("Failed to update this approval. Please try again.");
     } finally {
       setActionId(null);
     }
   }
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="max-w-4xl mx-auto space-y-5">
       <div>
         <h1 className="atlas-font text-xl font-black text-[#1A1020] tracking-tight">
           Account Approvals
@@ -157,6 +159,13 @@ export default function StudioApprovalsPage() {
           <p className="py-10 text-center body-font text-sm text-zinc-400">
             Loading…
           </p>
+        ) : loadError ? (
+          <div className="py-14 text-center">
+            <AlertTriangle size={28} className="mx-auto text-rose-200 mb-3" />
+            <p className="body-font text-sm text-rose-500">
+              Couldn't load approvals. Try refreshing.
+            </p>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center">
             <UserCheck size={28} className="mx-auto text-zinc-200 mb-3" />

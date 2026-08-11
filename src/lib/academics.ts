@@ -27,10 +27,13 @@ export interface ConductStats {
 }
 
 export interface StudentStats {
-  totalStudents: number;
+  totalEnrolled: number;
   activeStudents: number;
+  newAdmissionsThisMonth: number;
+  pendingReviews: number;
   inactiveStudents: number;
-  newThisMonth: number;
+  suspendedStudents: number;
+  newAdmissionsThisWeek: number;
 }
 
 export interface CardStats {
