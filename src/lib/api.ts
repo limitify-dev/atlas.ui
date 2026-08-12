@@ -17,8 +17,8 @@
 
 const API_BASE =
   typeof window === 'undefined'
-    ? (process.env.API_URL ?? 'http://localhost:6674')  // server → direct
-    : '/api/atlas';                                      // browser → proxied
+    ? (process.env.API_URL ?? 'http://localhost:6674') // server → direct
+    : '/api/atlas'; // browser → proxied
 
 /* ─── Types ──────────────────────────────────────────────────── */
 
@@ -39,6 +39,13 @@ export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
   token?: string;
   /** Query params appended to the URL */
   params?: Record<string, string | number | boolean | undefined | null>;
+  /**
+   * Bypass the api.ts in-memory result cache (used by React Query hooks that
+   * own their own cache). Unlike `cache: 'no-store'`, this does NOT change the
+   * Fetch cache mode, so the browser's HTTP cache + backend ETag/304
+   * revalidation still apply.
+   */
+  skipClientCache?: boolean;
 }
 
 export class ApiError extends Error {
@@ -58,9 +65,10 @@ function buildUrl(path: string, params?: ApiFetchOptions['params']): string {
   // API_BASE is an absolute URL on the server ("http://localhost:6674")
   // and a relative path prefix on the browser ("/api/atlas").
   // We always concatenate so the prefix is never stripped by URL resolution.
-  const full = typeof window !== 'undefined'
-    ? new URL(`${API_BASE}${path}`, window.location.origin)
-    : new URL(`${API_BASE}${path}`);
+  const full =
+    typeof window !== 'undefined'
+      ? new URL(`${API_BASE}${path}`, window.location.origin)
+      : new URL(`${API_BASE}${path}`);
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null) full.searchParams.set(k, String(v));
@@ -77,6 +85,63 @@ let _cachedToken: string | null = null;
 let _tokenCachedAt = 0;
 const TOKEN_CACHE_MS = 12 * 60 * 1000; // 12 minutes
 
+// A lightweight cache for legacy client components that call `api.get`
+// directly instead of going through React Query. Besides retaining results
+// across remounts, the in-flight map collapses identical requests fired by
+// sibling components into a single network call.
+const GET_CACHE_MS = 2 * 60 * 1000;
+const _getCache = new Map<
+  string,
+  { expiresAt: number; value: ApiResponse<unknown> }
+>();
+const _getInFlight = new Map<string, Promise<ApiResponse<unknown>>>();
+
+function getCacheKey(path: string, params?: ApiFetchOptions['params']): string {
+  const entries = Object.entries(params ?? {})
+    .filter(([, value]) => value !== undefined && value !== null)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `${path}?${new URLSearchParams(
+    entries.map(([key, value]) => [key, String(value)]),
+  ).toString()}`;
+}
+
+/**
+ * Reduce a mutated path to its top-level resource namespace so a mutation
+ * only invalidates GETs for the resource it actually touched.
+ *   `/students/123/parents` → `/students`
+ *   `/academics/assignments` → `/academics`
+ * Over-invalidating within a namespace (refreshing every `/students*` list on
+ * any student write) is intentional: it errs toward freshness, never toward
+ * serving stale data. Only cross-resource *derived* views (e.g. `/dashboard`
+ * stats built from many resources) aren't refreshed by a write to a different
+ * namespace — those still self-refresh on their own 2-minute TTL.
+ */
+function resourceScope(path: string): string {
+  const [firstSegment] = path.replace(/^\/+/, '').split('/');
+  return `/${firstSegment}`;
+}
+
+/**
+ * Drop cached GETs after a mutation.
+ *  - `scope` omitted → clear everything (used on logout / token invalidation,
+ *    where identity changed and nothing may be trusted).
+ *  - `scope` given → clear only cache keys under that resource namespace,
+ *    keeping every other resource's cache warm.
+ */
+export function invalidateApiGetCache(scope?: string) {
+  if (!scope) {
+    _getCache.clear();
+    _getInFlight.clear();
+    return;
+  }
+  for (const key of _getCache.keys()) {
+    if (key.startsWith(scope)) _getCache.delete(key);
+  }
+  for (const key of _getInFlight.keys()) {
+    if (key.startsWith(scope)) _getInFlight.delete(key);
+  }
+}
+
 async function getBrowserToken(): Promise<string | null> {
   const now = Date.now();
   if (_cachedToken && now - _tokenCachedAt < TOKEN_CACHE_MS) {
@@ -84,7 +149,10 @@ async function getBrowserToken(): Promise<string | null> {
   }
   try {
     const res = await fetch('/api/auth/token');
-    if (!res.ok) { _cachedToken = null; return null; }
+    if (!res.ok) {
+      _cachedToken = null;
+      return null;
+    }
     const { token } = await res.json();
     _cachedToken = token ?? null;
     _tokenCachedAt = now;
@@ -99,6 +167,7 @@ async function getBrowserToken(): Promise<string | null> {
 export function invalidateTokenCache() {
   _cachedToken = null;
   _tokenCachedAt = 0;
+  invalidateApiGetCache();
 }
 
 // Shared, single-flight token refresh. Many requests can 401 at once (a page
@@ -126,14 +195,22 @@ export async function apiFetch<T = unknown>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<ApiResponse<T>> {
-  const { body, skipRefresh, token: explicitToken, params, ...rest } = options;
+  const {
+    body,
+    skipRefresh,
+    token: explicitToken,
+    params,
+    skipClientCache: _skipClientCache, // consumed by api.get; not a Fetch option
+    ...rest
+  } = options;
 
   // Resolve the bearer token
   const token =
     explicitToken ??
     (typeof window !== 'undefined' ? await getBrowserToken() : null);
 
-  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  const isFormData =
+    typeof FormData !== 'undefined' && body instanceof FormData;
 
   const headers = new Headers(rest.headers);
   if (!headers.has('Content-Type') && body !== undefined && !isFormData) {
@@ -145,11 +222,20 @@ export async function apiFetch<T = unknown>(
   const response = await fetch(buildUrl(path, params), {
     ...rest,
     headers,
-    body: body !== undefined ? (isFormData ? (body as FormData) : JSON.stringify(body)) : undefined,
+    body:
+      body !== undefined
+        ? isFormData
+          ? (body as FormData)
+          : JSON.stringify(body)
+        : undefined,
   });
 
   // ── 401: try refresh (single-flight), then retry once ──────────────────────
-  if (response.status === 401 && !skipRefresh && typeof window !== 'undefined') {
+  if (
+    response.status === 401 &&
+    !skipRefresh &&
+    typeof window !== 'undefined'
+  ) {
     invalidateTokenCache();
     const ok = await refreshSession();
 
@@ -199,23 +285,68 @@ export async function apiFetch<T = unknown>(
 /* ─── Convenience methods ────────────────────────────────────── */
 
 export const api = {
-  get<T>(path: string, params?: ApiFetchOptions['params'], opts?: ApiFetchOptions) {
-    return apiFetch<T>(path, { method: 'GET', params, ...opts });
+  get<T>(
+    path: string,
+    params?: ApiFetchOptions['params'],
+    opts?: ApiFetchOptions,
+  ) {
+    if (
+      opts?.cache === 'no-store' ||
+      opts?.skipClientCache ||
+      typeof window === 'undefined'
+    ) {
+      return apiFetch<T>(path, { method: 'GET', params, ...opts });
+    }
+
+    const key = getCacheKey(path, params);
+    const cached = _getCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.value as ApiResponse<T>);
+    }
+    if (cached) _getCache.delete(key);
+
+    const pending = _getInFlight.get(key);
+    if (pending) return pending as Promise<ApiResponse<T>>;
+
+    const request = apiFetch<T>(path, { method: 'GET', params, ...opts })
+      .then((response) => {
+        _getCache.set(key, {
+          expiresAt: Date.now() + GET_CACHE_MS,
+          value: response as ApiResponse<unknown>,
+        });
+        return response;
+      })
+      .finally(() => _getInFlight.delete(key));
+
+    _getInFlight.set(key, request as Promise<ApiResponse<unknown>>);
+    return request;
   },
 
-  post<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
-    return apiFetch<T>(path, { method: 'POST', body, ...opts });
+  async post<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
+    const response = await apiFetch<T>(path, { method: 'POST', body, ...opts });
+    invalidateApiGetCache(resourceScope(path));
+    return response;
   },
 
-  patch<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
-    return apiFetch<T>(path, { method: 'PATCH', body, ...opts });
+  async patch<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
+    const response = await apiFetch<T>(path, {
+      method: 'PATCH',
+      body,
+      ...opts,
+    });
+    invalidateApiGetCache(resourceScope(path));
+    return response;
   },
 
-  put<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
-    return apiFetch<T>(path, { method: 'PUT', body, ...opts });
+  async put<T>(path: string, body?: unknown, opts?: ApiFetchOptions) {
+    const response = await apiFetch<T>(path, { method: 'PUT', body, ...opts });
+    invalidateApiGetCache(resourceScope(path));
+    return response;
   },
 
-  delete<T>(path: string, opts?: ApiFetchOptions) {
-    return apiFetch<T>(path, { method: 'DELETE', ...opts });
+  async delete<T>(path: string, opts?: ApiFetchOptions) {
+    const response = await apiFetch<T>(path, { method: 'DELETE', ...opts });
+    invalidateApiGetCache(resourceScope(path));
+    return response;
   },
 };

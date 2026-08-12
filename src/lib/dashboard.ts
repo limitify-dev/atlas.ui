@@ -3,7 +3,7 @@
  * Fetches and manages dashboard statistics
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface DashboardStats {
   // Core stats
@@ -65,7 +65,7 @@ export interface DashboardStats {
   }>;
 }
 
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const response = await api.get<DashboardStats>('/dashboard/stats');
+export async function getDashboardStats(opts?: ApiFetchOptions): Promise<DashboardStats> {
+  const response = await api.get<DashboardStats>('/dashboard/stats', undefined, opts);
   return response.data;
 }

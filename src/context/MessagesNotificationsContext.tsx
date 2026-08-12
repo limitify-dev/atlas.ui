@@ -35,8 +35,9 @@ interface MessagesNotificationsValue {
   unreadCount: number;
 }
 
-const MessagesNotificationsContext =
-  createContext<MessagesNotificationsValue>({ unreadCount: 0 });
+const MessagesNotificationsContext = createContext<MessagesNotificationsValue>({
+  unreadCount: 0,
+});
 
 export const useMessagesNotifications = () =>
   useContext(MessagesNotificationsContext);
@@ -80,12 +81,25 @@ export function MessagesNotificationsProvider({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const meIdRef = useRef<string | null>(null);
+  const unreadRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const refreshUnreadCount = useCallback(() => {
     getUnreadCount()
       .then(setUnreadCount)
       .catch(() => {});
   }, []);
+
+  const scheduleUnreadRefresh = useCallback(() => {
+    if (unreadRefreshTimerRef.current) {
+      clearTimeout(unreadRefreshTimerRef.current);
+    }
+    unreadRefreshTimerRef.current = setTimeout(() => {
+      unreadRefreshTimerRef.current = null;
+      refreshUnreadCount();
+    }, 150);
+  }, [refreshUnreadCount]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -124,7 +138,11 @@ export function MessagesNotificationsProvider({
 
         socket.on("new_message", (msg: ChatMessage) => {
           if (msg.senderId === meIdRef.current) return;
-          refreshUnreadCount();
+          // Update the header synchronously with the socket event. Reconcile
+          // against the server shortly afterwards so read receipts or events
+          // from another open tab cannot leave the count out of sync.
+          setUnreadCount((count) => count + 1);
+          scheduleUnreadRefresh();
 
           // Still show the toast on /messages itself — the inbox list
           // update doesn't tell you who just messaged you if you're
@@ -141,17 +159,22 @@ export function MessagesNotificationsProvider({
           ]);
         });
 
-        socket.on("conversation_updated", refreshUnreadCount);
-        socket.on("messages_read", refreshUnreadCount);
+        socket.on("conversation_updated", scheduleUnreadRefresh);
+        socket.on("messages_read", scheduleUnreadRefresh);
+        socket.on("connect", refreshUnreadCount);
       })
       .catch(() => {});
 
     return () => {
       cancelled = true;
+      if (unreadRefreshTimerRef.current) {
+        clearTimeout(unreadRefreshTimerRef.current);
+        unreadRefreshTimerRef.current = null;
+      }
       socketRef.current?.disconnect();
       socketRef.current = null;
     };
-  }, [chatEnabled, refreshUnreadCount]);
+  }, [chatEnabled, refreshUnreadCount, scheduleUnreadRefresh]);
 
   // Auto-dismiss each toast ~6s after it appears.
   useEffect(() => {
@@ -198,7 +221,10 @@ export function MessagesNotificationsProvider({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="body-font flex items-center gap-1.5 text-xs font-semibold text-[#1A1020]">
-                  <MessageSquareText size={11} className="shrink-0 text-[#427AB5]" />
+                  <MessageSquareText
+                    size={11}
+                    className="shrink-0 text-[#427AB5]"
+                  />
                   <span className="truncate">{t.senderName}</span>
                 </p>
                 <p className="body-font mt-0.5 text-xs text-zinc-500 line-clamp-2">

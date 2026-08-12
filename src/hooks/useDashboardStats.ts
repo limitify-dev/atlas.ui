@@ -1,8 +1,8 @@
 /**
- * Hook for fetching dashboard statistics
+ * Hook for fetching dashboard statistics (React Query backed)
  */
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getDashboardStats, type DashboardStats } from '@/lib/dashboard';
 
 interface UseDashboardStatsState {
@@ -12,36 +12,14 @@ interface UseDashboardStatsState {
 }
 
 export function useDashboardStats(): UseDashboardStatsState {
-  const [state, setState] = useState<UseDashboardStatsState>({
-    data: null,
-    isLoading: true,
-    error: null,
+  const query = useQuery({
+    queryKey: ['dashboard', 'stats'],
+    queryFn: () => getDashboardStats({ skipClientCache: true }),
   });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchStats = async () => {
-      try {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        const stats = await getDashboardStats();
-        if (isMounted) {
-          setState({ data: stats, isLoading: false, error: null });
-        }
-      } catch (err) {
-        if (isMounted) {
-          const message = err instanceof Error ? err.message : 'Failed to load dashboard data';
-          setState({ data: null, isLoading: false, error: message });
-        }
-      }
-    };
-
-    fetchStats();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  return state;
+  return {
+    data: query.data ?? null,
+    isLoading: query.isPending,
+    error: query.error ? (query.error as Error).message : null,
+  };
 }

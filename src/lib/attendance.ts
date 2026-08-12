@@ -2,7 +2,7 @@
  * Attendance API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface AttendanceRecord {
   id: string;
@@ -44,13 +44,14 @@ export async function getAttendanceRecords(
   sectionId?: string,
   page = 1,
   limit = 50,
+  opts?: ApiFetchOptions,
 ): Promise<AttendanceRecordsResponse> {
   const response = await api.get<any>('/attendance/records', {
     date,
     sectionId,
     page,
     limit,
-  });
+  }, opts);
   // Normalize response to items format
   return {
     items: response.data || [],

@@ -3,7 +3,7 @@
  * Handles classrooms, grades, sections, subjects, etc.
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface Grade {
   id: string;
@@ -72,25 +72,25 @@ export interface ClassroomsResponse {
   total: number;
 }
 
-export async function getGrades(): Promise<GradesResponse> {
-  const response = await api.get<GradesResponse>('/academics/grades');
+export async function getGrades(opts?: ApiFetchOptions): Promise<GradesResponse> {
+  const response = await api.get<GradesResponse>('/academics/grades', undefined, opts);
   return response.data;
 }
 
-export async function getSections(gradeId?: string): Promise<Section[]> {
-  const response = await api.get<SectionsResult>('/sections', gradeId ? { gradeId } : undefined);
+export async function getSections(gradeId?: string, opts?: ApiFetchOptions): Promise<Section[]> {
+  const response = await api.get<SectionsResult>('/sections', gradeId ? { gradeId } : undefined, opts);
   const raw = response.data;
   // Backend returns a flat array; wrapper shape is a fallback for future pagination
   if (Array.isArray(raw)) return raw;
   return (raw as SectionsResponse).items ?? [];
 }
 
-export async function getSubjects(): Promise<SubjectsResponse> {
-  const response = await api.get<SubjectsResponse>('/subjects');
+export async function getSubjects(opts?: ApiFetchOptions): Promise<SubjectsResponse> {
+  const response = await api.get<SubjectsResponse>('/subjects', undefined, opts);
   return response.data;
 }
 
-export async function getClassrooms(gradeId?: string): Promise<ClassroomsResponse> {
-  const response = await api.get<ClassroomsResponse>('/academics/classrooms', { gradeId });
+export async function getClassrooms(gradeId?: string, opts?: ApiFetchOptions): Promise<ClassroomsResponse> {
+  const response = await api.get<ClassroomsResponse>('/academics/classrooms', { gradeId }, opts);
   return response.data;
 }

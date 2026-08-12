@@ -25,6 +25,13 @@ async function proxy(
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
+  // Forward conditional-request validators so the backend can answer with a
+  // cheap `304 Not Modified` when the browser already has a fresh copy.
+  const ifNoneMatch = req.headers.get('if-none-match');
+  if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
+  const ifModifiedSince = req.headers.get('if-modified-since');
+  if (ifModifiedSince) headers['If-Modified-Since'] = ifModifiedSince;
+
   let body: BodyInit | undefined;
   if (method !== 'GET' && method !== 'DELETE') {
     const incomingCT = req.headers.get('content-type') || '';
@@ -45,12 +52,39 @@ async function proxy(
     const backendRes = await fetch(url.toString(), { method, headers, body });
     const resCT = backendRes.headers.get('content-type') || '';
 
+    // Preserve caching/validation headers so the browser can cache responses
+    // and revalidate them cheaply (ETag → 304). Without this passthrough the
+    // proxy would strip them and defeat HTTP caching entirely.
+    const forwardCacheHeaders = (target: Record<string, string>) => {
+      for (const name of [
+        'cache-control',
+        'etag',
+        'last-modified',
+        'vary',
+      ]) {
+        const value = backendRes.headers.get(name);
+        if (value) target[name] = value;
+      }
+    };
+
+    // 304 Not Modified — no body; just echo the validators so the browser
+    // keeps serving its cached copy.
+    if (backendRes.status === 304) {
+      const notModifiedHeaders: Record<string, string> = {};
+      forwardCacheHeaders(notModifiedHeaders);
+      return new NextResponse(null, { status: 304, headers: notModifiedHeaders });
+    }
+
     // JSON (or empty) responses
     if (resCT.includes('application/json') || resCT === '') {
       const text = await backendRes.text();
+      const jsonHeaders: Record<string, string> = {
+        'content-type': 'application/json',
+      };
+      forwardCacheHeaders(jsonHeaders);
       return new NextResponse(text || null, {
         status: backendRes.status,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       });
     }
 
@@ -59,6 +93,7 @@ async function proxy(
     const passHeaders: Record<string, string> = { 'content-type': resCT };
     const cd = backendRes.headers.get('content-disposition');
     if (cd) passHeaders['content-disposition'] = cd;
+    forwardCacheHeaders(passHeaders);
     return new NextResponse(buf, { status: backendRes.status, headers: passHeaders });
   } catch (error) {
     console.error('[Proxy Error]', method, url.toString(), error);

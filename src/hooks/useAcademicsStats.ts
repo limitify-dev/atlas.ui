@@ -1,8 +1,11 @@
 /**
- * Hook for fetching academics statistics
+ * Hook for fetching academics statistics (React Query backed)
+ *
+ * Each stat is its own query so one failing endpoint doesn't blank the others
+ * — this preserves the partial-success behaviour of the original hook.
  */
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   getAttendanceStats,
   getConductStats,
@@ -21,51 +24,28 @@ interface UseAcademicsStatsState {
 }
 
 export function useAcademicsStats(): UseAcademicsStatsState {
-  const [state, setState] = useState<UseAcademicsStatsState>({
-    attendance: null,
-    conduct: null,
-    students: null,
-    isLoading: true,
-    error: null,
+  const attendance = useQuery({
+    queryKey: ['academics-stats', 'attendance'],
+    queryFn: () => getAttendanceStats(undefined, { skipClientCache: true }),
+  });
+  const conduct = useQuery({
+    queryKey: ['academics-stats', 'conduct'],
+    queryFn: () => getConductStats({ skipClientCache: true }),
+  });
+  const students = useQuery({
+    queryKey: ['academics-stats', 'students'],
+    queryFn: () => getStudentStats({ skipClientCache: true }),
   });
 
-  useEffect(() => {
-    let isMounted = true;
+  const errors = [attendance.error, conduct.error, students.error].filter(
+    Boolean,
+  ) as Error[];
 
-    const fetchStats = async () => {
-      setState((prev) => ({ ...prev, isLoading: true, error: null }));
-      const [attendanceRes, conductRes, studentsRes] = await Promise.allSettled([
-        getAttendanceStats(),
-        getConductStats(),
-        getStudentStats(),
-      ]);
-
-      if (!isMounted) return;
-
-      const failures = [attendanceRes, conductRes, studentsRes].filter(
-        (res) => res.status === 'rejected',
-      ) as PromiseRejectedResult[];
-
-      setState({
-        attendance: attendanceRes.status === 'fulfilled' ? attendanceRes.value : null,
-        conduct: conductRes.status === 'fulfilled' ? conductRes.value : null,
-        students: studentsRes.status === 'fulfilled' ? studentsRes.value : null,
-        isLoading: false,
-        error:
-          failures.length > 0
-            ? failures
-                .map((f) => (f.reason instanceof Error ? f.reason.message : 'Failed to load academics data'))
-                .join('; ')
-            : null,
-      });
-    };
-
-    fetchStats();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  return state;
+  return {
+    attendance: attendance.data ?? null,
+    conduct: conduct.data ?? null,
+    students: students.data ?? null,
+    isLoading: attendance.isPending || conduct.isPending || students.isPending,
+    error: errors.length > 0 ? errors.map((e) => e.message).join('; ') : null,
+  };
 }

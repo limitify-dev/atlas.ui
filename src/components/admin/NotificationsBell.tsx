@@ -24,7 +24,8 @@ function shouldAutoDismiss(n: AppNotification): boolean {
   if (Date.now() - created > SEVEN_DAYS_MS) return true;
   if (n.isRead) {
     const readRef = n.readAt ? new Date(n.readAt).getTime() : created;
-    if (!Number.isNaN(readRef) && Date.now() - readRef > READ_GRACE_MS) return true;
+    if (!Number.isNaN(readRef) && Date.now() - readRef > READ_GRACE_MS)
+      return true;
   }
   return false;
 }
@@ -58,7 +59,9 @@ export default function NotificationsBell() {
           // Delete them server-side so they don't come back on the next poll.
           await Promise.allSettled(stale.map((n) => dismissNotification(n.id)));
         }
-        const remaining = res.notifications.filter((n) => !shouldAutoDismiss(n));
+        const remaining = res.notifications.filter(
+          (n) => !shouldAutoDismiss(n),
+        );
         const dismissedUnread = stale.filter((n) => !n.isRead).length;
         setItems(remaining.slice(0, 20));
         setUnread(Math.max(0, res.unreadCount - dismissedUnread));
@@ -70,17 +73,27 @@ export default function NotificationsBell() {
       .finally(() => setLoading(false));
   }
 
-  // Initial load + light polling for the unread badge
+  // Initial load + light polling for the unread badge. Also refresh as soon
+  // as the tab becomes active again instead of waiting for the next interval.
   useEffect(() => {
-    load();
-    const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    const initialLoad = window.setTimeout(load, 0);
+    const t = setInterval(load, 15000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearTimeout(initialLoad);
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   // Close on outside click
   useEffect(() => {
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -94,7 +107,9 @@ export default function NotificationsBell() {
 
   async function onItemClick(n: AppNotification) {
     if (n.isRead) return;
-    setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
+    setItems((prev) =>
+      prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)),
+    );
     setUnread((u) => Math.max(0, u - 1));
     try {
       await markNotificationRead(n.id);
@@ -151,12 +166,18 @@ export default function NotificationsBell() {
 
           <div className="max-h-96 overflow-y-auto">
             {loading && items.length === 0 ? (
-              <p className="body-font py-8 text-center text-xs text-zinc-400">Loading…</p>
+              <p className="body-font py-8 text-center text-xs text-zinc-400">
+                Loading…
+              </p>
             ) : items.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <Bell size={20} className="mb-2 text-zinc-300" />
-                <p className="body-font text-sm font-semibold text-zinc-500">All caught up</p>
-                <p className="body-font mt-0.5 text-xs text-zinc-400">No notifications yet.</p>
+                <p className="body-font text-sm font-semibold text-zinc-500">
+                  All caught up
+                </p>
+                <p className="body-font mt-0.5 text-xs text-zinc-400">
+                  No notifications yet.
+                </p>
               </div>
             ) : (
               items.map((n) => (
@@ -177,7 +198,9 @@ export default function NotificationsBell() {
                       {n.title || "Notification"}
                     </p>
                     {n.message && (
-                      <p className="body-font text-[11px] text-zinc-500 line-clamp-2">{n.message}</p>
+                      <p className="body-font text-[11px] text-zinc-500 line-clamp-2">
+                        {n.message}
+                      </p>
                     )}
                     <p className="body-font text-[10px] text-zinc-400 mt-0.5">
                       {timeAgo(n.createdAt)}

@@ -348,7 +348,7 @@ export default function StudentsManagementSketch() {
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-white">
                               <UserRound size={14} strokeWidth={2.2} />
                             </div>
-                            <span className="font-semibold text-[#1A1020] leading-tight">
+                            <span className="atlas-font font-black text-[#1A1020] leading-tight">
                               {s.name}
                             </span>
                           </div>

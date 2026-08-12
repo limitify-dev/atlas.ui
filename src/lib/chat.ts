@@ -92,8 +92,14 @@ export interface MessagesPage {
 
 // ─── API helpers ─────────────────────────────────────────────────────────────
 
-export async function getConversations(page = 1, limit = 30): Promise<ConversationsPage> {
-  const res = await api.get<Conversation[]>("/chat/conversations", { page, limit });
+export async function getConversations(
+  page = 1,
+  limit = 30,
+): Promise<ConversationsPage> {
+  const res = await api.get<Conversation[]>("/chat/conversations", {
+    page,
+    limit,
+  });
   const meta = res.meta as ConversationsPage["meta"] | undefined;
   return {
     data: res.data ?? [],
@@ -110,15 +116,21 @@ export async function getMessages(
     `/chat/conversations/${conversationId}/messages`,
     { ...(cursor ? { cursor } : {}), limit },
   );
-  const meta = res.meta as { hasMore: boolean; nextCursor: string | null } | undefined;
+  const meta = res.meta as
+    | { hasMore: boolean; nextCursor: string | null }
+    | undefined;
   return {
     data: res.data ?? [],
     meta: meta ?? { hasMore: false, nextCursor: null },
   };
 }
 
-export async function startConversation(participantId: string): Promise<Conversation> {
-  const res = await api.post<Conversation>("/chat/conversations", { participantId });
+export async function startConversation(
+  participantId: string,
+): Promise<Conversation> {
+  const res = await api.post<Conversation>("/chat/conversations", {
+    participantId,
+  });
   return res.data;
 }
 
@@ -153,7 +165,9 @@ export async function deleteMessage(
   conversationId: string,
   messageId: string,
 ): Promise<void> {
-  await api.delete(`/chat/conversations/${conversationId}/messages/${messageId}`);
+  await api.delete(
+    `/chat/conversations/${conversationId}/messages/${messageId}`,
+  );
 }
 
 export async function markRead(conversationId: string): Promise<void> {
@@ -166,12 +180,22 @@ export async function getContacts(): Promise<ChatParticipant[]> {
 }
 
 export async function getUnreadCount(): Promise<number> {
-  const res = await api.get<{ unreadCount: number }>("/chat/unread-count");
+  const res = await api.get<{ unreadCount: number }>(
+    "/chat/unread-count",
+    undefined,
+    { cache: "no-store" },
+  );
   return res.data?.unreadCount ?? 0;
 }
 
-export async function createSectionGroup(sectionId: string, name?: string): Promise<Conversation> {
-  const res = await api.post<Conversation>("/chat/groups/section", { sectionId, ...(name ? { name } : {}) });
+export async function createSectionGroup(
+  sectionId: string,
+  name?: string,
+): Promise<Conversation> {
+  const res = await api.post<Conversation>("/chat/groups/section", {
+    sectionId,
+    ...(name ? { name } : {}),
+  });
   return res.data;
 }
 
@@ -226,7 +250,9 @@ const QUOTE_PREVIEW_LABELS: Record<string, string> = {
   VIDEO: "🎥 Video",
 };
 
-export function quotePreviewText(msg?: { content?: string | null; type?: string | null } | null): string {
+export function quotePreviewText(
+  msg?: { content?: string | null; type?: string | null } | null,
+): string {
   if (!msg) return "Message";
   if (msg.content && msg.content.trim()) return msg.content;
   return (msg.type && QUOTE_PREVIEW_LABELS[msg.type]) || "Message";
