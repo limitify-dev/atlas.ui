@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { TableSkeleton } from "@/components/ui/Skeletons";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
-import { useStudents } from "@/hooks/useStudents";
+import { useStudents, useStudentStats } from "@/hooks/useStudents";
 import { useClassrooms } from "@/hooks/useClassrooms";
 import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
 import RegisterStudentDrawer from "./RegisterStudentDrawer";
@@ -51,9 +51,9 @@ function pageWindow(current: number, total: number): (number | "ellipsis")[] {
 
 export default function StudentsManagementSketch() {
   const router = useRouter();
-  const { students: apiStudents, isLoading, refetch } = useStudents(1, 900);
   const { grades } = useClassrooms();
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedGrade, setSelectedGrade] = useState("All Grades");
   const [selectedGender, setSelectedGender] = useState("All");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -62,12 +62,47 @@ export default function StudentsManagementSketch() {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showRegisterDrawer, setShowRegisterDrawer] = useState(false);
 
-  // Convert API students to StudentRow format
-  const studentRows: StudentRow[] = useMemo(() => {
-    if (!apiStudents?.items || apiStudents.items.length === 0) {
-      return [];
-    }
+  // Debounce the search box so we query the server per pause, not per keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
 
+  const gradeOptions = useMemo(() => {
+    const items = (grades?.items ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    return ["All Grades", ...items.map((g) => g.name)];
+  }, [grades]);
+
+  // Map the UI filter labels to server params.
+  const gradeId = useMemo(() => {
+    if (selectedGrade === "All Grades") return undefined;
+    return grades?.items?.find((g) => g.name === selectedGrade)?.id;
+  }, [selectedGrade, grades]);
+  const genderParam =
+    selectedGender === "Male"
+      ? "MALE"
+      : selectedGender === "Female"
+        ? "FEMALE"
+        : undefined;
+
+  // Filter/search changes reset to page 1 in their onChange handlers below.
+  // Server does the filtering + paging — we no longer fetch the whole roster.
+  const { students: apiStudents, isLoading, refetch } = useStudents({
+    page,
+    limit: PAGE_SIZE,
+    search: debouncedQuery || undefined,
+    gradeId,
+    gender: genderParam,
+  });
+  const { stats } = useStudentStats();
+
+  const total = apiStudents?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+
+  // The API returns exactly the current page; map it to display rows.
+  const studentRows: StudentRow[] = useMemo(() => {
+    if (!apiStudents?.items) return [];
     return apiStudents.items.map((s) => ({
       id: s.studentId,
       uuid: s.id,
@@ -91,37 +126,15 @@ export default function StudentsManagementSketch() {
     }));
   }, [apiStudents]);
 
-  const totalMale = studentRows.filter((s) => s.gender === "Male").length;
-  const totalFemale = studentRows.filter((s) => s.gender === "Female").length;
-  const malePct =
-    studentRows.length > 0
-      ? Math.round((totalMale / studentRows.length) * 100)
-      : 0;
+  // Gender tiles come from tenant-wide stats (not just the visible page).
+  const totalMale = stats?.male ?? 0;
+  const totalFemale = stats?.female ?? 0;
+  const genderTotal = totalMale + totalFemale;
+  const malePct = genderTotal > 0 ? Math.round((totalMale / genderTotal) * 100) : 0;
   const femalePct = 100 - malePct;
 
-  const gradeOptions = useMemo(() => {
-    const items = (grades?.items ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
-    return ["All Grades", ...items.map((g) => g.name)];
-  }, [grades]);
-
-  const filtered = useMemo(() => {
-    const q = query.toLowerCase();
-    return studentRows
-      .filter(
-        (s) =>
-          (!query || s.name.toLowerCase().includes(q) || s.id.includes(q)) &&
-          (selectedGrade === "All Grades" || s.className === selectedGrade) &&
-          (selectedGender === "All" || s.gender === selectedGender),
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [query, selectedGrade, selectedGender, studentRows]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pageRows = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
+  // The server already filtered/paginated — these ARE the visible rows.
+  const pageRows = studentRows;
 
   const allVisibleSelected =
     pageRows.length > 0 &&
@@ -224,8 +237,7 @@ export default function StudentsManagementSketch() {
             Student Directory
           </h3>
           <p className="body-font text-xs text-zinc-400">
-            {filtered.length} of{" "}
-            {isLoading ? "—" : apiStudents?.total || studentRows.length} shown
+            {isLoading ? "—" : total} of {stats?.totalEnrolled ?? total} shown
           </p>
         </div>
 
@@ -300,7 +312,7 @@ export default function StudentsManagementSketch() {
         {/* Table */}
         {isLoading ? (
           <TableSkeleton columns={COLUMNS.length} minWidth="900px" />
-        ) : filtered.length === 0 ? (
+        ) : total === 0 ? (
           <p className="body-font text-sm text-zinc-400 py-8 text-center">
             No students match your filters.
           </p>
@@ -391,8 +403,7 @@ export default function StudentsManagementSketch() {
             <div className="mt-4 flex items-center justify-between gap-4 border-t border-zinc-100 pt-4">
               <p className="body-font text-xs text-zinc-400">
                 Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-                {filtered.length}
+                {Math.min(currentPage * PAGE_SIZE, total)} of {total}
               </p>
               <div className="flex items-center gap-1">
                 <button

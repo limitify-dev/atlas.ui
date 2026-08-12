@@ -18,12 +18,11 @@ import AcademicsSectionHeader from "@/components/admin/academics/shared/Academic
 import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
-import { useAllInvoices, usePendingSubmissions, useBulkReviewSubmissions } from "@/hooks/useFinance";
+import { useStudentsOutstanding, usePendingSubmissions, useBulkReviewSubmissions } from "@/hooks/useFinance";
 import { TableSkeleton } from "@/components/ui/Skeletons";
 import { getGrades, getSections } from "@/lib/classrooms";
 import type { Grade, Section } from "@/lib/classrooms";
 import { api } from "@/lib/api";
-import type { Invoice } from "@/lib/finance";
 
 const STUDENTS_PER_PAGE = 15;
 
@@ -116,16 +115,6 @@ const API_STATUS: Partial<Record<(typeof STATUS_FILTERS)[number], string>> = {
   Paid: "PAID",
 };
 
-function mapApiStatus(status: Invoice["status"]): PaymentStatus {
-  switch (status) {
-    case "PAID": return "Paid";
-    case "OVERDUE": return "Overdue";
-    case "PARTIALLY_PAID": return "Partial";
-    case "CANCELLED": return "Paid";
-    case "PENDING_VERIFICATION": return "Submitted";
-    default: return "Pending";
-  }
-}
 
 function fmtAmt(n: number | undefined, cur = "RWF") {
   return `${(n ?? 0).toLocaleString()} ${cur}`;
@@ -152,63 +141,7 @@ function StatusBadge({ s, count }: { s: PaymentStatus; count?: number }) {
   );
 }
 
-function toInvoiceRow(inv: Invoice): InvoiceRow {
-  return {
-    id: inv.id,
-    feeItemName: inv.feeDescription || inv.title || inv.description || 'Fee',
-    amountDue: Number(inv.amount) || 0,
-    amountPaid: Number(inv.amountPaid) || 0,
-    dueDate: inv.dueDate || inv.issueDate || '',
-    status: mapApiStatus(inv.status),
-    currency: inv.currency || "RWF",
-    parentNote: inv.submissions?.[0]?.note,
-    submissionId: inv.submissions?.[0]?.id,
-  };
-}
 
-function groupByStudent(invoices: Invoice[]): StudentGroup[] {
-  const groups = new Map<string, StudentGroup>();
-
-  for (const inv of invoices) {
-    if (inv.status === "CANCELLED") continue;
-    const sid = inv.student?.id || inv.studentId || "unknown";
-    let group = groups.get(sid);
-    if (!group) {
-      const gradeCode = inv.student?.grade?.code || '';
-      const sectionName = inv.student?.section?.name || '';
-      group = {
-        studentId: sid,
-        studentName:
-          inv.studentName ||
-          (inv.student ? `${inv.student.firstName} ${inv.student.lastName}` : 'Student'),
-        classroomName: gradeCode || sectionName ? `${gradeCode} ${sectionName}`.trim() : '—',
-        invoices: [],
-        totalDue: 0,
-        totalPaid: 0,
-        outstanding: 0,
-        statusCounts: {},
-      };
-      groups.set(sid, group);
-    }
-
-    const row = toInvoiceRow(inv);
-    group.invoices.push(row);
-    group.totalDue += row.amountDue;
-    group.totalPaid += row.amountPaid;
-    if (row.status !== "Paid") {
-      group.outstanding += Math.max(0, row.amountDue - row.amountPaid);
-    }
-    group.statusCounts[row.status] = (group.statusCounts[row.status] ?? 0) + 1;
-  }
-
-  const list = [...groups.values()];
-  // Students owing the most first; fully-paid students sink to the bottom.
-  list.sort((a, b) => b.outstanding - a.outstanding || a.studentName.localeCompare(b.studentName));
-  for (const g of list) {
-    g.invoices.sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
-  }
-  return list;
-}
 
 export default function FinanceOutstandingPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("All");
@@ -281,16 +214,31 @@ export default function FinanceOutstandingPage() {
 
   const sectionId = selectedSectionId || undefined;
   const gradeId = !selectedSectionId && selectedGradeId ? selectedGradeId : undefined;
-  const invoicesQuery = useAllInvoices({ status: API_STATUS[statusFilter], sectionId, gradeId });
-  const students = useMemo(
-    () => groupByStudent(invoicesQuery.data ?? []),
-    [invoicesQuery.data],
+  // Students are grouped server-side (one query) instead of fetching every
+  // invoice and grouping in the browser. Only narrow the status strings to the
+  // UI union here.
+  const studentsQuery = useStudentsOutstanding({
+    status: API_STATUS[statusFilter],
+    sectionId,
+    gradeId,
+  });
+  const students = useMemo<StudentGroup[]>(
+    () =>
+      (studentsQuery.data ?? []).map((g) => ({
+        ...g,
+        invoices: g.invoices.map((r) => ({
+          ...r,
+          status: r.status as PaymentStatus,
+        })),
+        statusCounts: g.statusCounts as Partial<Record<PaymentStatus, number>>,
+      })),
+    [studentsQuery.data],
   );
-  const isLoading = invoicesQuery.isLoading;
-  const loadError = invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null;
-  const isRefreshing = invoicesQuery.isFetching || pendingSubmissionsQuery.isFetching;
+  const isLoading = studentsQuery.isLoading;
+  const loadError = studentsQuery.error instanceof Error ? studentsQuery.error.message : null;
+  const isRefreshing = studentsQuery.isFetching || pendingSubmissionsQuery.isFetching;
   const refresh = () => {
-    invoicesQuery.refetch();
+    studentsQuery.refetch();
     pendingSubmissionsQuery.refetch();
   };
 

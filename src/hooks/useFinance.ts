@@ -13,6 +13,8 @@ import {
   bulkUpdateInvoices,
   getAllInvoices,
   getExpiringSoonPromises,
+  getFeeItems,
+  getStudentsOutstanding,
   getInvoicesSummary,
   getPendingPromises,
   getPendingSubmissions,
@@ -32,6 +34,9 @@ const financeKeys = {
   all: ['finance'] as const,
   invoices: (filters?: InvoiceFilters) => ['finance', 'invoices', filters] as const,
   summary: ['finance', 'summary'] as const,
+  feeItems: (archived: boolean) => ['finance', 'feeItems', archived] as const,
+  studentsOutstanding: (filters: StudentsOutstandingFilters) =>
+    ['finance', 'studentsOutstanding', filters] as const,
   pendingSubmissions: ['finance', 'pendingSubmissions'] as const,
   pendingPromises: ['finance', 'pendingPromises'] as const,
   expiringPromises: ['finance', 'expiringPromises'] as const,
@@ -49,6 +54,35 @@ export function useInvoicesSummary() {
   return useQuery({
     queryKey: financeKeys.summary,
     queryFn: () => getInvoicesSummary(),
+  });
+}
+
+/**
+ * Server-aggregated fee items (invoices grouped by title). Replaces fetching
+ * every invoice and grouping client-side. `skipClientCache` lets React Query
+ * own the cache; mutations invalidate `['finance']`, which covers this key.
+ */
+export function useFeeItems(archived = false) {
+  return useQuery({
+    queryKey: financeKeys.feeItems(archived),
+    queryFn: () => getFeeItems(archived, { skipClientCache: true }),
+  });
+}
+
+export interface StudentsOutstandingFilters {
+  status?: string;
+  sectionId?: string;
+  gradeId?: string;
+}
+
+/**
+ * Per-student outstanding balances, grouped server-side. Replaces fetching
+ * every invoice and grouping by student in the browser.
+ */
+export function useStudentsOutstanding(filters: StudentsOutstandingFilters = {}) {
+  return useQuery({
+    queryKey: financeKeys.studentsOutstanding(filters),
+    queryFn: () => getStudentsOutstanding(filters, { skipClientCache: true }),
   });
 }
 

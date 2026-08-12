@@ -37,10 +37,23 @@ export interface StudentsResponse {
 }
 
 export interface StudentStats {
-  totalStudents: number;
+  totalEnrolled: number;
   activeStudents: number;
   inactiveStudents: number;
-  newThisMonth: number;
+  newAdmissionsThisMonth: number;
+  newAdmissionsThisWeek: number;
+  male: number;
+  female: number;
+}
+
+export interface StudentsQuery {
+  page?: number;
+  limit?: number;
+  status?: string;
+  search?: string;
+  gradeId?: string;
+  sectionId?: string;
+  gender?: string;
 }
 
 function normalizeStudent(s: any): Student {
@@ -53,8 +66,16 @@ function normalizeStudent(s: any): Student {
   };
 }
 
-export async function getStudents(page = 1, limit = 50, status?: string, opts?: ApiFetchOptions): Promise<StudentsResponse> {
-  const response = await api.get<any>('/students', { page, limit, status }, opts);
+export async function getStudents(
+  query: StudentsQuery = {},
+  opts?: ApiFetchOptions,
+): Promise<StudentsResponse> {
+  const { page = 1, limit = 50, status, search, gradeId, sectionId, gender } = query;
+  const response = await api.get<any>(
+    '/students',
+    { page, limit, status, search, gradeId, sectionId, gender },
+    opts,
+  );
   const raw: any[] = response.data || [];
   return {
     items: raw.map(normalizeStudent),
@@ -64,8 +85,8 @@ export async function getStudents(page = 1, limit = 50, status?: string, opts?: 
   };
 }
 
-export async function getStudentStats(): Promise<StudentStats> {
-  const response = await api.get<StudentStats>('/students/statistics');
+export async function getStudentStats(opts?: ApiFetchOptions): Promise<StudentStats> {
+  const response = await api.get<StudentStats>('/students/statistics', undefined, opts);
   return response.data;
 }
 

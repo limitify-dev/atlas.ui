@@ -36,9 +36,9 @@ import {
   type Grade,
 } from "@/lib/classrooms";
 import { api } from "@/lib/api";
-import type { Invoice, PostFeeResult } from "@/lib/finance";
+import type { FeeItemAggregate, PostFeeResult } from "@/lib/finance";
 import {
-  useAllInvoices,
+  useFeeItems,
   usePostFee,
   useBulkUpdateInvoices,
   useBulkDeleteInvoices,
@@ -213,130 +213,28 @@ function FeeCategoryBadge({ category }: { category: FeeCategory }) {
   );
 }
 
-// Group invoices by fee description to create fee items
-function groupInvoicesByDescription(
-  invoices: Invoice[],
-): Record<string, Invoice[]> {
-  const groups: Record<string, Invoice[]> = {};
-  for (const inv of invoices) {
-    const key = inv.feeDescription || inv.title || "Unknown Fee";
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(inv);
-  }
-  return groups;
-}
 
-// Derive the grouped Fee Item cards from the raw invoice list. Pure so it
-// can be recomputed with useMemo instead of held in its own state — the
-// grouping always reflects whatever invoices the query currently has
-// cached, so a mutation only needs to invalidate the query, not patch this
-// derived shape by hand.
-function buildFeeItems(invoices: Invoice[]): FeeItem[] {
-  const groups = groupInvoicesByDescription(invoices);
-  const items: FeeItem[] = Object.entries(groups).map(([name, groupInvs]) => {
-    const totalStudents = groupInvs.length;
-    const outstanding = groupInvs.filter(
-      (inv) => inv.status !== "PAID" && inv.status !== "CANCELLED",
-    ).length;
-
-    // Use the most common due date (mode) to avoid invalid dates from outliers
-    const dueDateCounts = new Map<string, number>();
-    groupInvs.forEach((inv) => {
-      const normalized = normalizeDate(inv.dueDate);
-      if (normalized) {
-        dueDateCounts.set(normalized, (dueDateCounts.get(normalized) || 0) + 1);
-      }
-    });
-    let bestDueDate = "";
-    let bestCount = 0;
-    dueDateCounts.forEach((count, date) => {
-      if (count > bestCount) {
-        bestCount = count;
-        bestDueDate = date;
-      }
-    });
-
-    // Use the most common currency
-    const currencyCounts = new Map<string, number>();
-    groupInvs.forEach((inv) => {
-      const cur = inv.currency || "RWF";
-      currencyCounts.set(cur, (currencyCounts.get(cur) || 0) + 1);
-    });
-    let bestCurrency = "RWF";
-    let bestCurCount = 0;
-    currencyCounts.forEach((count, cur) => {
-      if (count > bestCurCount) {
-        bestCurCount = count;
-        bestCurrency = cur;
-      }
-    });
-
-    // Use the most common term
-    const termCounts = new Map<string, number>();
-    groupInvs.forEach((inv) => {
-      if (inv.term) {
-        termCounts.set(inv.term, (termCounts.get(inv.term) || 0) + 1);
-      }
-    });
-    let bestTerm = "Term 1";
-    let bestTermCount = 0;
-    termCounts.forEach((count, term) => {
-      if (count > bestTermCount) {
-        bestTermCount = count;
-        bestTerm = term;
-      }
-    });
-
-    // Use the most common category
-    const catCounts = new Map<string, number>();
-    groupInvs.forEach((inv) => {
-      if (inv.category) {
-        catCounts.set(inv.category, (catCounts.get(inv.category) || 0) + 1);
-      }
-    });
-    let bestCat = "";
-    let bestCatCount = 0;
-    catCounts.forEach((count, cat) => {
-      if (count > bestCatCount) {
-        bestCatCount = count;
-        bestCat = cat;
-      }
-    });
-
-    // Find the most recent invoice with a valid issue date
-    const sortedByDate = [...groupInvs].sort((a, b) => {
-      const dateA = normalizeDate(a.issueDate);
-      const dateB = normalizeDate(b.issueDate);
-      const timeA = dateA ? new Date(dateA).getTime() : 0;
-      const timeB = dateB ? new Date(dateB).getTime() : 0;
-      return timeB - timeA;
-    });
-    // Pick first invoice that has a valid issue date
-    const latest =
-      sortedByDate.find((inv) => normalizeDate(inv.issueDate)) || sortedByDate[0];
-
-    return {
-      id: `group-${name.replace(/\s+/g, "-").toLowerCase()}`,
-      name,
-      category: (normalizeCategory(bestCat) as FeeCategory) || "Tuition",
-      amount: parseFloat(latest.amount as unknown as string) || 0,
-      currency: bestCurrency,
-      dueDate: bestDueDate || "", // Don't fall back to potentially invalid date
-      term: bestTerm,
-      description: latest.description || "",
-      targetSectionIds: [],
-      totalStudents,
-      outstandingStudents: outstanding,
-      createdAt: normalizeDate(latest.issueDate) || new Date().toISOString(),
-      invoiceIds: groupInvs.map((inv) => inv.id), // Store actual invoice IDs
-    };
-  });
-
-  // Sort by newest first
-  items.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
-  return items;
+// Map a server-aggregated fee item into the page's display shape. The heavy
+// grouping/counting now happens in Postgres; this only applies display
+// normalisation (category label, currency/term fallbacks, derived id).
+function mapAggregateToFeeItem(agg: FeeItemAggregate): FeeItem {
+  return {
+    id: `group-${agg.name.replace(/\s+/g, "-").toLowerCase()}`,
+    name: agg.name,
+    category: (normalizeCategory(agg.category) as FeeCategory) || "Tuition",
+    amount: agg.amount || 0,
+    currency: agg.currency || "RWF",
+    dueDate: agg.dueDate ? normalizeDate(agg.dueDate) : "",
+    term: agg.term || "Term 1",
+    description: agg.description || "",
+    targetSectionIds: [],
+    totalStudents: agg.totalStudents,
+    outstandingStudents: agg.outstandingStudents,
+    createdAt: agg.createdAt
+      ? normalizeDate(agg.createdAt) || new Date().toISOString()
+      : new Date().toISOString(),
+    invoiceIds: agg.invoiceIds ?? [],
+  };
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -345,15 +243,16 @@ export default function FinanceFeeItemsPage() {
   // Active vs Archived tab
   const [showArchived, setShowArchived] = useState(false);
 
-  // Fee items — invoices are cached by React Query; the grouped cards are a
-  // pure derivation so they always reflect whatever's in the cache.
-  const invoicesQuery = useAllInvoices({ archived: showArchived });
+  // Fee items are aggregated server-side (invoices grouped by title) — the
+  // page only maps the summary rows into its display shape, no client-side
+  // grouping over the full invoice list.
+  const feeItemsQuery = useFeeItems(showArchived);
   const feeItems = useMemo(
-    () => buildFeeItems(invoicesQuery.data ?? []),
-    [invoicesQuery.data],
+    () => (feeItemsQuery.data ?? []).map(mapAggregateToFeeItem),
+    [feeItemsQuery.data],
   );
-  const isLoading = invoicesQuery.isLoading;
-  const loadError = invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null;
+  const isLoading = feeItemsQuery.isLoading;
+  const loadError = feeItemsQuery.error instanceof Error ? feeItemsQuery.error.message : null;
 
   const [sections, setSections] = useState<Section[]>([]);
 
@@ -701,7 +600,7 @@ export default function FinanceFeeItemsPage() {
             Failed to load fee items: {loadError}
           </p>
           <button
-            onClick={() => invoicesQuery.refetch()}
+            onClick={() => feeItemsQuery.refetch()}
             className="ml-auto body-font text-[11px] font-semibold text-rose-700 hover:underline"
           >
             Retry

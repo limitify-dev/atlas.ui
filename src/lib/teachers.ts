@@ -36,12 +36,31 @@ export interface TeachersResponse {
 export interface TeacherStats {
   totalTeachers: number;
   activeTeachers: number;
-  onLeave: number;
-  byDepartment: Record<string, number>;
+  newJoinersThisMonth: number;
+  departmentsCount: number;
+  male: number;
+  female: number;
+  departments: string[];
 }
 
-export async function getTeachers(page = 1, limit = 50, status?: string, opts?: ApiFetchOptions): Promise<TeachersResponse> {
-  const response = await api.get<any>('/teachers', { page, limit, status }, opts);
+export interface TeachersQuery {
+  page?: number;
+  limit?: number;
+  status?: string;
+  search?: string;
+  department?: string;
+}
+
+export async function getTeachers(
+  query: TeachersQuery = {},
+  opts?: ApiFetchOptions,
+): Promise<TeachersResponse> {
+  const { page = 1, limit = 50, status, search, department } = query;
+  const response = await api.get<any>(
+    '/teachers',
+    { page, limit, status, search, department },
+    opts,
+  );
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -50,8 +69,8 @@ export async function getTeachers(page = 1, limit = 50, status?: string, opts?: 
   };
 }
 
-export async function getTeacherStats(): Promise<TeacherStats> {
-  const response = await api.get<TeacherStats>('/teachers/statistics');
+export async function getTeacherStats(opts?: ApiFetchOptions): Promise<TeacherStats> {
+  const response = await api.get<TeacherStats>('/teachers/statistics', undefined, opts);
   return response.data;
 }
 

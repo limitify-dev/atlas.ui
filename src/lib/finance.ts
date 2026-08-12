@@ -2,7 +2,7 @@
  * Finance API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface FinanceStats {
   outstandingTotal: number;
@@ -237,6 +237,76 @@ export async function bulkUnarchiveInvoices(
 export async function getInvoicesSummary(): Promise<FinanceStats> {
   const response = await api.get<FinanceStats>('/finance/invoices/summary');
   return response.data;
+}
+
+/**
+ * A fee item is invoices grouped by title, aggregated server-side. The API
+ * does the GROUP BY (counts, outstanding, modal due date / term / category /
+ * currency, latest amount) so the client no longer fetches every invoice.
+ * `invoiceIds` lets row actions (edit / delete / remind) target the group.
+ */
+export interface FeeItemAggregate {
+  name: string;
+  category: string | null;
+  amount: number;
+  currency: string | null;
+  dueDate: string | null;
+  term: string | null;
+  description: string | null;
+  totalStudents: number;
+  outstandingStudents: number;
+  createdAt: string;
+  invoiceIds: string[];
+}
+
+export async function getFeeItems(
+  archived = false,
+  opts?: ApiFetchOptions,
+): Promise<FeeItemAggregate[]> {
+  const response = await api.get<FeeItemAggregate[]>(
+    '/finance/invoices/fee-items',
+    { archived },
+    opts,
+  );
+  return response.data ?? [];
+}
+
+/**
+ * Per-student outstanding balances, grouped server-side. Replaces fetching
+ * every invoice and grouping by student in the browser.
+ */
+export interface OutstandingInvoiceRow {
+  id: string;
+  feeItemName: string;
+  amountDue: number;
+  amountPaid: number;
+  dueDate: string;
+  status: string;
+  currency: string;
+  parentNote?: string;
+  submissionId?: string;
+}
+export interface StudentOutstandingGroup {
+  studentId: string;
+  studentName: string;
+  classroomName: string;
+  invoices: OutstandingInvoiceRow[];
+  totalDue: number;
+  totalPaid: number;
+  outstanding: number;
+  statusCounts: Record<string, number>;
+}
+
+export async function getStudentsOutstanding(
+  filters: { status?: string; sectionId?: string; gradeId?: string } = {},
+  opts?: ApiFetchOptions,
+): Promise<StudentOutstandingGroup[]> {
+  const response = await api.get<StudentOutstandingGroup[]>(
+    '/finance/invoices/students/outstanding',
+    filters,
+    opts,
+  );
+  return response.data ?? [];
 }
 
 /**

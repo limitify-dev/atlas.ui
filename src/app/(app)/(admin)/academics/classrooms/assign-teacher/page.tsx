@@ -24,7 +24,7 @@ export default function AssignTeacherPage() {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    Promise.all([getSections(), getTeachers(1, 200)])
+    Promise.all([getSections(), getTeachers({ limit: 200 })])
       .then(([secRes, tchRes]) => {
         const secs = secRes.items ?? [];
         const tchs = tchRes.items ?? [];

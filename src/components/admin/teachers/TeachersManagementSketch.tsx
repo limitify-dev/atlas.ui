@@ -7,7 +7,7 @@ import SketchCard from "@/components/admin/common/SketchCard";
 import { TableSkeleton } from "@/components/ui/Skeletons";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 import { api } from "@/lib/api";
-import { useTeachers } from "@/hooks/useTeachers";
+import { useTeachers, useTeacherStats } from "@/hooks/useTeachers";
 import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
 import RegisterTeacherDrawer from "./RegisterTeacherDrawer";
 
@@ -43,8 +43,8 @@ function formatDate(d?: string): string {
 
 export default function TeachersManagementSketch() {
   const router = useRouter();
-  const { teachers: apiTeachers, isLoading, refetch } = useTeachers(1, 500);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("All Departments");
   const [selectedStatus, setSelectedStatus] = useState("All Status");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -52,6 +52,23 @@ export default function TeachersManagementSketch() {
   const [page, setPage] = useState(1);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showRegisterDrawer, setShowRegisterDrawer] = useState(false);
+
+  // Debounce search so we query the server per pause, not per keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { stats } = useTeacherStats();
+  const department = selectedDept === "All Departments" ? undefined : selectedDept;
+
+  // Server does the filtering + paging — no more fetching the whole roster.
+  const { teachers: apiTeachers, isLoading, refetch } = useTeachers({
+    page,
+    limit: PAGE_SIZE,
+    search: debouncedQuery || undefined,
+    department,
+  });
 
   // Real classes each teacher teaches (teacher UUID → class labels), from alignment
   const [classMap, setClassMap] = useState<Record<string, string[]>>({});
@@ -111,27 +128,18 @@ export default function TeachersManagementSketch() {
     }));
   }, [apiTeachers]);
 
-  const filtered = useMemo(() => {
-    const q = query.toLowerCase();
-    return teacherRows.filter(
-      (t) =>
-        (!query ||
-          t.name.toLowerCase().includes(q) ||
-          t.teacherId.toLowerCase().includes(q)) &&
-        (selectedDept === "All Departments" || t.department === selectedDept),
-    );
-  }, [query, selectedDept, teacherRows]);
-
-  const totalMale = teacherRows.filter((t) => t.gender?.toUpperCase() === "MALE").length;
-  const totalFemale = teacherRows.filter((t) => t.gender?.toUpperCase() === "FEMALE").length;
-  const malePct = teacherRows.length > 0 ? Math.round((totalMale / teacherRows.length) * 100) : 0;
+  // Gender tiles come from tenant-wide stats, not just the visible page.
+  const totalMale = stats?.male ?? 0;
+  const totalFemale = stats?.female ?? 0;
+  const genderTotal = totalMale + totalFemale;
+  const malePct = genderTotal > 0 ? Math.round((totalMale / genderTotal) * 100) : 0;
   const femalePct = 100 - malePct;
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+
+  const total = apiTeachers?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const pageRows = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
+  // Server already filtered/paginated — these ARE the visible rows.
+  const pageRows = teacherRows;
 
   const allVisibleSelected =
     pageRows.length > 0 &&
@@ -243,14 +251,7 @@ export default function TeachersManagementSketch() {
             }}
             className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm text-zinc-600"
           >
-            {[
-              "All Departments",
-              "Sciences",
-              "Languages",
-              "Mathematics",
-              "Humanities",
-              "Arts",
-            ].map((o) => (
+            {["All Departments", ...(stats?.departments ?? [])].map((o) => (
               <option key={o}>{o}</option>
             ))}
           </select>
@@ -300,7 +301,7 @@ export default function TeachersManagementSketch() {
 
         {isLoading ? (
           <TableSkeleton columns={8} minWidth="980px" />
-        ) : filtered.length === 0 ? (
+        ) : total === 0 ? (
           <p className="body-font text-sm text-zinc-400 py-8 text-center">
             No teachers match your filters.
           </p>
@@ -400,8 +401,7 @@ export default function TeachersManagementSketch() {
             <div className="mt-4 flex items-center justify-between gap-4 border-t border-zinc-100 pt-4">
               <p className="body-font text-xs text-zinc-400">
                 Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-                {filtered.length}
+                {Math.min(currentPage * PAGE_SIZE, total)} of {total}
               </p>
               <div className="flex items-center gap-1">
                 <button
