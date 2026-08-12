@@ -468,6 +468,7 @@ export default function AcademicsDisciplinePage() {
   const [showPermForm, setShowPermForm] = useState(false);
   const [permStatusFilter, setPermStatusFilter] = useState<"All" | PermissionStatus>("All");
   const [permSearchQuery, setPermSearchQuery] = useState("");
+  const [debouncedPermSearch, setDebouncedPermSearch] = useState("");
   const [permDraft, setPermDraft] = useState({
     studentId: "",
     permissionType: "ONE_TIME" as PermissionType,
@@ -560,18 +561,34 @@ export default function AcademicsDisciplinePage() {
       .catch(() => setSectionStudents([]));
   }, [selectedSectionId]);
 
+  // Debounce the permission search so it queries the server per pause.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPermSearch(permSearchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [permSearchQuery]);
+
   // ── Load permissions ──────────────────────────────────────────────────────
+  // Filters are applied server-side (status / section / search) so we fetch
+  // only what the current view needs, instead of pulling every tenant
+  // permission and filtering in the browser.
   useEffect(() => {
     if (activeTab !== "permissions") return;
     setIsLoadingPerms(true);
-    api.get<ApiPermission[]>("/permissions", { page: 1, limit: 200 })
+    api
+      .get<ApiPermission[]>("/permissions", {
+        page: 1,
+        limit: 200,
+        status: permStatusFilter !== "All" ? permStatusFilter : undefined,
+        sectionId: selectedSectionId || undefined,
+        search: debouncedPermSearch || undefined,
+      })
       .then((res) => {
         const raw = (res as unknown as { data: ApiPermission[] }).data ?? [];
         setPermissions(raw.map(mapApiPermission));
       })
       .catch(() => setPermissions([]))
       .finally(() => setIsLoadingPerms(false));
-  }, [activeTab]);
+  }, [activeTab, permStatusFilter, selectedSectionId, debouncedPermSearch]);
 
   // ── Selector helpers ──────────────────────────────────────────────────────
   const selectedGrade = grades.find((g) => g.id === selectedGradeId);
