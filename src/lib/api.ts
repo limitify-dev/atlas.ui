@@ -170,18 +170,36 @@ export function invalidateTokenCache() {
   invalidateApiGetCache();
 }
 
-// Shared, single-flight token refresh. Many requests can 401 at once (a page
-// that fires several calls in parallel); without this they'd each POST
-// /api/auth/refresh, and with refresh-token rotation the later ones use an
-// already-rotated token, fail, and force a logout. Serialising means one
-// refresh runs and every concurrent 401 awaits the same result.
-let _refreshInFlight: Promise<boolean> | null = null;
+/**
+ * Outcome of a session refresh:
+ *  - `refreshed`: new tokens issued, retry the original request.
+ *  - `invalid`:   the refresh token itself is dead (401/403) → real logout.
+ *  - `error`:     transient failure (5xx / network) → keep the session, the
+ *                 caller should surface an error rather than logging out.
+ */
+export type RefreshResult = 'refreshed' | 'invalid' | 'error';
 
-function refreshSession(): Promise<boolean> {
+// Shared, single-flight token refresh. Many requests can 401 at once (a page
+// that fires several calls in parallel), and the auth bootstrap can refresh at
+// the same time. Without a single shared flight they'd each POST
+// /api/auth/refresh, and with single-use refresh-token rotation the later ones
+// present an already-rotated token, fail, and force a logout. Serialising means
+// one refresh runs and every concurrent caller awaits the same result.
+//
+// Exported so AuthContext shares this exact flight instead of racing its own.
+let _refreshInFlight: Promise<RefreshResult> | null = null;
+
+export function refreshSession(): Promise<RefreshResult> {
   if (!_refreshInFlight) {
     _refreshInFlight = fetch('/api/auth/refresh', { method: 'POST' })
-      .then((r) => r.ok)
-      .catch(() => false)
+      .then((r): RefreshResult => {
+        if (r.ok) return 'refreshed';
+        // 401/403 → the refresh token is genuinely invalid/expired.
+        if (r.status === 401 || r.status === 403) return 'invalid';
+        // 5xx / anything else → transient; don't nuke a valid session.
+        return 'error';
+      })
+      .catch((): RefreshResult => 'error')
       .finally(() => {
         _refreshInFlight = null;
       });
@@ -237,11 +255,21 @@ export async function apiFetch<T = unknown>(
     typeof window !== 'undefined'
   ) {
     invalidateTokenCache();
-    const ok = await refreshSession();
+    const result = await refreshSession();
 
-    if (!ok) {
+    if (result === 'invalid') {
+      // The refresh token itself is dead — this is a genuine logout.
       window.location.href = '/login';
       throw new ApiError(401, 'Session expired. Please sign in again.');
+    }
+
+    if (result === 'error') {
+      // Transient refresh failure (backend 5xx / network). Keep the session
+      // and surface a retryable error instead of bouncing to /login.
+      throw new ApiError(
+        503,
+        'Could not refresh your session. Please try again.',
+      );
     }
 
     // Retry — the Route Handler has updated the cookie; cache will re-fetch
