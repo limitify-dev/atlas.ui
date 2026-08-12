@@ -1,8 +1,9 @@
 /**
- * Hook for fetching academics configuration (grades, sections, subjects, classrooms)
+ * Hook for fetching academics configuration (React Query backed)
+ * grades, sections, subjects, classrooms
  */
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   getGrades,
   getSections,
@@ -23,60 +24,28 @@ interface UseAcademicsConfigState {
   error: string | null;
 }
 
+async function fetchConfig() {
+  const [grades, sections, subjects, classrooms] = await Promise.all([
+    getGrades({ skipClientCache: true }),
+    getSections(undefined, { skipClientCache: true }),
+    getSubjects({ skipClientCache: true }),
+    getClassrooms(undefined, { skipClientCache: true }),
+  ]);
+  return { grades, sections, subjects, classrooms };
+}
+
 export function useAcademicsConfig(): UseAcademicsConfigState {
-  const [state, setState] = useState<UseAcademicsConfigState>({
-    grades: null,
-    sections: null,
-    subjects: null,
-    classrooms: null,
-    isLoading: true,
-    error: null,
+  const query = useQuery({
+    queryKey: ['academics-config'],
+    queryFn: fetchConfig,
   });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchConfig = async () => {
-      try {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        const [grades, sections, subjects, classrooms] = await Promise.all([
-          getGrades(),
-          getSections(),
-          getSubjects(),
-          getClassrooms(),
-        ]);
-
-        if (isMounted) {
-          setState({
-            grades,
-            sections,
-            subjects,
-            classrooms,
-            isLoading: false,
-            error: null,
-          });
-        }
-      } catch (err) {
-        if (isMounted) {
-          const message = err instanceof Error ? err.message : 'Failed to load configuration';
-          setState({
-            grades: null,
-            sections: null,
-            subjects: null,
-            classrooms: null,
-            isLoading: false,
-            error: message,
-          });
-        }
-      }
-    };
-
-    fetchConfig();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  return state;
+  return {
+    grades: query.data?.grades ?? null,
+    sections: query.data?.sections ?? null,
+    subjects: query.data?.subjects ?? null,
+    classrooms: query.data?.classrooms ?? null,
+    isLoading: query.isPending,
+    error: query.error ? (query.error as Error).message : null,
+  };
 }

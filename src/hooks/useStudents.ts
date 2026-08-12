@@ -1,8 +1,8 @@
 /**
- * Hook for fetching students
+ * Hook for fetching students (React Query backed)
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getStudents, type StudentsResponse } from '@/lib/students';
 
 interface UseStudentsState {
@@ -13,44 +13,20 @@ interface UseStudentsState {
 }
 
 export function useStudents(page = 1, limit = 50, status?: string): UseStudentsState {
-  const [state, setState] = useState<UseStudentsState>({
-    students: null,
-    isLoading: true,
-    error: null,
+  const query = useQuery({
+    queryKey: ['students', { page, limit, status }],
+    // `skipClientCache` bypasses the api.ts in-memory result cache so React
+    // Query is the single source of truth — no double caching. (It leaves the
+    // Fetch cache mode alone, so browser HTTP caching still applies.)
+    queryFn: () => getStudents(page, limit, status, { skipClientCache: true }),
   });
 
-  const fetchStudents = useCallback(async () => {
-    try {
-      setState((prev) => ({ ...prev, isLoading: true, error: null }));
-      const students = await getStudents(page, limit, status);
-      setState({
-        students,
-        isLoading: false,
-        error: null,
-        refetch: fetchStudents,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load students';
-      setState({
-        students: null,
-        isLoading: false,
-        error: message,
-        refetch: fetchStudents,
-      });
-    }
-  }, [page, limit, status]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    if (isMounted) {
-      fetchStudents();
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [fetchStudents]);
-
-  return state;
+  return {
+    students: query.data ?? null,
+    isLoading: query.isPending,
+    error: query.error ? (query.error as Error).message : null,
+    refetch: async () => {
+      await query.refetch();
+    },
+  };
 }

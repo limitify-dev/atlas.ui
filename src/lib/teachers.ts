@@ -2,7 +2,7 @@
  * Teachers API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface Teacher {
   id: string;
@@ -40,8 +40,8 @@ export interface TeacherStats {
   byDepartment: Record<string, number>;
 }
 
-export async function getTeachers(page = 1, limit = 50, status?: string): Promise<TeachersResponse> {
-  const response = await api.get<any>('/teachers', { page, limit, status });
+export async function getTeachers(page = 1, limit = 50, status?: string, opts?: ApiFetchOptions): Promise<TeachersResponse> {
+  const response = await api.get<any>('/teachers', { page, limit, status }, opts);
   return {
     items: response.data || [],
     total: response.total || 0,

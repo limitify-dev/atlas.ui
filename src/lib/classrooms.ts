@@ -2,7 +2,7 @@
  * Classrooms, Grades, Sections, and Promotions API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 // Subject
 export interface Subject {
@@ -101,8 +101,8 @@ export async function getPromotion(id: string): Promise<Promotion> {
   return response.data;
 }
 
-export async function getGrades(promotionId?: string): Promise<GradesResponse> {
-  const response = await api.get<Grade[]>('/grades', { promotionId });
+export async function getGrades(promotionId?: string, opts?: ApiFetchOptions): Promise<GradesResponse> {
+  const response = await api.get<Grade[]>('/grades', { promotionId }, opts);
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -114,8 +114,8 @@ export async function getGrade(id: string): Promise<Grade> {
   return response.data;
 }
 
-export async function getSections(gradeId?: string): Promise<SectionsResponse> {
-  const response = await api.get<SectionApiItem[]>('/sections', { gradeId });
+export async function getSections(gradeId?: string, opts?: ApiFetchOptions): Promise<SectionsResponse> {
+  const response = await api.get<SectionApiItem[]>('/sections', { gradeId }, opts);
   const sections = (response.data || []).map((section) => ({
     ...section,
     gradeName: section.gradeName ?? section.grade?.name,

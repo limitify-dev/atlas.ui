@@ -308,7 +308,7 @@ function DirectoryTab({
                             <UserRound size={14} strokeWidth={2.2} />
                           </div>
                           <div>
-                            <p className="font-semibold text-[#1A1020] leading-tight">
+                            <p className="atlas-font font-black text-[#1A1020] leading-tight">
                               {s.name}
                             </p>
                           </div>

@@ -2,7 +2,7 @@
  * Conduct/Discipline API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface ConductRecord {
   id: string;
@@ -46,12 +46,13 @@ export async function getConductRecords(
   page = 1,
   limit = 50,
   status?: string,
+  opts?: ApiFetchOptions,
 ): Promise<ConductRecordsResponse> {
   const response = await api.get<ConductRecord[]>('/conduct/records', {
     page,
     limit,
     status,
-  });
+  }, opts);
   // Normalize response to items format
   return {
     items: response.data || [],

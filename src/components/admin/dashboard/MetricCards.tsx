@@ -59,7 +59,7 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
               <p className="body-font text-xs font-medium text-zinc-500">
                 {card.label}
               </p>
-              <p className="atlas-font mt-2 text-3xl font-black tracking-tight text-[#1A1020]">
+              <p className="atlas-font mt-2 text-3xl font-medium tracking-tight text-[#1A1020]">
                 {isLoading ? "—" : card.value}
               </p>
               <p className="body-font mt-1 text-xs text-zinc-400">

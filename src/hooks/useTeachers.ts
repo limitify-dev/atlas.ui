@@ -1,8 +1,8 @@
 /**
- * Hook for fetching teachers
+ * Hook for fetching teachers (React Query backed)
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getTeachers, type TeachersResponse } from '@/lib/teachers';
 
 interface UseTeachersState {
@@ -13,44 +13,17 @@ interface UseTeachersState {
 }
 
 export function useTeachers(page = 1, limit = 50, status?: string): UseTeachersState {
-  const [state, setState] = useState<UseTeachersState>({
-    teachers: null,
-    isLoading: true,
-    error: null,
+  const query = useQuery({
+    queryKey: ['teachers', { page, limit, status }],
+    queryFn: () => getTeachers(page, limit, status, { skipClientCache: true }),
   });
 
-  const fetchTeachers = useCallback(async () => {
-    try {
-      setState((prev) => ({ ...prev, isLoading: true, error: null }));
-      const teachers = await getTeachers(page, limit, status);
-      setState({
-        teachers,
-        isLoading: false,
-        error: null,
-        refetch: fetchTeachers,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load teachers';
-      setState({
-        teachers: null,
-        isLoading: false,
-        error: message,
-        refetch: fetchTeachers,
-      });
-    }
-  }, [page, limit, status]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    if (isMounted) {
-      fetchTeachers();
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [fetchTeachers]);
-
-  return state;
+  return {
+    teachers: query.data ?? null,
+    isLoading: query.isPending,
+    error: query.error ? (query.error as Error).message : null,
+    refetch: async () => {
+      await query.refetch();
+    },
+  };
 }

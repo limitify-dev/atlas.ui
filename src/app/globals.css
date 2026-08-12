@@ -37,6 +37,13 @@
 .atlas-font {
   font-family: "Cabinet Grotesk", system-ui, sans-serif;
 }
+
+/* Cabinet's 900 weight is overly dense for interface headings. Keep display
+   metrics free to opt into it, but render semantic page/card titles at 700. */
+:where(h1, h2, h3, h4, h5, h6,p,span,Link).atlas-font.font-black {
+  font-weight: 600;
+}
+
 .body-font {
   font-family: "DM Sans", system-ui, sans-serif;
 }

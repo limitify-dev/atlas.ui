@@ -20,7 +20,11 @@ export interface MyNotifications {
 }
 
 export async function getMyNotifications(limit = 20): Promise<MyNotifications> {
-  const res = await api.get<MyNotifications>("/notifications/my", { limit });
+  const res = await api.get<MyNotifications>(
+    "/notifications/my",
+    { limit },
+    { cache: "no-store" },
+  );
   const data = res.data as MyNotifications;
   return {
     notifications: data?.notifications ?? [],
@@ -29,7 +33,11 @@ export async function getMyNotifications(limit = 20): Promise<MyNotifications> {
 }
 
 export async function getUnreadCount(): Promise<number> {
-  const res = await api.get<{ unreadCount: number }>("/notifications/unread-count");
+  const res = await api.get<{ unreadCount: number }>(
+    "/notifications/unread-count",
+    undefined,
+    { cache: "no-store" },
+  );
   return res.data?.unreadCount ?? 0;
 }
 

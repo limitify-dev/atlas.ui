@@ -2,7 +2,7 @@
  * Academics API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface AttendanceStats {
   present: number;
@@ -42,18 +42,18 @@ export interface CardStats {
   inactiveCards: number;
 }
 
-export async function getAttendanceStats(date?: string): Promise<AttendanceStats> {
-  const response = await api.get<AttendanceStats>('/attendance/stats', { date });
+export async function getAttendanceStats(date?: string, opts?: ApiFetchOptions): Promise<AttendanceStats> {
+  const response = await api.get<AttendanceStats>('/attendance/stats', { date }, opts);
   return response.data;
 }
 
-export async function getConductStats(): Promise<ConductStats> {
-  const response = await api.get<ConductStats>('/conduct/stats/overview');
+export async function getConductStats(opts?: ApiFetchOptions): Promise<ConductStats> {
+  const response = await api.get<ConductStats>('/conduct/stats/overview', undefined, opts);
   return response.data;
 }
 
-export async function getStudentStats(): Promise<StudentStats> {
-  const response = await api.get<StudentStats>('/students/statistics');
+export async function getStudentStats(opts?: ApiFetchOptions): Promise<StudentStats> {
+  const response = await api.get<StudentStats>('/students/statistics', undefined, opts);
   return response.data;
 }
 

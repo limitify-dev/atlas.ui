@@ -163,7 +163,7 @@ export default function ParentsManagement() {
                   <div className="min-w-0">
                     <Link
                       href={`/parents/${parent.id}`}
-                      className="body-font block truncate text-sm font-semibold text-[#1A1020] hover:text-[#406AAF]"
+                      className="body-font block truncate text-sm atlas-font font-black text-[#1A1020] hover:text-[#406AAF]"
                     >
                       {parent.firstName} {parent.lastName}
                     </Link>

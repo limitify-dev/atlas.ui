@@ -1,8 +1,8 @@
 /**
- * Hook for fetching attendance records
+ * Hook for fetching attendance records (React Query backed)
  */
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getAttendanceRecords, type AttendanceRecordsResponse } from '@/lib/attendance';
 
 interface UseAttendanceState {
@@ -17,45 +17,15 @@ export function useAttendance(
   page = 1,
   limit = 50,
 ): UseAttendanceState {
-  const [state, setState] = useState<UseAttendanceState>({
-    attendance: null,
-    isLoading: true,
-    error: null,
+  const query = useQuery({
+    queryKey: ['attendance', { date, sectionId, page, limit }],
+    queryFn: () =>
+      getAttendanceRecords(date, sectionId, page, limit, { skipClientCache: true }),
   });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchAttendance = async () => {
-      try {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        const attendance = await getAttendanceRecords(date, sectionId, page, limit);
-
-        if (isMounted) {
-          setState({
-            attendance,
-            isLoading: false,
-            error: null,
-          });
-        }
-      } catch (err) {
-        if (isMounted) {
-          const message = err instanceof Error ? err.message : 'Failed to load attendance';
-          setState({
-            attendance: null,
-            isLoading: false,
-            error: message,
-          });
-        }
-      }
-    };
-
-    fetchAttendance();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [date, sectionId, page, limit]);
-
-  return state;
+  return {
+    attendance: query.data ?? null,
+    isLoading: query.isPending,
+    error: query.error ? (query.error as Error).message : null,
+  };
 }

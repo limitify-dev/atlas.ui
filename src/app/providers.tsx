@@ -14,18 +14,25 @@ export default function Providers({ children }: { children: React.ReactNode }) {
             // us to back off. Other errors still get a couple of retries
             // for transient network blips.
             retry: (failureCount, error) => {
-              if (error instanceof ApiError && error.statusCode === 429) return false;
+              if (error instanceof ApiError && error.statusCode === 429)
+                return false;
               return failureCount < 2;
             },
             // Without a staleTime every screen re-mount (tab switch, nav
             // back) refetches over the network instead of serving the
-            // cache — 30s keeps data reasonably fresh while actually
+            // cache — 2 minutes keeps data reasonably fresh while actually
             // behaving like a cache.
-            staleTime: 1000 * 30,
+            staleTime: 2 * 60 * 1000,
+            gcTime: 30 * 60 * 1000,
+            refetchOnMount: false,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
           },
         },
       }),
   );
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
 }

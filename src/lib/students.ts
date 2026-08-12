@@ -2,7 +2,7 @@
  * Students API client
  */
 
-import { api } from './api';
+import { api, type ApiFetchOptions } from './api';
 
 export interface Student {
   id: string;
@@ -53,8 +53,8 @@ function normalizeStudent(s: any): Student {
   };
 }
 
-export async function getStudents(page = 1, limit = 50, status?: string): Promise<StudentsResponse> {
-  const response = await api.get<any>('/students', { page, limit, status });
+export async function getStudents(page = 1, limit = 50, status?: string, opts?: ApiFetchOptions): Promise<StudentsResponse> {
+  const response = await api.get<any>('/students', { page, limit, status }, opts);
   const raw: any[] = response.data || [];
   return {
     items: raw.map(normalizeStudent),
