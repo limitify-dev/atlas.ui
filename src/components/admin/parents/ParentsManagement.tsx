@@ -17,6 +17,7 @@ import {
   type ParentDirectoryEntry,
 } from "@/lib/parents";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { ListSkeleton } from "@/components/ui/Skeletons";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 const PAGE_SIZE = 15;
@@ -130,11 +131,7 @@ export default function ParentsManagement() {
         </div>
 
         {loading ? (
-          <div className="divide-y divide-zinc-100">
-            {[1, 2, 3, 4].map((row) => (
-              <div key={row} className="h-24 animate-pulse bg-zinc-50/60" />
-            ))}
-          </div>
+          <ListSkeleton rows={5} className="p-4" />
         ) : error ? (
           <p className="body-font py-12 text-center text-sm text-rose-500">
             {error}

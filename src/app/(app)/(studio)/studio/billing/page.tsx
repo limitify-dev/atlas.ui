@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import {
   CreditCard,
   Plus,
@@ -343,7 +344,7 @@ export default function StudioBillingPage() {
         </div>
         <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
           {statesLoading ? (
-            <p className="py-10 text-center body-font text-sm text-zinc-400">Loading…</p>
+            <TableSkeleton columns={6} />
           ) : statesError ? (
             <div className="py-14 text-center">
               <AlertTriangle size={28} className="mx-auto text-rose-200 mb-3" />
@@ -544,7 +545,7 @@ export default function StudioBillingPage() {
 
         <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
           {isLoading ? (
-            <p className="py-10 text-center body-font text-sm text-zinc-400">Loading…</p>
+            <TableSkeleton columns={6} />
           ) : loadError ? (
             <div className="py-14 text-center">
               <AlertTriangle size={28} className="mx-auto text-rose-200 mb-3" />

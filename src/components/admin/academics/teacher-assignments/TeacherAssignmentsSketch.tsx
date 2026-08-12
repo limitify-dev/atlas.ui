@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import {
   BookOpen,
   ChevronLeft,
@@ -405,9 +406,7 @@ export default function TeacherAssignmentsSketch() {
             </div>
 
             {isLoading ? (
-              <p className="body-font py-8 text-center text-sm text-zinc-400">
-                Loading teachers…
-              </p>
+              <TableSkeleton columns={6} />
             ) : filteredTeachers.length === 0 ? (
               <p className="body-font py-8 text-center text-sm text-zinc-400">
                 {teachers.length === 0

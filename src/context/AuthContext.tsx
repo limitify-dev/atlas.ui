@@ -22,7 +22,7 @@ import React, {
   useState,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { invalidateTokenCache } from '@/lib/api';
+import { invalidateTokenCache, refreshSession } from '@/lib/api';
 import type { AuthUser } from '@/types/auth';
 
 
@@ -79,17 +79,21 @@ export function AuthProvider({
         // The access token cookie is short-lived (14 min) and expires on a
         // fixed schedule regardless of user activity. Before treating a 401
         // here as "logged out", try a silent refresh — the refresh token is
-        // valid for 7 days and this is the same recovery apiFetch() already
-        // does for API calls made during the session.
+        // valid for 7 days. Crucially we go through the SHARED single-flight
+        // refresh in api.ts, so this bootstrap and the first data fetch can't
+        // both consume the same (single-use, rotated) refresh token and race
+        // each other into a spurious logout.
         if (res.status === 401 || res.status === 403) {
-          const refreshRes = await fetch('/api/auth/refresh', {
-            method: 'POST',
-            credentials: 'include',
-          });
-          if (refreshRes.ok) {
+          const result = await refreshSession();
+          if (result === 'refreshed') {
             invalidateTokenCache();
             res = await fetch('/api/auth/me', { credentials: 'include' });
+          } else if (result === 'error') {
+            // Transient refresh failure — keep the current session and don't
+            // bounce to /login over a momentary blip.
+            return;
           }
+          // 'invalid' falls through to the check below → genuine logout.
         }
 
         if (res.status === 401 || res.status === 403) {

@@ -7,6 +7,7 @@ import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
 import type { PaymentPromise } from "@/lib/finance";
 import { usePendingPromises, useExpiringSoonPromises, useReviewPromise } from "@/hooks/useFinance";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -229,7 +230,7 @@ export default function FinanceFollowUpPage() {
       {/* Grace Requests Table */}
       <SketchCard className="border border-zinc-200/70 bg-white">
         {isLoading ? (
-          <p className="body-font text-xs text-zinc-400 py-6 text-center">Loading...</p>
+          <TableSkeleton columns={6} />
         ) : getCurrentList().length === 0 ? (
           <div className="flex flex-col items-center py-8 text-center">
             <Clock3 size={20} className="text-zinc-300 mb-3" />

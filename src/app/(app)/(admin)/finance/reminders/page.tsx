@@ -45,6 +45,7 @@ import {
   useBulkArchiveInvoices,
   useBulkUnarchiveInvoices,
 } from "@/hooks/useFinance";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import ClassMultiSelect from "@/components/admin/finance/ClassMultiSelect";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1063,14 +1064,8 @@ export default function FinanceFeeItemsPage() {
 
       {/* Fee Items Grid */}
       {isLoading ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-8 text-center">
-          <Loader2
-            size={20}
-            className="mx-auto text-zinc-300 animate-spin mb-2"
-          />
-          <p className="body-font text-xs text-zinc-400">
-            Loading fee items from server...
-          </p>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4">
+          <TableSkeleton columns={6} />
         </div>
       ) : filteredItems.length === 0 && !loadError ? (
         <div className="rounded-xl border border-zinc-200 bg-white p-8 text-center">

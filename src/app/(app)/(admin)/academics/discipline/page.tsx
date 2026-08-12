@@ -25,6 +25,7 @@ import {
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 import { getGrades, getSections, type Grade, type Section } from "@/lib/classrooms";
 import { resolveConductRecord, type ConductRecord } from "@/lib/conduct";
@@ -1112,7 +1113,7 @@ export default function AcademicsDisciplinePage() {
                   )}
 
                   {isLoadingConduct ? (
-                    <p className="body-font text-xs text-zinc-400">Loading...</p>
+                    <TableSkeleton columns={6} />
                   ) : studentData.length === 0 ? (
                     <SketchCard className="bg-white border border-zinc-200/70 rounded-lg p-8 text-center">
                       <p className="body-font text-sm text-zinc-400">No conduct records found.</p>
@@ -1348,7 +1349,7 @@ export default function AcademicsDisciplinePage() {
                   </div>
                 )}
                 {isLoadingPerms ? (
-                  <p className="body-font text-xs text-zinc-400 py-6 text-center">Loading...</p>
+                  <TableSkeleton columns={6} />
                 ) : filteredPermissions.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-10 text-center">
                     <Users size={20} className="text-zinc-400" />

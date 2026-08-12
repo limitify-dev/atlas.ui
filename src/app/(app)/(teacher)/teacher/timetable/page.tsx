@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { getMyTeacherProfile, type MyTeacherProfile } from "@/lib/teacher-portal";
 import {
   WEEK_DAYS,
@@ -35,7 +36,11 @@ export default function TeacherTimetablePage() {
   }, [entries]);
 
   if (isLoading) {
-    return <p className="body-font p-4 text-sm text-zinc-400 sm:p-6">Loading your timetable…</p>;
+    return (
+      <div className="p-4 sm:p-6">
+        <TableSkeleton columns={6} minWidth="760px" />
+      </div>
+    );
   }
 
   const noClasses = (profile?.sections.length ?? 0) === 0;

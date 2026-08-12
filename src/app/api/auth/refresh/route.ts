@@ -33,9 +33,19 @@ export async function POST() {
   }
 
   if (!apiRes.ok) {
-    // Refresh token is expired or revoked — clear everything
-    await clearTokenCookies();
-    return NextResponse.json({ message: 'Session expired.' }, { status: 401 });
+    // Only a definitive rejection means the session is truly dead. A transient
+    // backend failure (5xx) — or losing a refresh-token rotation race — must
+    // NOT wipe an otherwise-valid session, or the user gets logged out over a
+    // momentary blip. Clear cookies only on 401/403; surface everything else
+    // as a retryable 503 with cookies intact.
+    if (apiRes.status === 401 || apiRes.status === 403) {
+      await clearTokenCookies();
+      return NextResponse.json({ message: 'Session expired.' }, { status: 401 });
+    }
+    return NextResponse.json(
+      { message: 'Refresh temporarily unavailable.' },
+      { status: 503 },
+    );
   }
 
   const payload = await apiRes.json() as AuthResponse;

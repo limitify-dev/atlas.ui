@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import {
   Building2,
   CalendarDays,
@@ -420,7 +421,7 @@ export default function StudioTenantsPage() {
       {/* Table */}
       <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
         {isLoading ? (
-          <p className="py-10 text-center body-font text-sm text-zinc-400">Loading…</p>
+          <TableSkeleton columns={6} />
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center">
             <Building2 size={28} className="mx-auto text-zinc-200 mb-3" />
