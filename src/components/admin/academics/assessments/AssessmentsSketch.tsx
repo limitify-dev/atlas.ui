@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeletonRows } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 import { getGrades, getSections, type Grade, type Section } from "@/lib/classrooms";
 import {
@@ -721,11 +722,7 @@ export default function AssessmentsSketch() {
                 </thead>
                 <tbody>
                   {isLoading ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center body-font text-sm text-zinc-400">
-                        Loading assessments…
-                      </td>
-                    </tr>
+                    <TableSkeletonRows columns={7} />
                   ) : filteredAssessments.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-zinc-400">

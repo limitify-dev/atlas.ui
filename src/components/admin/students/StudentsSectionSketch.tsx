@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import SketchPill from "@/components/admin/common/SketchPill";
+import { Skeleton } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 
 // ── primitives ────────────────────────────────────────────────────────────────
@@ -91,7 +92,14 @@ function AttendanceTab({ studentId }: { studentId: string }) {
       .finally(() => setLoading(false));
   }, [studentId, period]);
 
-  if (loading) return <div className="py-10 text-center"><p className="body-font text-sm text-zinc-400">Loading…</p></div>;
+  if (loading)
+    return (
+      <div className="space-y-3 py-6">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+    );
   if (!data) return <EmptyState msg="No attendance data available." />;
 
   const TrendIcon = data.trend === "up" ? TrendingUp : data.trend === "down" ? TrendingDown : Minus;
@@ -250,8 +258,10 @@ function AcademicTab({ studentId }: { studentId: string }) {
 
   if (loading) {
     return (
-      <div className="py-10 text-center">
-        <p className="body-font text-sm text-zinc-400">Loading…</p>
+      <div className="space-y-3 py-6">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-4 w-1/2" />
       </div>
     );
   }
@@ -467,7 +477,14 @@ function OverviewTab({ studentId }: { studentId: string }) {
     }).finally(() => setLoading(false));
   }, [studentId]);
 
-  if (loading) return <div className="py-10 text-center"><p className="body-font text-sm text-zinc-400">Loading…</p></div>;
+  if (loading)
+    return (
+      <div className="space-y-3 py-6">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+    );
 
   const noData = !att && !latestCard && grades.length === 0;
   if (noData) return <EmptyState msg="No academic or attendance data on file yet." />;

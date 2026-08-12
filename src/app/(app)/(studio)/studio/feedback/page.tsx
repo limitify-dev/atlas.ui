@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ListSkeleton } from "@/components/ui/Skeletons";
 import { MessageSquare, Bug, Lightbulb, AlertCircle, HelpCircle, CheckCircle2, Eye, Flag } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -177,7 +178,7 @@ export default function StudioFeedbackPage() {
       {/* Feedback list */}
       <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
         {isLoading ? (
-          <p className="py-10 text-center body-font text-sm text-zinc-400">Loading…</p>
+          <ListSkeleton rows={5} showAvatar={false} className="p-4" />
         ) : loadError ? (
           <div className="py-14 text-center">
             <AlertCircle size={28} className="mx-auto text-rose-200 mb-3" />

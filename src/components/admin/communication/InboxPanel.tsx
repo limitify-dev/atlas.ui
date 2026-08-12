@@ -39,6 +39,7 @@ import {
   ImageOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ListSkeleton } from "@/components/ui/Skeletons";
 import {
   type Conversation,
   type ChatMessage,
@@ -533,10 +534,7 @@ function NewConvoPanel({
       {/* Contact list */}
       <div className="flex-1 overflow-y-auto">
         {loading ? (
-          <div className="flex flex-col items-center justify-center h-32 gap-2">
-            <div className="h-5 w-5 rounded-full border-2 border-zinc-200 border-t-zinc-600 animate-spin" />
-            <p className="body-font text-xs text-zinc-400">Loading contacts…</p>
-          </div>
+          <ListSkeleton rows={6} className="p-3" />
         ) : groups.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 gap-1.5 text-zinc-400">
             <Search size={18} className="text-zinc-200" />

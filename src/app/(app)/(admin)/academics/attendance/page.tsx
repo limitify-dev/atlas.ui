@@ -14,6 +14,7 @@ import {
 import AcademicsSectionHeader from "@/components/admin/academics/shared/AcademicsSectionHeader";
 import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 import {
   getGrades,
@@ -642,10 +643,8 @@ export default function AcademicsAttendancePage() {
           </div>
         </SketchCard>
       ) : isLoadingRoster && dateMode === "single" ? (
-        <SketchCard className="rounded-xl bg-white border border-zinc-200/70 p-10">
-          <div className="flex flex-col items-center justify-center text-center">
-            <p className="text-sm text-zinc-400">Loading...</p>
-          </div>
+        <SketchCard className="rounded-xl bg-white border border-zinc-200/70">
+          <TableSkeleton columns={6} minWidth="760px" />
         </SketchCard>
       ) : dateMode === "single" && roster.length === 0 ? (
         <SketchCard className="rounded-xl bg-white border border-zinc-200/70 p-10">
@@ -793,9 +792,7 @@ export default function AcademicsAttendancePage() {
           </div>
 
           {isLoadingRange ? (
-            <p className="body-font text-xs text-zinc-400 py-6 text-center">
-              Loading...
-            </p>
+            <TableSkeleton columns={6} />
           ) : rangeSummary.length === 0 ? (
             <p className="body-font text-xs text-zinc-400 py-6 text-center">
               No attendance records found for this range.

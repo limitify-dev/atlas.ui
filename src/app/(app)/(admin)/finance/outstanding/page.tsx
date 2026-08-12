@@ -19,6 +19,7 @@ import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills
 import SketchCard from "@/components/admin/common/SketchCard";
 import { cn } from "@/lib/utils";
 import { useAllInvoices, usePendingSubmissions, useBulkReviewSubmissions } from "@/hooks/useFinance";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { getGrades, getSections } from "@/lib/classrooms";
 import type { Grade, Section } from "@/lib/classrooms";
 import { api } from "@/lib/api";
@@ -1072,10 +1073,7 @@ export default function FinanceOutstandingPage() {
         </div>
 
         {isLoading ? (
-          <div className="px-4 py-10 text-center">
-            <Loader2 size={18} className="mx-auto text-zinc-300 animate-spin mb-2" />
-            <p className="body-font text-xs text-zinc-400">Loading student balances...</p>
-          </div>
+          <TableSkeleton columns={7} minWidth="760px" />
         ) : pageStudents.length === 0 ? (
           <div className="px-4 py-10 text-center">
             <Users size={22} className="mx-auto text-zinc-300 mb-2" />

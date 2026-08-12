@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 import { api } from "@/lib/api";
 import { useTeachers } from "@/hooks/useTeachers";
@@ -297,7 +298,9 @@ export default function TeachersManagementSketch() {
           </div>
         ) : null}
 
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <TableSkeleton columns={8} minWidth="980px" />
+        ) : filtered.length === 0 ? (
           <p className="body-font text-sm text-zinc-400 py-8 text-center">
             No teachers match your filters.
           </p>

@@ -16,6 +16,7 @@ import {
   Send,
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -252,7 +253,9 @@ function DirectoryTab({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {isLoading ? (
+        <TableSkeleton columns={7} minWidth="1000px" />
+      ) : filtered.length === 0 ? (
         <p className="body-font text-sm text-zinc-400 py-8 text-center">
           No staff match your filters.
         </p>

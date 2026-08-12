@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import {
   CalendarClock,
   ChevronRight,
@@ -320,7 +321,7 @@ export default function TimetableManagementSketch() {
           )}
         </div>
         {isLoading ? (
-          <p className="body-font text-xs text-zinc-400">Loading…</p>
+          <TableSkeleton columns={6} />
         ) : (
           <div className="space-y-3">
             {grades.length > 0 && (

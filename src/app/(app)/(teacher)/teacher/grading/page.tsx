@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Save, X, ChevronRight } from "lucide-react";
 import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 import { getMyTeacherProfile, type MyTeacherProfile } from "@/lib/teacher-portal";
 import {
@@ -405,9 +406,9 @@ export default function TeacherGradingPage() {
       {selectedSectionId && selectedSubjectId && term.trim() && (
         <SketchCard className="rounded-xl bg-white p-0">
           {isLoadingStudents ? (
-            <p className="body-font p-6 text-sm text-zinc-400">
-              Loading students…
-            </p>
+            <div className="p-4">
+              <TableSkeleton columns={5} minWidth="480px" />
+            </div>
           ) : students.length === 0 ? (
             <p className="body-font p-6 text-sm text-zinc-400">
               No students found in this section.

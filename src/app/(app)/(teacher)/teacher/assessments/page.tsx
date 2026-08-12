@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Link, Plus } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
+import { TableSkeleton } from "@/components/ui/Skeletons";
 import { api } from "@/lib/api";
 import { getMyTeacherProfile, type MyTeacherProfile } from "@/lib/teacher-portal";
 import type { StudentGrade } from "@/lib/assignments";
@@ -353,7 +354,7 @@ export default function TeacherAssessmentsPage() {
   if (isLoading) {
     return (
       <div className="space-y-4 p-4 sm:p-6">
-        <p className="body-font text-sm text-zinc-400">Loading assignments…</p>
+        <TableSkeleton columns={6} minWidth="640px" />
       </div>
     );
   }
