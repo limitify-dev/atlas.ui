@@ -52,3 +52,7 @@ export async function markAllNotificationsRead(): Promise<void> {
 export async function dismissNotification(id: string): Promise<void> {
   await api.delete(`/notifications/${id}/dismiss`);
 }
+
+export async function clearAllNotifications(): Promise<void> {
+  await api.delete("/notifications/clear-all");
+}

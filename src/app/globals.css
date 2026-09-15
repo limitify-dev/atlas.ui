@@ -1,5 +1,12 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=DM+Sans:wght@300;400;500&display=swap");
 @import "tailwindcss";
+/* theme-dark.css is imported from layout.tsx, not here — Tailwind v4's bundler
+   drops this nested @import so the dark rules never reach the build. */
+
+/* Toggle dark mode via a `.dark` class on <html> instead of the OS
+   preference, so the in-app ThemeToggle controls it. Any `dark:`
+   utilities also key off this class. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
   font-family: "Cabinet Grotesk";
@@ -200,4 +207,34 @@ body {
 .btn-outline-lg {
   padding: 14px 36px;
   font-size: 16px;
+}
+
+/* ── Print: isolate a report for printing / "Save as PDF" ──
+   Any page can drop an element with id="attendance-report" (or the
+   .print-sheet class) and a "Print" button; everything else — the app
+   shell, nav, controls, and any .no-print element — is hidden. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #attendance-report,
+  #attendance-report *,
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible;
+  }
+  #attendance-report,
+  .print-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 24px;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }

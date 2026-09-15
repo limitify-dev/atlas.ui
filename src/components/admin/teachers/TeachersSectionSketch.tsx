@@ -1,22 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   BookOpen,
   CalendarClock,
+  Camera,
   ChevronLeft,
   ClipboardList,
   CreditCard,
   GraduationCap,
+  Loader2,
   Mail,
+  Pencil,
   Phone,
   School2,
   UserRound,
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { resendTeacherInvite, updateTeacher } from "@/lib/teachers";
+import EditTeacherDrawer, {
+  type EditableTeacher,
+} from "./EditTeacherDrawer";
 import {
   WEEK_DAYS,
   createEntry,
@@ -86,6 +93,9 @@ export default function TeachersSectionSketch() {
   const teacherId = (Array.isArray(params?.id) ? params.id[0] : params?.id) ?? "";
 
   const [teacher, setTeacher] = useState<ApiTeacher | null>(null);
+  const [showEdit, setShowEdit] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [sections, setSections] = useState<AlignmentSection[]>([]);
   const [subjects, setSubjects] = useState<AlignmentSubject[]>([]);
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
@@ -94,6 +104,8 @@ export default function TeachersSectionSketch() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
 
   // Timetable cell editor
   const [editingCell, setEditingCell] = useState<{ periodId: string; day: DayOfWeek } | null>(null);
@@ -294,6 +306,39 @@ export default function TeachersSectionSketch() {
     }
   }
 
+  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !teacher) return;
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("photo", file);
+      const updated = await updateTeacher(teacher.id, fd);
+      setTeacher((prev) => (prev ? { ...prev, ...updated } : prev));
+    } catch {
+      // keep current photo on failure
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleResendInvite() {
+    if (!teacher) return;
+    setResending(true);
+    setResendMsg(null);
+    try {
+      const res = await resendTeacherInvite(teacher.id);
+      setResendMsg(`Invite re-sent to ${res.email}.`);
+    } catch (e) {
+      setResendMsg(
+        e instanceof Error ? e.message : "Could not re-send the invite.",
+      );
+    } finally {
+      setResending(false);
+    }
+  }
+
   if (isLoading && !teacher) {
     return (
       <div className="p-4 sm:p-6">
@@ -323,15 +368,50 @@ export default function TeachersSectionSketch() {
         {/* ── Bio card ─────────────────────────────────────────────────────── */}
         <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
           <div className="rounded-2xl bg-white border border-zinc-200/70 p-5">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowEdit(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+              >
+                <Pencil size={12} /> Edit
+              </button>
+            </div>
             <div className="flex flex-col items-center text-center">
-              {teacher.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={teacher.photoUrl} alt={name} className="h-20 w-20 rounded-full object-cover border-2 border-zinc-100" />
-              ) : (
-                <div className="h-20 w-20 rounded-full bg-[#406AAF] flex items-center justify-center text-white text-2xl font-bold">
-                  {initials || <UserRound size={26} />}
-                </div>
-              )}
+              <div className="relative h-20 w-20">
+                {teacher.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={teacher.photoUrl}
+                    alt={name}
+                    className="h-20 w-20 rounded-full object-cover border-2 border-zinc-100"
+                  />
+                ) : (
+                  <div className="h-20 w-20 rounded-full bg-[#406AAF] flex items-center justify-center text-white text-2xl font-bold">
+                    {initials || <UserRound size={26} />}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => photoRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#406AAF] text-white shadow hover:bg-[#3059a0] disabled:opacity-60"
+                  aria-label="Change photo"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Camera size={13} />
+                  )}
+                </button>
+                <input
+                  ref={photoRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePhotoChange}
+                />
+              </div>
               <p className="atlas-font mt-3 text-lg font-black text-[#1A1020]">{name}</p>
               <p className="body-font text-xs text-zinc-400">
                 {teacher.teacherId ? `${teacher.teacherId} · ` : ""}
@@ -346,6 +426,24 @@ export default function TeachersSectionSketch() {
               >
                 {teacher.status ?? "ACTIVE"}
               </span>
+
+              {teacher.status === "PENDING" && (
+                <div className="mt-2 flex flex-col items-center gap-1">
+                  <button
+                    onClick={handleResendInvite}
+                    disabled={resending}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 body-font text-[11px] font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
+                  >
+                    {resending && <Loader2 size={11} className="animate-spin" />}
+                    Resend invite
+                  </button>
+                  {resendMsg && (
+                    <p className="body-font text-[10px] text-zinc-400">
+                      {resendMsg}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="mt-4 space-y-2.5 border-t border-zinc-100 pt-4">
@@ -672,6 +770,21 @@ export default function TeachersSectionSketch() {
             </div>
           </div>
         </div>
+      )}
+
+      {showEdit && teacher && (
+        <EditTeacherDrawer
+          teacher={teacher as unknown as EditableTeacher}
+          onClose={() => setShowEdit(false)}
+          onSuccess={(updated) => {
+            setShowEdit(false);
+            if (updated) {
+              setTeacher((prev) =>
+                prev ? { ...prev, ...(updated as Partial<ApiTeacher>) } : prev,
+              );
+            }
+          }}
+        />
       )}
     </div>
   );

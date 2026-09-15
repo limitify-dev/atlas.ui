@@ -27,7 +27,7 @@ export default function AcademicsSectionHeader({
         ))}
       </div>
 
-      <div className=" bg-white">
+      <div>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="atlas-font text-lg font-black tracking-tight text-[#1A1020]">

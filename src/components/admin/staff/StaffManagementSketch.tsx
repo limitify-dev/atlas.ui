@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { getStaffList, type Staff } from "@/lib/staff";
+import { getStaffList, deleteStaffMembers, type Staff } from "@/lib/staff";
 import { api } from "@/lib/api";
 import {
   Plus,
@@ -11,12 +12,14 @@ import {
   CheckCircle2,
   Eye,
   MinusCircle,
+  Trash2,
   UserRound,
   X,
   Send,
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { TableSkeleton } from "@/components/ui/Skeletons";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -114,17 +117,43 @@ function mapStaffRoleToPermRole(staffRole?: string): PermRole {
 function DirectoryTab({
   staffList,
   isLoading,
+  onChanged,
 }: {
   staffList: StaffRow[];
   isLoading: boolean;
+  onChanged: () => void | Promise<void>;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState("All Departments");
   const [role, setRole] = useState<"All Roles" | PermRole>("All Roles");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    const { deleted, failed } = await deleteStaffMembers(selectedIds);
+    setDeleting(false);
+    await onChanged();
+    // Staff changes ripple into permissions, dashboards and directories — mark
+    // every cached query stale so the whole app reflects the removal.
+    void queryClient.invalidateQueries();
+    if (failed.length > 0) {
+      setDeleteError(
+        `Removed ${deleted}. ${failed.length} could not be removed.`,
+      );
+      setSelectedIds(failed.map((f) => f.id));
+      return;
+    }
+    setShowDeleteConfirm(false);
+    setSelectedIds([]);
+  };
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
@@ -168,221 +197,255 @@ function DirectoryTab({
   }
 
   return (
-    <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">
-          Staff Directory
-        </h3>
-        <p className="body-font text-xs text-zinc-400">
-          {filtered.length} of {isLoading ? "—" : staffList.length} shown
-        </p>
-      </div>
-
-      {/* Filters */}
-      <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-        <input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            resetPage();
-          }}
-          placeholder="Search by name or staff ID…"
-          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-sm outline-none focus:border-[#406AAF] focus:bg-white transition-all placeholder:text-zinc-400"
-        />
-        <select
-          value={dept}
-          onChange={(e) => {
-            setDept(e.target.value);
-            resetPage();
-          }}
-          className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-600 cursor-pointer"
-        >
-          {DEPARTMENTS.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
-        <select
-          value={role}
-          onChange={(e) => {
-            setRole(e.target.value as typeof role);
-            resetPage();
-          }}
-          className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-600 cursor-pointer"
-        >
-          {ROLES.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Bulk action bar */}
-      {selectedIds.length > 0 && (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2">
-          <p className="body-font text-xs text-zinc-500">
-            {selectedIds.length} selected
+    <>
+      <SketchCard className="bg-white border border-zinc-200/70 rounded-lg">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="atlas-font text-md font-black tracking-tight text-[#1A1020]">
+            Staff Directory
+          </h3>
+          <p className="body-font text-xs text-zinc-400">
+            {filtered.length} of {isLoading ? "—" : staffList.length} shown
           </p>
-          <div className="flex items-center gap-2">
-            <select
-              value={bulkAction}
-              onChange={(e) => setBulkAction(e.target.value)}
-              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-zinc-600"
-            >
-              {[
-                "Bulk Action",
-                "Change Role",
-                "Send Notice",
-                "Mark On Leave",
-                "Deactivate",
-              ].map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-            <button
-              disabled={bulkAction === "Bulk Action"}
-              className="rounded-lg bg-[#1A1020] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-40"
-            >
-              Apply
-            </button>
-            <button
-              onClick={() => setSelectedIds([])}
-              className="rounded-lg border border-zinc-200 px-3 py-1.5 body-font text-xs text-zinc-500 hover:bg-zinc-100 transition-colors"
-            >
-              Clear
-            </button>
-          </div>
         </div>
-      )}
 
-      {isLoading ? (
-        <TableSkeleton columns={7} minWidth="1000px" />
-      ) : filtered.length === 0 ? (
-        <p className="body-font text-sm text-zinc-400 py-8 text-center">
-          No staff match your filters.
-        </p>
-      ) : (
-        <>
-          <div className="overflow-x-auto">
-            <table
-              className="w-full body-font text-sm"
-              style={{ minWidth: "1000px" }}
-            >
-              <thead>
-                <tr className="text-left text-zinc-400">
-                  <th className="px-4 py-2.5">
-                    <input
-                      type="checkbox"
-                      checked={allPageSelected}
-                      onChange={toggleAll}
-                      className="h-4 w-4 accent-[#406AAF]"
-                    />
-                  </th>
-                  {[
-                    "Staff Member",
-                    "Title",
-                    "Department",
-                    "Email",
-                    "Joining Date",
-                    "",
-                  ].map((col) => (
-                    <th key={col} className="px-4 py-2.5 font-medium">
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((s) => {
-                  return (
-                    <tr
-                      key={s.id}
-                      className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
-                    >
-                      <td className="px-4 py-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(s.id)}
-                          onChange={() => toggleOne(s.id)}
-                          className="h-4 w-4 accent-[#406AAF]"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-white">
-                            <UserRound size={14} strokeWidth={2.2} />
-                          </div>
-                          <div>
-                            <p className="atlas-font font-black text-[#1A1020] leading-tight">
-                              {s.name}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-600 font-medium capitalize">
-                        {s.jobTitle}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-500">
-                        {s.department}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">
-                        {s.email}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-500">
-                        {s.joiningDate}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => router.push(`/staff/${s.id}`)}
-                          className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020] transition-colors"
-                        >
-                          View <ChevronRight size={13} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        {/* Filters */}
+        <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              resetPage();
+            }}
+            placeholder="Search by name or staff ID…"
+            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 body-font text-sm outline-none focus:border-[#406AAF] focus:bg-white transition-all placeholder:text-zinc-400"
+          />
+          <select
+            value={dept}
+            onChange={(e) => {
+              setDept(e.target.value);
+              resetPage();
+            }}
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-600 cursor-pointer"
+          >
+            {DEPARTMENTS.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+          <select
+            value={role}
+            onChange={(e) => {
+              setRole(e.target.value as typeof role);
+              resetPage();
+            }}
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-sm outline-none text-zinc-600 cursor-pointer"
+          >
+            {ROLES.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </div>
 
-          <div className="mt-4 flex items-center justify-between gap-4 border-t border-zinc-100 pt-4">
-            <p className="body-font text-xs text-zinc-400">
-              Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-              {Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-              {filtered.length}
+        {/* Bulk action bar */}
+        {selectedIds.length > 0 && (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2">
+            <p className="body-font text-xs text-zinc-500">
+              {selectedIds.length} selected
             </p>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1.5 rounded-lg border border-zinc-200 body-font text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            <div className="flex items-center gap-2">
+              <select
+                value={bulkAction}
+                onChange={(e) => setBulkAction(e.target.value)}
+                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-zinc-600"
               >
-                Previous
+                {[
+                  "Bulk Action",
+                  "Change Role",
+                  "Send Notice",
+                  "Mark On Leave",
+                  "Deactivate",
+                ].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+              <button
+                disabled={bulkAction === "Bulk Action"}
+                className="rounded-lg bg-[#1A1020] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-40"
+              >
+                Apply
               </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setPage(n)}
-                  className={`h-7 w-7 rounded-lg body-font text-xs font-medium transition-colors ${
-                    n === currentPage
-                      ? "bg-[#1A1020] text-white"
-                      : "border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="px-3 py-1.5 rounded-lg border border-zinc-200 body-font text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                onClick={() => {
+                  setDeleteError(null);
+                  setShowDeleteConfirm(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 body-font text-xs font-semibold text-red-600 hover:bg-red-50"
               >
-                Next
+                <Trash2 size={12} /> Delete
+              </button>
+              <button
+                onClick={() => setSelectedIds([])}
+                className="rounded-lg border border-zinc-200 px-3 py-1.5 body-font text-xs text-zinc-500 hover:bg-zinc-100 transition-colors"
+              >
+                Clear
               </button>
             </div>
           </div>
-        </>
-      )}
-    </SketchCard>
+        )}
+
+        {isLoading ? (
+          <TableSkeleton columns={7} minWidth="1000px" />
+        ) : filtered.length === 0 ? (
+          <p className="body-font text-sm text-zinc-400 py-8 text-center">
+            No staff match your filters.
+          </p>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table
+                className="w-full body-font text-sm"
+                style={{ minWidth: "1000px" }}
+              >
+                <thead>
+                  <tr className="text-left text-zinc-400">
+                    <th className="px-4 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={toggleAll}
+                        className="h-4 w-4 accent-[#406AAF]"
+                      />
+                    </th>
+                    {[
+                      "Staff Member",
+                      "Title",
+                      "Department",
+                      "Email",
+                      "Joining Date",
+                      "",
+                    ].map((col) => (
+                      <th key={col} className="px-4 py-2.5 font-medium">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((s) => {
+                    return (
+                      <tr
+                        key={s.id}
+                        className="border-t border-zinc-100 hover:bg-zinc-50 transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(s.id)}
+                            onChange={() => toggleOne(s.id)}
+                            className="h-4 w-4 accent-[#406AAF]"
+                          />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-white">
+                              <UserRound size={14} strokeWidth={2.2} />
+                            </div>
+                            <div>
+                              <p className="atlas-font font-black text-[#1A1020] leading-tight">
+                                {s.name}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-zinc-600 font-medium capitalize">
+                          {s.jobTitle}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-500">
+                          {s.department}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-400 text-xs">
+                          {s.email}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-500">
+                          {s.joiningDate}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => router.push(`/staff/${s.id}`)}
+                            className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020] transition-colors"
+                          >
+                            View <ChevronRight size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-4 border-t border-zinc-100 pt-4">
+              <p className="body-font text-xs text-zinc-400">
+                Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
+                {filtered.length}
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 body-font text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  Previous
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                  (n) => (
+                    <button
+                      key={n}
+                      onClick={() => setPage(n)}
+                      className={`h-7 w-7 rounded-lg body-font text-xs font-medium transition-colors ${
+                        n === currentPage
+                          ? "bg-[#1A1020] text-white"
+                          : "border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ),
+                )}
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 body-font text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </SketchCard>
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title={`Remove ${selectedIds.length} ${
+          selectedIds.length === 1 ? "staff member" : "staff members"
+        }?`}
+        body={
+          <>
+            This removes the selected staff{" "}
+            {selectedIds.length === 1 ? "profile" : "profiles"} and resets{" "}
+            {selectedIds.length === 1 ? "that person's" : "each person's"}{" "}
+            system access. Their user account stays, with the role set back to a
+            basic user.
+          </>
+        }
+        confirmLabel="Remove"
+        busy={deleting}
+        error={deleteError}
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={handleConfirmDelete}
+      />
+    </>
   );
 }
 
@@ -1031,7 +1094,7 @@ function RegisterDrawer({
               <button
                 type="submit"
                 disabled={saving}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 body-font text-sm font-semibold text-white bg-[#1A1020] hover:opacity-90 rounded-lg py-2 transition-opacity disabled:opacity-50"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 body-font text-sm font-semibold text-white bg-[#427AB5] hover:opacity-90 rounded-lg py-2 transition-opacity disabled:opacity-50"
               >
                 <Send size={13} />
                 {saving ? "Registering…" : "Register & Invite"}
@@ -1046,11 +1109,7 @@ function RegisterDrawer({
 
 // ─── Page Shell ───────────────────────────────────────────────────────────────
 
-const TABS = ["Directory", "Permissions"] as const;
-type Tab = (typeof TABS)[number];
-
 export default function StaffManagementSketch() {
-  const [activeTab, setActiveTab] = useState<Tab>("Directory");
   const [apiStaff, setApiStaff] = useState<Staff[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showRegister, setShowRegister] = useState(false);
@@ -1116,8 +1175,12 @@ export default function StaffManagementSketch() {
   // Use API data when available, fall back to empty for display
   const displayStaff = staffRows.length > 0 ? staffRows : [];
 
-  const activeStaff = displayStaff.filter((staff) => staff.status === "Active").length;
-  const onLeaveStaff = displayStaff.filter((staff) => staff.status === "On Leave").length;
+  const activeStaff = displayStaff.filter(
+    (staff) => staff.status === "Active",
+  ).length;
+  const onLeaveStaff = displayStaff.filter(
+    (staff) => staff.status === "On Leave",
+  ).length;
   const departmentCount = new Set(
     displayStaff
       .map((staff) => staff.department)
@@ -1178,41 +1241,20 @@ export default function StaffManagementSketch() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors">
-            <Upload size={13} /> Import
-          </button>
           <button
             onClick={() => setShowRegister(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#427AB5] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
           >
             <Plus size={13} /> Register Staff
           </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-6 border-b border-zinc-200">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`body-font -mb-px whitespace-nowrap border-b-2 px-0 py-2.5 text-sm font-medium transition-colors ${
-              activeTab === tab
-                ? "border-[#1A1020] text-[#1A1020]"
-                : "border-transparent text-zinc-400 hover:text-zinc-700"
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      {activeTab === "Directory" && (
-        <DirectoryTab staffList={displayStaff} isLoading={isLoading} />
-      )}
-      {activeTab === "Permissions" && (
-        <PermissionsTab staffList={displayStaff} />
-      )}
-
+      <DirectoryTab
+        staffList={displayStaff}
+        isLoading={isLoading}
+        onChanged={refreshStaff}
+      />
 
       {showRegister && (
         <RegisterDrawer

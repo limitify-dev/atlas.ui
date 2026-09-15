@@ -7,17 +7,15 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   FileText,
-  CalendarCheck,
   CalendarClock,
   Shield,
-  School2,
   Users,
+  GraduationCap,
   BookCopy,
   BookOpen,
   UserCheck,
   FileCheck2,
   BarChart3,
-  Settings2,
   Crown,
   LogOut,
   ChevronLeft,
@@ -53,12 +51,6 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
     label: "Student Ops",
     items: [
       { label: "Students", href: "/academics/students", icon: Users },
-      { label: "Classrooms", href: "/academics/classrooms", icon: School2 },
-      {
-        label: "Attendance",
-        href: "/academics/attendance",
-        icon: CalendarCheck,
-      },
       { label: "Discipline", href: "/academics/discipline", icon: Shield },
       {
         label: "Report Cards",
@@ -81,7 +73,6 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
         icon: BookCopy,
         premium: true,
       },
-      { label: "Academic Years", href: "/academics/timeline", icon: BookOpen },
     ],
   },
   {
@@ -89,6 +80,11 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
     items: [
       {
         label: "Teachers",
+        href: "/academics/teachers",
+        icon: GraduationCap,
+      },
+      {
+        label: "Teacher Assignments",
         href: "/academics/teacher-assignments",
         icon: UserCheck,
       },
@@ -116,11 +112,6 @@ const ACADEMICS_NAV: AcademicsNavGroup[] = [
         href: "/academics/reports",
         icon: BarChart3,
         premium: true,
-      },
-      {
-        label: "School Settings",
-        href: "/academics/settings",
-        icon: Settings2,
       },
     ],
   },
@@ -259,7 +250,7 @@ export default function AcademicsModuleLayout({
             {isAdmin && (
               <Link
                 href="/dashboard"
-                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-zinc-300 hover:text-[#1A1020] transition-colors"
+                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-[#427AB5]/40 hover:bg-[#EEF4FB] hover:text-[#1A1020] transition-colors"
               >
                 <ArrowLeft size={12} />
                 Back to Dashboard
@@ -272,7 +263,7 @@ export default function AcademicsModuleLayout({
             <Link
               href="/dashboard"
               title="Back to Dashboard"
-              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:text-[#1A1020] transition-colors"
+              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:border-[#427AB5]/40 hover:bg-[#EEF4FB] hover:text-[#1A1020] transition-colors"
             >
               <ArrowLeft size={12} />
             </Link>

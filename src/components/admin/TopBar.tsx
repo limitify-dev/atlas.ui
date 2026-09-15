@@ -12,8 +12,10 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { useAuth, resolveHomePath } from "@/context/AuthContext";
+import { hasModule } from "@/lib/modules";
 import type { Role } from "@/types/auth";
 import NotificationsBell from "@/components/admin/NotificationsBell";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useMessagesNotifications } from "@/context/MessagesNotificationsContext";
 
 /* ─── Page title map ─────────────────────────────────────────── */
@@ -24,6 +26,8 @@ const titleMap: Record<string, string> = {
   "/teachers": "Teachers",
   "/parents": "Parents",
   "/staff": "Staff",
+  "/setup/academic-years": "Academic Years",
+  "/setup/classrooms": "Classrooms",
   "/academics": "Academics",
   "/finance": "Finance",
   "/library": "Library",
@@ -32,10 +36,7 @@ const titleMap: Record<string, string> = {
   "/messages": "Atlas Connect",
   "/reports": "Reports",
   "/settings": "Settings",
-  "/teacher/timetable": "My Timetable",
-  "/teacher/assessments": "My Assessments",
-  "/teacher/grading": "Grade Students",
-  "/teacher": "Home",
+  "/teacher": "Campus Attendance",
 };
 
 function getTitle(pathname: string): string {
@@ -105,7 +106,7 @@ export default function AdminTopBar() {
   const userInitials = initials(displayName);
 
   return (
-    <header className="h-16 shrink-0 bg-white border-b border-zinc-100 flex items-center gap-4 px-6 z-30">
+    <header className="h-16 shrink-0 bg-white border-b border-zinc-100 flex items-center gap-4 px-4 sm:px-6 z-30">
       {/* Page title */}
       {inAtlasConnect && user ? (
         <button
@@ -127,7 +128,7 @@ export default function AdminTopBar() {
       )}
 
       {/* Search */}
-      <div className="flex-1 max-w-xs">
+      <div className="hidden flex-1 max-w-xs md:block">
         <div className="relative">
           <Search
             size={13}
@@ -143,8 +144,9 @@ export default function AdminTopBar() {
 
       {/* Right actions */}
       <div className="ml-auto flex items-center gap-1">
-        {/* Atlas Connect — hidden for teachers, and while already inside it */}
-        {!isTeacher && !inAtlasConnect && (
+        {/* Atlas Connect — hidden for teachers, when the tenant lacks the
+            Connect module, and while already inside it */}
+        {!isTeacher && !inAtlasConnect && hasModule(user, "connect") && (
           <button
             onClick={() => router.push("/messages")}
             className="relative p-2 rounded-lg hover:bg-zinc-50 transition-colors"
@@ -162,6 +164,9 @@ export default function AdminTopBar() {
 
         {/* Notifications */}
         <NotificationsBell />
+
+        {/* Theme */}
+        <ThemeToggle className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-[#1A1020]" />
 
         <div className="w-px h-5 bg-zinc-100 mx-2" />
 

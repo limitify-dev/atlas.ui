@@ -3,7 +3,8 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import {
   LayoutDashboard,
   Building2,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
 import { useAuth } from "@/context/AuthContext";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -34,9 +36,11 @@ const NAV = [
 function NavItem({
   item,
   pathname,
+  badge,
 }: {
   item: (typeof NAV)[0];
   pathname: string;
+  badge?: number;
 }) {
   const active = item.exact
     ? pathname === item.href
@@ -67,9 +71,13 @@ function NavItem({
       >
         {item.label}
       </span>
-      {active && (
+      {badge && badge > 0 ? (
+        <span className="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 body-font text-[10px] font-bold text-white">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : active ? (
         <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#7BA7D4]" />
-      )}
+      ) : null}
     </Link>
   );
 }
@@ -82,6 +90,29 @@ export default function StudioShell({
   const pathname = usePathname();
   const { logout, user } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+
+  // Poll the pending admin-approval queue so the badge stays current.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .get<unknown[]>(
+          "/studio/approvals",
+          { status: "PENDING" },
+          { skipClientCache: true },
+        )
+        .then((res) => {
+          if (alive) setPendingApprovals(Array.isArray(res.data) ? res.data.length : 0);
+        })
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [pathname]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -91,10 +122,13 @@ export default function StudioShell({
   return (
     <div className="flex h-screen overflow-hidden bg-[#F8FAFC]">
       {/* Sidebar */}
-      <aside className="w-52 shrink-0 flex flex-col h-screen bg-[#0F0A18] border-r border-white/5">
+      <aside className="w-52 shrink-0 flex flex-col h-screen bg-[#021224] border-r border-white/5">
         {/* Logo */}
         <div className="flex h-14 items-center gap-2.5 px-4 border-b border-white/5">
-          <div className="flex items-center gap-2.5 bg-white rounded-sm">
+          <div
+            className="flex items-center gap-2.5 rounded-sm"
+            style={{ backgroundColor: "#ffffff" }}
+          >
             <Image
               src={Logo}
               alt="Atlas"
@@ -118,7 +152,14 @@ export default function StudioShell({
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5 [scrollbar-width:none]">
           {NAV.map((item) => (
-            <NavItem key={item.href} item={item} pathname={pathname} />
+            <NavItem
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              badge={
+                item.href === "/studio/approvals" ? pendingApprovals : undefined
+              }
+            />
           ))}
         </nav>
 
@@ -172,9 +213,23 @@ export default function StudioShell({
             )?.label ?? "Studio"}
           </div>
           <div className="flex items-center gap-2">
-            <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-50 hover:text-zinc-600 transition-colors">
+            <ThemeToggle className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-50 hover:text-zinc-600" />
+            <Link
+              href="/studio/approvals"
+              title={
+                pendingApprovals > 0
+                  ? `${pendingApprovals} admin account${pendingApprovals === 1 ? "" : "s"} awaiting approval`
+                  : "No pending approvals"
+              }
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-50 hover:text-zinc-600 transition-colors"
+            >
               <Bell size={15} />
-            </button>
+              {pendingApprovals > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 body-font text-[9px] font-bold text-white ring-2 ring-white">
+                  {pendingApprovals > 9 ? "9+" : pendingApprovals}
+                </span>
+              )}
+            </Link>
           </div>
         </header>
 

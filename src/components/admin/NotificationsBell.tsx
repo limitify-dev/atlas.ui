@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import {
+  clearAllNotifications,
   dismissNotification,
   getMyNotifications,
   markAllNotificationsRead,
@@ -128,6 +129,16 @@ export default function NotificationsBell() {
     }
   }
 
+  async function onClearAll() {
+    setItems([]);
+    setUnread(0);
+    try {
+      await clearAllNotifications();
+    } catch {
+      load();
+    }
+  }
+
   return (
     <div className="relative" ref={ref}>
       <button
@@ -145,7 +156,7 @@ export default function NotificationsBell() {
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-zinc-100 bg-white shadow-lg shadow-zinc-100 z-50 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-50">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-50">
             <p className="body-font text-sm font-semibold text-[#1A1020]">
               Notifications
               {unread > 0 && (
@@ -154,14 +165,24 @@ export default function NotificationsBell() {
                 </span>
               )}
             </p>
-            {unread > 0 && (
-              <button
-                onClick={onMarkAll}
-                className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#406AAF] hover:underline"
-              >
-                <CheckCheck size={12} /> Mark all read
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-3">
+              {unread > 0 && (
+                <button
+                  onClick={onMarkAll}
+                  className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#406AAF] hover:underline"
+                >
+                  <CheckCheck size={12} /> Mark all read
+                </button>
+              )}
+              {items.length > 0 && (
+                <button
+                  onClick={onClearAll}
+                  className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-zinc-400 hover:text-rose-600 hover:underline"
+                >
+                  <Trash2 size={12} /> Clear all
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="max-h-96 overflow-y-auto">

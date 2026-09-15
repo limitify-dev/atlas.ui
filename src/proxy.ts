@@ -18,11 +18,18 @@ const COOKIE_REFRESH = 'atlas_refresh';
 const COOKIE_USER    = 'atlas_user';
 
 // /dashboard is ADMIN-only. Staff are always sent to their module.
+// NOTE: this file can't see per-tenant module entitlements, so
+// academics-family roles list /attendance too — the sidebar + ModuleGate
+// still hide/redirect it for tenants that don't have the Attendance module.
 const STAFF_ROLE_HOME: Record<string, string> = {
   academic:        '/academics',
   discipline:      '/academics',
   'staff-academics': '/academics',
   medical:         '/academics',
+  // Director of Studies — attendance-first (Class Attendance oversight lives
+  // in the Attendance module); reachable even on attendance-only tenants.
+  studies:         '/attendance',
+  dos:             '/attendance',
   finance:         '/finance',
   library:         '/academics', // Library module disabled for MVP
   operations:      '/academics',
@@ -31,14 +38,16 @@ const STAFF_ROLE_HOME: Record<string, string> = {
 
 // Prefixes each staff role may visit — /dashboard is never included
 const STAFF_ROLE_PREFIX: Record<string, string[]> = {
-  academic:        ['/academics'],
-  discipline:      ['/academics'],
-  'staff-academics': ['/academics'],
-  medical:         ['/academics'],
+  academic:        ['/academics', '/attendance'],
+  discipline:      ['/academics', '/attendance'],
+  'staff-academics': ['/academics', '/attendance'],
+  medical:         ['/academics', '/attendance'],
+  studies:         ['/attendance', '/academics'],
+  dos:             ['/attendance', '/academics'],
   finance:         ['/finance'],
   library:         ['/library'],
-  operations:      ['/academics'],
-  admin:           ['/academics', '/finance', '/library', '/students', '/teachers', '/staff', '/messages', '/settings', '/logistics'],
+  operations:      ['/academics', '/attendance'],
+  admin:           ['/academics', '/attendance', '/finance', '/library', '/students', '/teachers', '/staff', '/messages', '/settings', '/logistics'],
 };
 
 // Safe fallback when staffRole is unknown/null
@@ -56,6 +65,34 @@ interface CookieUser {
   role?: string;
   userType?: string;
   staffRole?: string;
+  /** Per-tenant module entitlements. Empty / missing ⇒ fail-open (all on). */
+  enabledModules?: string[];
+}
+
+/** Fail-open: no list ⇒ every module is available. */
+function hasModule(u: CookieUser | null, key: string): boolean {
+  const m = u?.enabledModules;
+  if (!Array.isArray(m) || m.length === 0) return true;
+  return m.includes(key);
+}
+
+/**
+ * Where a staff member belongs when their role's default module is turned off
+ * for the tenant — send them to a module they actually have (attendance, then
+ * finance) rather than bouncing them onto a disabled /academics.
+ */
+function moduleHome(u: CookieUser | null): string | null {
+  if (hasModule(u, 'academics')) return null;
+  if (hasModule(u, 'attendance')) return '/attendance';
+  if (hasModule(u, 'finance')) return '/finance';
+  return null;
+}
+
+function staffHome(u: CookieUser | null): string {
+  const sr = u?.staffRole?.toLowerCase();
+  return (
+    moduleHome(u) ?? (sr && STAFF_ROLE_HOME[sr]) ?? STAFF_DEFAULT_HOME
+  );
 }
 
 function parseCookieUser(request: NextRequest): CookieUser | null {
@@ -86,9 +123,9 @@ export function proxy(request: NextRequest) {
       const role = cookieUser?.role;
       if (role === 'SUPER_ADMIN') return NextResponse.redirect(new URL('/studio', request.url));
       if (role === 'STAFF') {
-        const staffRole = cookieUser?.staffRole?.toLowerCase();
-        const home = (staffRole && STAFF_ROLE_HOME[staffRole]) ?? STAFF_DEFAULT_HOME;
-        return NextResponse.redirect(new URL(home, request.url));
+        return NextResponse.redirect(
+          new URL(staffHome(cookieUser), request.url),
+        );
       }
       if (role === 'TEACHER') return NextResponse.redirect(new URL(TEACHER_HOME, request.url));
       return NextResponse.redirect(new URL('/dashboard', request.url));
@@ -111,10 +148,7 @@ export function proxy(request: NextRequest) {
     if (u?.role === 'SUPER_ADMIN') home = '/studio';
     else if (u?.role === 'ADMIN') home = '/dashboard';
     else if (u?.role === 'TEACHER') home = TEACHER_HOME;
-    else if (u?.role === 'STAFF') {
-      const sr = u?.staffRole?.toLowerCase();
-      home = (sr && STAFF_ROLE_HOME[sr]) ?? STAFF_DEFAULT_HOME;
-    }
+    else if (u?.role === 'STAFF') home = staffHome(u);
     return NextResponse.redirect(new URL(home, request.url));
   }
 
@@ -150,20 +184,26 @@ export function proxy(request: NextRequest) {
 
   // /dashboard → ADMIN only (never STAFF)
   if (pathname.startsWith('/dashboard') && role === 'STAFF') {
-    const staffRole = cookieUser?.staffRole?.toLowerCase();
-    const home = (staffRole && STAFF_ROLE_HOME[staffRole]) ?? STAFF_DEFAULT_HOME;
-    return NextResponse.redirect(new URL(home, request.url));
+    return NextResponse.redirect(new URL(staffHome(cookieUser), request.url));
   }
 
-  // STAFF → enforce their allowed module prefixes
+  // STAFF → enforce their allowed module prefixes, and never let them land on
+  // a module page whose module is turned off for the tenant.
   if (role === 'STAFF') {
     const staffRole = cookieUser?.staffRole?.toLowerCase();
     // When staffRole is unknown, fall back to default home so it's always reachable
     const allowed: string[] = (staffRole ? STAFF_ROLE_PREFIX[staffRole] : undefined) ?? [STAFF_DEFAULT_HOME];
-    const canAccess = allowed.some((prefix) => pathname.startsWith(prefix));
-    if (!canAccess) {
-      const home = (staffRole && STAFF_ROLE_HOME[staffRole]) ?? STAFF_DEFAULT_HOME;
-      return NextResponse.redirect(new URL(home, request.url));
+    const inAllowed = allowed.some((prefix) => pathname.startsWith(prefix));
+    const moduleOff =
+      (pathname.startsWith('/academics') && !hasModule(cookieUser, 'academics')) ||
+      (pathname.startsWith('/attendance') && !hasModule(cookieUser, 'attendance')) ||
+      (pathname.startsWith('/finance') && !hasModule(cookieUser, 'finance'));
+    // Device management is admin-only.
+    const adminOnly = pathname.startsWith('/attendance/devices');
+    if (!inAllowed || moduleOff || adminOnly) {
+      return NextResponse.redirect(
+        new URL(staffHome(cookieUser), request.url),
+      );
     }
   }
 

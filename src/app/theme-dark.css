@@ -1,0 +1,337 @@
+/* ────────────────────────────────────────────────────────────────
+   Atlas dark theme
+   ----------------------------------------------------------------
+   The app was built with hardcoded light colors (bg-white, the zinc
+   scale, and a large set of arbitrary hex values). Rather than edit
+   ~124 files, dark mode is delivered globally here: it re-points the
+   Tailwind v4 color variables the utilities already compile to, plus
+   targeted overrides for the arbitrary hex utilities (which compile to
+   literal values and so can't be reached through variables).
+
+   Activated by the `.dark` class on <html> (see the theme script in
+   layout.tsx and ThemeToggle). Every page inherits it automatically.
+
+   Note on selectors: Tailwind escapes arbitrary values, so a class like
+   `text-[#1A1020]` becomes `.text-\[\#1A1020\]`. Hex case must match the
+   source exactly (CSS class selectors are case-sensitive).
+   ──────────────────────────────────────────────────────────────── */
+
+/* ── App base surface / text ─────────────────────────────────── */
+:root.dark {
+  --background: #0c0c0f;
+  --foreground: #e9e9ee;
+
+  /* Zinc scale re-mapped for dark. Each token is tuned for its
+     dominant role in the codebase:
+       50–200  → surfaces & borders (want dark)
+       400–900 → text (want light, muted → strong) */
+  --color-zinc-50: #161619; /* subtle surface (bg-zinc-50 ×409) */
+  --color-zinc-100: #1f1f24; /* subtle surface / faint border */
+  --color-zinc-200: #2b2b32; /* default border (border-zinc-200 ×759) */
+  --color-zinc-300: #c7c7cf; /* mostly light text; borders patched below */
+  --color-zinc-400: #8b8b95; /* muted text (text-zinc-400 ×885) */
+  --color-zinc-500: #9c9ca7; /* secondary text */
+  --color-zinc-600: #b4b4be; /* body text */
+  --color-zinc-700: #cccbd4; /* strong text */
+  --color-zinc-800: #e3e3e8; /* strong text (bg-zinc-800 patched below) */
+  --color-zinc-900: #f4f4f5; /* strongest text */
+
+  /* Accent (status) scales. The app uses these as tinted status tiles and
+     badges: `-50/100/200` are pale surfaces/borders (→ dark tints here) and
+     `-600/700/800` are dark label text (→ light tints). Opacity variants like
+     `bg-blue-50/70` ride these same vars, so they follow automatically.
+     `-300/400/500` (solid accents) are left at their defaults — they read
+     fine on dark. Hues share a ramp: emerald+green, rose+red, amber+yellow,
+     blue+sky, indigo+violet+purple. */
+
+  /* success — emerald / green */
+  --color-emerald-50: #0f1f18;
+  --color-emerald-100: #14291f;
+  --color-emerald-200: #1e3a2c;
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-green-50: #0f1f18;
+  --color-green-100: #14291f;
+  --color-green-200: #1e3a2c;
+  --color-green-600: #34d399;
+  --color-green-700: #6ee7b7;
+  --color-green-800: #a7f3d0;
+
+  /* danger — rose / red */
+  --color-rose-50: #241318;
+  --color-rose-100: #2e171d;
+  --color-rose-200: #45222c;
+  --color-rose-600: #fb7185;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-red-50: #241315;
+  --color-red-100: #2e1719;
+  --color-red-200: #452226;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+
+  /* warning — amber / yellow */
+  --color-amber-50: #241d0f;
+  --color-amber-100: #2e2512;
+  --color-amber-200: #46381c;
+  --color-amber-600: #fbbf24;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-yellow-50: #241f0f;
+  --color-yellow-100: #2e2712;
+  --color-yellow-200: #463c1c;
+  --color-yellow-600: #facc15;
+  --color-yellow-700: #fde047;
+  --color-yellow-800: #fef08a;
+
+  /* info — blue / sky */
+  --color-blue-50: #0f1a2b;
+  --color-blue-100: #142338;
+  --color-blue-200: #1e3450;
+  --color-blue-600: #60a5fa;
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+  --color-sky-50: #0e1c2b;
+  --color-sky-100: #122638;
+  --color-sky-200: #1c3a52;
+  --color-sky-600: #38bdf8;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+
+  /* accent — indigo / violet / purple */
+  --color-indigo-50: #16162e;
+  --color-indigo-100: #1d1c3c;
+  --color-indigo-200: #2b2856;
+  --color-indigo-600: #818cf8;
+  --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #c7d2fe;
+  --color-violet-50: #191330;
+  --color-violet-100: #21193f;
+  --color-violet-200: #312659;
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-purple-50: #1b1330;
+  --color-purple-100: #241940;
+  --color-purple-200: #35265a;
+  --color-purple-600: #c084fc;
+  --color-purple-700: #d8b4fe;
+  --color-purple-800: #e9d5ff;
+}
+
+/* ── Surfaces that were pure white become cards, not text ─────── */
+/* (--color-white is left as #fff so text-white on buttons stays white) */
+.dark .bg-white {
+  background-color: #151518;
+}
+.dark .hover\:bg-white:hover,
+.dark .focus\:bg-white:focus {
+  background-color: #1c1c21;
+}
+
+/* Translucent white utilities have two opposite intents in this codebase:
+   high opacity = a frosted light *panel/header/card* (should go dark), while
+   the same class used as a hover, plus all the low-opacity values, are
+   subtle *light overlays* on already-dark surfaces (should stay white). */
+.dark .bg-white\/70,
+.dark .bg-white\/80,
+.dark .bg-white\/85,
+.dark .bg-white\/90,
+.dark .bg-white\/95 {
+  background-color: rgba(20, 20, 24, 0.86);
+}
+/* White-as-hover-highlight → a faint light wash, not a dark block */
+.dark .hover\:bg-white\/70:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+/* Bright frosted rings/borders around those panels → subtle on dark */
+.dark .ring-white\/70,
+.dark .ring-white\/50 {
+  --tw-ring-color: rgba(255, 255, 255, 0.08);
+}
+.dark .border-white\/50 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Light gradient stops (e.g. the KPI bands `from-white to-[#F7FAFF]` on the
+   academics & finance overviews). The stop utilities set --tw-gradient-from /
+   --tw-gradient-to, and --tw-gradient-stops reads those vars, so re-pointing
+   the vars re-tints the whole gradient to a subtle dark band. */
+.dark .from-white {
+  --tw-gradient-from: #17171b;
+}
+.dark .to-\[\#F7FAFF\] {
+  --tw-gradient-to: #0f0f13;
+}
+.dark .to-white {
+  --tw-gradient-to: #17171b;
+}
+.dark .via-white {
+  --tw-gradient-via: #17171b;
+}
+
+/* Preserve intentionally-dark surfaces that ride the high zinc tokens */
+.dark .bg-zinc-800 {
+  background-color: #26262b;
+}
+.dark .bg-zinc-900 {
+  background-color: #1a1a1e;
+}
+
+/* Borders that ride tokens tuned for text — keep them subtle */
+.dark .border-zinc-300 {
+  border-color: #34343b;
+}
+.dark .border-zinc-400 {
+  border-color: #3d3d45;
+}
+
+/* A few low zinc tokens are also used as light text on dark heroes */
+.dark .text-zinc-100,
+.dark .text-zinc-200 {
+  color: #d9d9df;
+}
+
+/* ── Arbitrary hex: near-black / dark-slate TEXT → light ──────── */
+.dark .text-\[\#1A1020\] {
+  color: #ececf1;
+} /* primary text ×538 */
+.dark .text-\[\#243650\],
+.dark .text-\[\#2E4460\],
+.dark .text-\[\#1A2A3A\],
+.dark .text-\[\#2E2435\],
+.dark .text-\[\#2A3F58\],
+.dark .text-\[\#1F3450\],
+.dark .text-\[\#0F0A18\] {
+  color: #e4e6ec;
+}
+.dark .text-\[\#3F5570\],
+.dark .text-\[\#3D5370\],
+.dark .text-\[\#4A6278\],
+.dark .text-\[\#2A4A73\] {
+  color: #bcc5d3;
+}
+.dark .text-\[\#5A7394\],
+.dark .text-\[\#6B7E96\],
+.dark .text-\[\#6D84A1\],
+.dark .text-\[\#6E6275\],
+.dark .text-\[\#2E2435\],
+.dark .text-\[\#8FA6C0\],
+.dark .text-\[\#89A0BA\] {
+  color: #99a4b6;
+}
+
+/* Brand-blue TEXT → brightened for contrast on dark */
+.dark .text-\[\#406AAF\],
+.dark .text-\[\#427AB5\],
+.dark .text-\[\#2F5FA1\],
+.dark .text-\[\#315F91\],
+.dark .text-\[\#2a5a8a\],
+.dark .text-\[\#2f578f\],
+.dark .text-\[\#2A3F58\] {
+  color: #82b1e6;
+}
+
+/* ── Arbitrary hex: light tinted BACKGROUNDS → dark surfaces ──── */
+.dark .bg-\[\#EEF4FB\],
+.dark .bg-\[\#EEF4FC\],
+.dark .bg-\[\#E8F0FE\],
+.dark .bg-\[\#EAF1FB\],
+.dark .bg-\[\#E3EEFB\],
+.dark .bg-\[\#d4e8f8\],
+.dark .bg-\[\#dde9f8\],
+.dark .bg-\[\#dcebfa\],
+.dark .bg-\[\#F3F8FF\],
+.dark .bg-\[\#F7FAFF\] {
+  background-color: #171b22;
+} /* faint blue-tinted surface */
+.dark .bg-\[\#F8FAFD\],
+.dark .bg-\[\#F9FAFC\],
+.dark .bg-\[\#F7F9FC\],
+.dark .bg-\[\#FCFDFF\],
+.dark .bg-\[\#F2F5F9\],
+.dark .bg-\[\#F8FAFC\],
+.dark .bg-\[\#F8F9FB\],
+.dark .bg-\[\#FAFBFD\],
+.dark .bg-\[\#ffffff\],
+.dark .bg-\[\#FFFFFF\] {
+  background-color: #151518;
+} /* neutral card surface */
+
+/* Warm/pale accent surfaces → dark warm tint */
+.dark .bg-\[\#FFE8BE\],
+.dark .bg-\[\#FFF6D8\],
+.dark .bg-\[\#FFF8EC\],
+.dark .bg-\[\#EEFAF3\] {
+  background-color: #221d12;
+}
+
+/* ── Arbitrary hex: light BORDERS → subtle dark borders ───────── */
+.dark .border-\[\#CFE1F7\],
+.dark .border-\[\#C9D9EB\],
+.dark .border-\[\#C0D4EF\],
+.dark .border-\[\#AFC7E1\],
+.dark .border-\[\#E2E8F0\],
+.dark .border-\[\#5B7EA5\] {
+  border-color: #2a2c33;
+}
+.dark .border-\[\#1A1020\],
+.dark .border-\[\#0F0A18\] {
+  border-color: #33333b;
+}
+
+/* ── State variants for ARBITRARY hex ────────────────────────────
+   Variables cover every variant of a color for free, but arbitrary hex
+   utilities compile to literals — and each state variant (`hover:`,
+   `group-hover:`, `focus:`) is its own class the base rules above don't
+   reach. So light hover-fills and near-black hover-text stay light-mode
+   values on hover unless re-stated here. (Accent-scale hover states like
+   `hover:bg-rose-50` already work, since they read the remapped vars.) */
+
+/* Light-tint hover backgrounds → subtle dark hover fill */
+.dark .hover\:bg-\[\#EEF4FB\]:hover,
+.dark .hover\:bg-\[\#EEF4FC\]:hover,
+.dark .hover\:bg-\[\#E3EEFB\]:hover,
+.dark .hover\:bg-\[\#d4e8f8\]:hover,
+.dark .hover\:bg-\[\#dde9f8\]:hover,
+.dark .hover\:bg-\[\#dcebfa\]:hover {
+  background-color: #1b2130;
+}
+.dark .hover\:bg-\[\#F9FAFC\]:hover,
+.dark .hover\:bg-\[\#F7F9FC\]:hover {
+  background-color: #1c1c22;
+}
+
+/* Near-black hover/group-hover text → light */
+.dark .hover\:text-\[\#1A1020\]:hover {
+  color: #ececf1;
+}
+.dark .group-hover\:text-\[\#1A1020\]:is(:where(.group):hover *) {
+  color: #ececf1;
+}
+
+/* Brand-blue hover/group-hover text → brightened for dark */
+.dark .hover\:text-\[\#406AAF\]:hover,
+.dark .hover\:text-\[\#427AB5\]:hover,
+.dark .hover\:text-\[\#2F5FA1\]:hover,
+.dark .hover\:text-\[\#2f578f\]:hover,
+.dark .hover\:text-\[\#2a5a8a\]:hover {
+  color: #82b1e6;
+}
+.dark .group-hover\:text-\[\#406AAF\]:is(:where(.group):hover *),
+.dark .group-hover\:text-\[\#7BA7D4\]:is(:where(.group):hover *) {
+  color: #82b1e6;
+}
+
+/* ── Scrollbars ──────────────────────────────────────────────── */
+.dark {
+  scrollbar-color: rgba(210, 214, 222, 0.35) transparent;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(210, 214, 222, 0.28);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(210, 214, 222, 0.45);
+}

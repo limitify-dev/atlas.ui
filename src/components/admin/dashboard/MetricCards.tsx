@@ -1,19 +1,44 @@
+"use client";
+
 import {
   AlertTriangle,
-  BriefcaseBusiness,
+  DoorOpen,
   GraduationCap,
   NotebookPen,
+  UserX,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { hasAnyModule } from "@/lib/modules";
+import type { GatedModule } from "@/types/auth";
 import type { DashboardStatsProps } from "./DashboardSketch";
 
+// Tailwind needs these class strings to appear literally in the source.
+const XL_COLS: Record<number, string> = {
+  1: "xl:grid-cols-1",
+  2: "xl:grid-cols-2",
+  3: "xl:grid-cols-3",
+  4: "xl:grid-cols-4",
+};
+
 export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
-  const cards = [
+  const { user } = useAuth();
+
+  const cards: {
+    label: string;
+    value: string | number;
+    note: string;
+    icon: typeof GraduationCap;
+    iconStyle: string;
+    /** Hidden unless the tenant has at least one of these modules. */
+    modules?: GatedModule[];
+    /** Extra visibility check (return false to hide). */
+    show?: boolean;
+  }[] = [
     {
       label: "Enrolled Students",
       value: stats?.totalStudents?.toLocaleString() ?? "0",
       note: `${stats?.activeClasses ?? 0} active classes`,
       icon: GraduationCap,
-      accent: "bg-[#406AAF]",
       iconStyle: "bg-[#EAF1FB] text-[#406AAF]",
     },
     {
@@ -21,59 +46,72 @@ export default function MetricCards({ stats, isLoading }: DashboardStatsProps) {
       value: stats?.attendanceRate ?? "0%",
       note: `${stats?.todayPresent ?? 0} of ${stats?.todayTotal ?? 0} present`,
       icon: NotebookPen,
-      accent: "bg-emerald-500",
       iconStyle: "bg-emerald-50 text-emerald-700",
+      modules: ["attendance"],
+    },
+    {
+      label: "Checked In",
+      value: stats?.onCampusNow ?? 0,
+      note: `${stats?.todayPresent ?? 0} checked in today`,
+      icon: DoorOpen,
+      iconStyle: "bg-sky-50 text-sky-700",
+      modules: ["attendance"],
+    },
+    {
+      label: "Chronic Absentees",
+      value: stats?.chronicAbsentees ?? 0,
+      note:
+        (stats?.chronicWindowDays ?? 0) >= 5
+          ? `< 80% over ${stats?.chronicWindowDays} school days`
+          : "Not enough data yet",
+      icon: UserX,
+      iconStyle: "bg-rose-50 text-rose-700",
+      modules: ["attendance"],
+      show: (stats?.chronicWindowDays ?? 0) >= 5,
     },
     {
       label: "Pending Approvals",
       value: stats?.pendingPermissions ?? "0",
       note: `${stats?.todayApprovedPermissions ?? 0} approved today`,
       icon: AlertTriangle,
-      accent: "bg-amber-400",
       iconStyle: "bg-amber-50 text-amber-700",
-    },
-    {
-      label: "Active Teachers",
-      value: stats?.totalTeachers ?? "0",
-      note:
-        (stats?.totalTeachers ?? 0) > 0
-          ? `1 per ${Math.round(
-              (stats?.totalStudents ?? 0) / (stats?.totalTeachers ?? 1),
-            )} students`
-          : "No teachers recorded",
-      icon: BriefcaseBusiness,
-      accent: "bg-violet-500",
-      iconStyle: "bg-violet-50 text-violet-700",
+      modules: ["academics"],
     },
   ];
 
+  const visible = cards.filter(
+    (c) =>
+      c.show !== false && (!c.modules || hasAnyModule(user, c.modules)),
+  );
+  const cols = XL_COLS[Math.min(visible.length, 4)] ?? "xl:grid-cols-4";
+
   return (
-    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((card) => (
-        <article
-          key={card.label}
-          className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="body-font text-xs font-medium text-zinc-500">
-                {card.label}
-              </p>
-              <p className="atlas-font mt-2 text-3xl font-medium tracking-tight text-[#1A1020]">
-                {isLoading ? "—" : card.value}
-              </p>
-              <p className="body-font mt-1 text-xs text-zinc-400">
-                {isLoading ? "Loading current data…" : card.note}
-              </p>
-            </div>
-            <div
-              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.iconStyle}`}
-            >
+    <section className="overflow-hidden rounded-3xl bg-linear-to-b from-white to-[#F7FAFF]">
+      <div className={`grid gap-px bg-zinc-200/70 sm:grid-cols-2 ${cols}`}>
+        {visible.map((card) => (
+          <div
+            key={card.label}
+            className="bg-linear-to-b from-white to-[#F7FAFF] p-4 sm:p-5"
+          >
+            <p className="body-font text-sm text-zinc-500">{card.label}</p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <div>
+                <p className="atlas-font text-3xl font-black tracking-tight text-[#1A1020]">
+                  {isLoading ? "—" : card.value}
+                </p>
+                <p className="body-font mt-1 text-xs text-zinc-400">
+                  {isLoading ? "Loading current data…" : card.note}
+                </p>
+              </div>
+              <div
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full ${card.iconStyle}`}
+              >
                 <card.icon size={18} strokeWidth={2.1} />
+              </div>
             </div>
           </div>
-        </article>
-      ))}
+        ))}
+      </div>
     </section>
   );
 }

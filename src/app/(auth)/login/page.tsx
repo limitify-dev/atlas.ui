@@ -1,25 +1,25 @@
-'use client';
+"use client";
 
-import { useState, FormEvent } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import AtlasWall from '@/assets/welcome/AtlasWall.png';
-import Logo from '@/assets/common/atlas-icon.png';
-import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
+import { useState, FormEvent } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import AtlasWall from "@/assets/welcome/AtlasWall.png";
+import Logo from "@/assets/common/atlas-icon.png";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 
 export default function LoginPage() {
   const { login } = useAuth();
 
-  const [view, setView]             = useState<'signin' | 'forgot'>('signin');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword]     = useState('');
-  const [error, setError]           = useState<string | null>(null);
-  const [loading, setLoading]       = useState(false);
+  const [view, setView] = useState<"signin" | "forgot">("signin");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   // Forgot-password state
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetSent, setResetSent]   = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetSent, setResetSent] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -29,7 +29,7 @@ export default function LoginPage() {
       await login(identifier, password);
       // Redirect is handled inside login() via resolveHomePath
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -40,10 +40,12 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await api.post('/auth/request-password-reset', { email: resetEmail.trim() });
+      await api.post("/auth/request-password-reset", {
+        email: resetEmail.trim(),
+      });
       setResetSent(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -52,17 +54,17 @@ export default function LoginPage() {
   function showForgot() {
     setError(null);
     setResetSent(false);
-    setResetEmail(identifier.includes('@') ? identifier : '');
-    setView('forgot');
+    setResetEmail(identifier.includes("@") ? identifier : "");
+    setView("forgot");
   }
 
   function backToSignin() {
     setError(null);
-    setView('signin');
+    setView("signin");
   }
 
   return (
-    <div className="flex h-screen overflow-hidden flex-col lg:grid lg:grid-cols-2 bg-[#100C08]">
+    <div className="flex min-h-dvh flex-col lg:grid lg:h-screen lg:grid-cols-2 lg:overflow-hidden bg-[#100C08]">
       {/* ── Left panel: image + copy ── */}
       <aside className="relative hidden flex-col justify-between p-12 xl:p-16 lg:flex">
         <Image
@@ -78,7 +80,7 @@ export default function LoginPage() {
         {/* Logo */}
         <div
           className="relative z-10 flex items-center gap-3"
-          style={{ fontSize: 'clamp(20px, 5vw, 26px)' }}
+          style={{ fontSize: "clamp(20px, 5vw, 26px)" }}
         >
           <Image
             src={Logo}
@@ -93,7 +95,7 @@ export default function LoginPage() {
         {/* Copy */}
         <div className="relative z-10">
           <h1 className="atlas-font text-[clamp(32px,3vw,48px)] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
-            Welcome back.
+            Welcome back
           </h1>
           <p className="body-font mt-3 max-w-sm text-[15px] leading-[1.75] text-white/55">
             Sign in to manage classes, students, attendance, and parent
@@ -103,7 +105,7 @@ export default function LoginPage() {
       </aside>
 
       {/* ── Right panel: form ── */}
-      <article className="flex flex-col justify-center bg-[#0C1523] px-8 py-10 sm:px-12 xl:px-16">
+      <article className="flex min-h-dvh flex-col justify-center overflow-y-auto bg-[#0C1523] px-6 py-8 sm:px-12 lg:min-h-0 xl:px-16">
         {/* Mobile logo + back link */}
         <div className="mb-8 flex items-center justify-between lg:hidden">
           <span className="atlas-brand text-2xl text-white">Atlas</span>
@@ -118,17 +120,23 @@ export default function LoginPage() {
         {/* Heading */}
         <div className="mb-7">
           <h2 className="atlas-font text-[28px] font-semibold tracking-[-0.02em] text-white">
-            {view === 'signin' ? 'Sign in to your portal' : 'Reset your password'}
+            {view === "signin"
+              ? "Sign in to your portal"
+              : "Reset your password"}
           </h2>
           <p className="body-font mt-1.5 text-[14px] text-[#5A7394]">
-            {view === 'signin'
-              ? 'Use your school account credentials to continue.'
-              : 'Enter your account email and we’ll send you a reset link.'}
+            {view === "signin"
+              ? "Use your school account credentials to continue."
+              : "Enter your account email and we’ll send you a reset link."}
           </p>
         </div>
 
-        {view === 'signin' ? (
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+        {view === "signin" ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={handleSubmit}
+            noValidate
+          >
             <label className="body-font text-[12px] font-medium text-[#5A7394]">
               Username or email
               <input
@@ -136,7 +144,7 @@ export default function LoginPage() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
+                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[16px] text-white sm:text-[13px] outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
                 placeholder="username or you@school.edu"
                 autoComplete="username"
               />
@@ -149,7 +157,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
+                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[16px] text-white sm:text-[13px] outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
                 placeholder="Enter your password"
                 autoComplete="current-password"
               />
@@ -157,7 +165,10 @@ export default function LoginPage() {
 
             <div className="flex items-center justify-between">
               <label className="body-font flex cursor-pointer items-center gap-2 text-[12px] text-[#5A7394]">
-                <input type="checkbox" className="h-3.5 w-3.5 accent-[#427AB5]" />
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-[#427AB5]"
+                />
                 Remember me
               </label>
               <button
@@ -181,15 +192,16 @@ export default function LoginPage() {
               disabled={loading}
               className="body-font mt-1 w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? 'Signing in…' : 'Sign In'}
+              {loading ? "Signing in…" : "Sign In"}
             </button>
           </form>
         ) : resetSent ? (
           <div className="flex flex-col gap-4">
             <p className="body-font rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-3 text-[13px] text-emerald-300">
-              If an account exists for <span className="font-semibold">{resetEmail}</span>, a
-              password reset link has been sent. Check your inbox and follow the link to set a new
-              password.
+              If an account exists for{" "}
+              <span className="font-semibold">{resetEmail}</span>, a password
+              reset link has been sent. Check your inbox and follow the link to
+              set a new password.
             </p>
             <button
               type="button"
@@ -200,7 +212,11 @@ export default function LoginPage() {
             </button>
           </div>
         ) : (
-          <form className="flex flex-col gap-4" onSubmit={handleForgotSubmit} noValidate>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={handleForgotSubmit}
+            noValidate
+          >
             <label className="body-font text-[12px] font-medium text-[#5A7394]">
               Account email
               <input
@@ -208,7 +224,7 @@ export default function LoginPage() {
                 required
                 value={resetEmail}
                 onChange={(e) => setResetEmail(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[13px] text-white outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
+                className="mt-1.5 w-full rounded-lg border border-white/8 bg-[#080F1A] px-3.5 py-2.5 text-[16px] text-white sm:text-[13px] outline-none placeholder:text-[#243650] transition-colors focus:border-[#427AB5]"
                 placeholder="you@school.edu"
                 autoComplete="email"
               />
@@ -225,7 +241,7 @@ export default function LoginPage() {
               disabled={loading}
               className="body-font mt-1 w-full rounded-lg bg-[#427AB5] py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#3A6DA0] active:bg-[#335F8C] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? 'Sending…' : 'Send reset link'}
+              {loading ? "Sending…" : "Send reset link"}
             </button>
 
             <button

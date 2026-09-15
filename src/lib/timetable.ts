@@ -69,6 +69,14 @@ export async function createPeriod(period: NewPeriod): Promise<TimetablePeriod> 
   return res.data;
 }
 
+export async function updatePeriod(
+  id: string,
+  patch: Partial<Pick<TimetablePeriod, "label" | "startTime" | "endTime" | "orderIndex" | "isBreak">>,
+): Promise<TimetablePeriod> {
+  const res = await api.patch<TimetablePeriod>(`/timetable/periods/${id}`, patch);
+  return res.data;
+}
+
 export async function deletePeriod(id: string): Promise<void> {
   await api.delete(`/timetable/periods/${id}`);
 }

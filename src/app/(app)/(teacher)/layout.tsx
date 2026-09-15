@@ -1,5 +1,9 @@
-import AdminShell from "@/components/admin/AdminShell";
+import TeacherShell from "@/components/teacher/TeacherShell";
 
-export default function TeacherLayout({ children }: { children: React.ReactNode }) {
-  return <AdminShell>{children}</AdminShell>;
+export default function TeacherLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <TeacherShell>{children}</TeacherShell>;
 }

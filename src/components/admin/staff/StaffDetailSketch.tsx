@@ -7,10 +7,11 @@ import {
   LayoutDashboard, Users, GraduationCap, Briefcase, DollarSign,
   BookOpen, CalendarCheck, BarChart2, Settings as SettingsIcon,
   Upload, ChevronDown,
-  Pencil, X, Save, Trash2, Camera, AlertTriangle,
+  Pencil, X, Save, Trash2, Camera, AlertTriangle, Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { resendStaffInvite } from "@/lib/staff";
 import SketchCard from "@/components/admin/common/SketchCard";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -271,15 +272,22 @@ function StaffBio({
   onEdit,
   onStatusToggle,
   onDelete,
+  onResendInvite,
   actionLoading,
+  resending,
+  resendMsg,
 }: {
   member: StaffMember;
   onEdit: () => void;
   onStatusToggle: () => void;
   onDelete: () => void;
+  onResendInvite: () => void;
   actionLoading: boolean;
+  resending: boolean;
+  resendMsg: string | null;
 }) {
   const isActive = member.user?.status === "ACTIVE";
+  const isPending = member.user?.status === "PENDING";
   const photo = member.photoUrl ?? member.user?.avatar;
 
   return (
@@ -311,6 +319,21 @@ function StaffBio({
                 >
                   {isActive ? "Active" : (member.user?.status ?? "Inactive")}
                 </span>
+                {isPending && (
+                  <button
+                    onClick={onResendInvite}
+                    disabled={resending}
+                    className="body-font inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
+                  >
+                    {resending && <Loader2 size={11} className="animate-spin" />}
+                    Resend invite
+                  </button>
+                )}
+                {resendMsg && (
+                  <span className="body-font text-[11px] text-zinc-400">
+                    {resendMsg}
+                  </span>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -558,18 +581,32 @@ function DocumentsTab() {
 
 // ─── Page shell ───────────────────────────────────────────────────────────────
 
-const TABS = ["Profile", "Permissions", "Documents"] as const;
-type Tab = (typeof TABS)[number];
-
 export default function StaffDetailSketch({ id }: { id: string }) {
   const router = useRouter();
   const [member, setMember] = useState<StaffMember | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [activeTab, setActiveTab] = useState<Tab>("Profile");
   const [editOpen, setEditOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
+
+  async function handleResendInvite() {
+    if (!member) return;
+    setResending(true);
+    setResendMsg(null);
+    try {
+      const res = await resendStaffInvite(member.id);
+      setResendMsg(`Invite re-sent to ${res.email}.`);
+    } catch (e) {
+      setResendMsg(
+        e instanceof Error ? e.message : "Could not re-send the invite.",
+      );
+    } finally {
+      setResending(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -630,7 +667,7 @@ export default function StaffDetailSketch({ id }: { id: string }) {
   }
 
   return (
-    <div className="space-y-4 bg-[#F8F9FB] p-4 sm:p-6">
+    <div className="min-h-full space-y-4 bg-[#F8F9FB] p-4 sm:p-6">
       <Link href="/staff"
         className="inline-flex items-center gap-1.5 body-font text-sm text-zinc-500 hover:text-zinc-900 transition-colors">
         <ChevronLeft size={15} /> Back to Staff
@@ -641,24 +678,14 @@ export default function StaffDetailSketch({ id }: { id: string }) {
         onEdit={() => setEditOpen(true)}
         onStatusToggle={handleStatusToggle}
         onDelete={() => setConfirmDelete(true)}
+        onResendInvite={handleResendInvite}
         actionLoading={actionLoading}
+        resending={resending}
+        resendMsg={resendMsg}
       />
 
       <section className="min-w-0 space-y-4">
-          <div className="flex items-center gap-6 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none]">
-            {TABS.map(tab => (
-              <button key={tab} onClick={() => setActiveTab(tab)}
-                className={`body-font -mb-px shrink-0 whitespace-nowrap border-b-2 px-0 py-2.5 text-sm font-medium transition-colors ${
-                  activeTab === tab ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-400 hover:text-zinc-700"
-                }`}>
-                {tab}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === "Profile"     && <ProfileTab member={member} />}
-          {activeTab === "Permissions" && <PermissionsTab member={member} onRoleSaved={role => setMember(m => m ? { ...m, staffRole: role } : m)} />}
-          {activeTab === "Documents"   && <DocumentsTab />}
+        <ProfileTab member={member} />
       </section>
 
       {/* Edit drawer */}

@@ -182,7 +182,7 @@ export default function StudioTenantsPage() {
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F0A18] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-90 transition-opacity"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#427AB5] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-90 transition-opacity"
         >
           <Plus size={12} /> New Tenant
         </button>
@@ -399,7 +399,7 @@ export default function StudioTenantsPage() {
             </div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button disabled={isSaving} onClick={handleCreate} className="rounded-lg bg-[#0F0A18] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-60">
+            <button disabled={isSaving} onClick={handleCreate} className="rounded-lg bg-[#427AB5] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-60">
               {isSaving ? "Creating…" : "Create Tenant"}
             </button>
             <button onClick={resetCreate} className="rounded-lg border border-zinc-200 px-3 py-1.5 body-font text-xs text-zinc-500 hover:bg-zinc-50">Cancel</button>

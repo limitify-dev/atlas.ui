@@ -194,9 +194,32 @@ const STAFF_ROLE_HOME: Record<string, string> = {
 export function resolveHomePath(user: AuthUser): string {
   if (user.role === 'SUPER_ADMIN') return '/studio';
   if (user.role === 'TEACHER') return '/teacher';
+
+  // Module-scoped landing: a tenant that isn't on Academics shouldn't be
+  // dropped onto the (academics-centric) dashboard or /academics — send them
+  // straight to the module they do have. Fail-open: no list ⇒ full access.
+  const mods: string[] = user.enabledModules ?? [];
+  const scoped = mods.length > 0;
+  const has = (key: string) => !scoped || mods.includes(key);
+  const moduleHome = (): string | null => {
+    if (has('academics')) return null;
+    if (has('attendance')) return '/attendance';
+    if (has('finance')) return '/finance';
+    return null;
+  };
+
   if (user.role === 'STAFF') {
     const staffRole = user.staffRole?.toLowerCase();
-    return (staffRole && STAFF_ROLE_HOME[staffRole]) ?? '/academics';
+    if (staffRole === 'studies' || staffRole === 'dos') {
+      return moduleHome() ?? '/academics';
+    }
+    return moduleHome() ?? (staffRole && STAFF_ROLE_HOME[staffRole]) ?? '/academics';
   }
-  return '/dashboard';
+
+  // ADMIN owns the whole tenant — the admin dashboard/shell is not
+  // module-scoped, so land there regardless of which modules are enabled.
+  // (moduleHome() is only meant to keep module-confined STAFF off /academics.)
+  if (user.role === 'ADMIN') return '/dashboard';
+
+  return moduleHome() ?? '/dashboard';
 }

@@ -830,7 +830,7 @@ function ChatBg() {
           key={i}
           size={size}
           style={{ top, left, transform: `rotate(${deg}deg)` }}
-          className="absolute text-zinc-300 opacity-60"
+          className="absolute text-zinc-300 opacity-30"
         />
       ))}
     </div>

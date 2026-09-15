@@ -1,5 +1,7 @@
-import AcademicSettingsSketch from "@/components/admin/academics/settings/AcademicSettingsSketch";
+import { redirect } from "next/navigation";
 
-export default function AcademicsSettingsPage() {
-  return <AcademicSettingsSketch />;
+// The school-day schedule moved to the Attendance module (it governs campus
+// check-in lateness).
+export default function LegacyAcademicsSettingsRedirect() {
+  redirect("/attendance/settings");
 }

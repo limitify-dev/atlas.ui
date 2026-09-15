@@ -189,7 +189,7 @@ export default function ParentsManagement() {
                       {parent.children.map((child) => (
                         <Link
                           key={child.id}
-                          href={`/academics/students/${child.id}`}
+                          href={`/students/${child.id}`}
                           className="group inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-[#F9FAFC] py-1.5 pl-2 pr-2.5 hover:border-[#427AB5]/30 hover:bg-[#EEF4FC]"
                         >
                           <UserRound size={12} className="text-[#406AAF]" />

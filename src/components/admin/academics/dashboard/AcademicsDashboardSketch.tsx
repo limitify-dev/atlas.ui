@@ -308,9 +308,17 @@ export default function AcademicsDashboardSketch() {
             date: toLocalIso(date),
           };
           const stat = result.status === "fulfilled" ? result.value : fallback;
+          // Rate = present-or-late as a share of the whole enrolled population,
+          // not of the registers that happen to be marked (which made a day
+          // with a single present student read 100%).
           const rate =
-            stat.markedCount > 0
-              ? Math.round((stat.present / stat.markedCount) * 100)
+            stat.totalStudents > 0
+              ? Math.min(
+                  100,
+                  Math.round(
+                    ((stat.present + stat.late) / stat.totalStudents) * 100,
+                  ),
+                )
               : 0;
           const completion =
             stat.totalStudents > 0
@@ -459,86 +467,6 @@ export default function AcademicsDashboardSketch() {
             </p>
           </div>
           <AttendanceDonut attendance={attendance} isLoading={isLoading} />
-        </SketchCard>
-      </section>
-
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.72fr)]">
-        <SketchCard
-          title="Enrollment by Grade"
-          className="border border-zinc-200/80 bg-white shadow-sm shadow-zinc-950/3"
-        >
-          <EnrollmentByGrade grades={gradeEnrollment} isLoading={extraLoading} />
-          {gradeEnrollment.length > 8 ? (
-            <p className="body-font mt-4 text-[10px] text-zinc-400">
-              Showing the 8 largest grades by assigned students.
-            </p>
-          ) : null}
-        </SketchCard>
-
-        <SketchCard
-          title="Conduct Mix"
-          className="border border-zinc-200/80 bg-white shadow-sm shadow-zinc-950/3"
-        >
-          <div className="space-y-4">
-            {[
-              {
-                label: "Warnings",
-                value: conduct?.totalWarnings ?? 0,
-                color: "bg-amber-400",
-              },
-              {
-                label: "Detentions",
-                value: conduct?.totalDetentions ?? 0,
-                color: "bg-orange-500",
-              },
-              {
-                label: "Suspensions",
-                value: conduct?.totalSuspensions ?? 0,
-                color: "bg-rose-500",
-              },
-            ].map((item) => {
-              const maxConduct = Math.max(
-                conduct?.totalWarnings ?? 0,
-                conduct?.totalDetentions ?? 0,
-                conduct?.totalSuspensions ?? 0,
-                1,
-              );
-              return (
-                <div key={item.label}>
-                  <div className="body-font mb-1.5 flex items-center justify-between text-xs">
-                    <span className="text-zinc-500">{item.label}</span>
-                    <span className="font-semibold text-zinc-700">
-                      {isLoading ? "—" : item.value}
-                    </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-zinc-100">
-                    <div
-                      className={`h-full rounded-full ${item.color}`}
-                      style={{
-                        width: isLoading
-                          ? "0%"
-                          : `${item.value === 0 ? 0 : Math.max((item.value / maxConduct) * 100, 4)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-4">
-            <div>
-              <p className="body-font text-[10px] uppercase tracking-wide text-zinc-400">Open</p>
-              <p className="atlas-font mt-1 text-xl font-black text-amber-700">
-                {isLoading ? "—" : conduct?.activeIncidents ?? 0}
-              </p>
-            </div>
-            <div>
-              <p className="body-font text-[10px] uppercase tracking-wide text-zinc-400">Resolved</p>
-              <p className="atlas-font mt-1 text-xl font-black text-emerald-700">
-                {isLoading ? "—" : conduct?.resolvedIncidents ?? 0}
-              </p>
-            </div>
-          </div>
         </SketchCard>
       </section>
 

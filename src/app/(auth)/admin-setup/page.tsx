@@ -85,6 +85,7 @@ function AdminSetupContent() {
       if (!res.ok) throw new Error(data.message ?? 'Setup failed.');
       if (data.pendingApproval) {
         setStep('pending-approval');
+        setTimeout(() => router.replace('/login'), 4000);
         return;
       }
       setStep('done');
@@ -148,7 +149,9 @@ function AdminSetupContent() {
               </div>
               <h1 className="atlas-font text-2xl font-semibold tracking-tight text-white">Set up your account</h1>
               <p className="body-font mt-1 text-[13px] text-[#5A7394]">
-                {preview.email ? `Signing in as ${preview.email}` : 'Create your administrator credentials below.'}
+                {preview.email
+                  ? `Signing in as ${preview.email}`
+                  : `Create your ${preview.role ? preview.role.toLowerCase() : 'account'} credentials below.`}
               </p>
             </div>
 
@@ -234,13 +237,23 @@ function AdminSetupContent() {
         {/* Pending platform approval */}
         {step === 'pending-approval' && (
           <div className="bg-[#0F1C2E] border border-white/8 rounded-2xl p-10 text-center">
-            <div className="h-10 w-10 rounded-full bg-amber-400/10 border border-amber-400/20 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 size={20} className="text-amber-400" />
+            <div className="h-10 w-10 rounded-full bg-emerald-400/10 border border-emerald-400/20 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={20} className="text-emerald-400" />
             </div>
             <p className="atlas-font text-xl font-semibold text-white mb-2">Account created</p>
             <p className="body-font text-sm text-[#5A7394]">
-              Your account is pending platform approval. You&apos;ll be able to sign in once an
-              administrator approves your access.
+              Your admin account for {preview?.tenantName ?? 'your school'} is ready.
+              Once it&apos;s approved you can sign in with your email and the password
+              you just set.
+            </p>
+            <button
+              onClick={() => router.replace('/login')}
+              className="mt-6 inline-flex items-center justify-center rounded-lg bg-[#427AB5] px-4 py-2 body-font text-sm font-semibold text-white transition hover:opacity-90"
+            >
+              Continue to sign in
+            </button>
+            <p className="body-font mt-3 text-xs text-[#5A7394]">
+              Redirecting to the login page…
             </p>
           </div>
         )}

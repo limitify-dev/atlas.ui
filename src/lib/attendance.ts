@@ -75,3 +75,64 @@ export async function markAttendance(data: {
   const response = await api.post<AttendanceRecord>('/attendance/mark', data);
   return response.data;
 }
+
+// ─── Classroom attendance report (by gender + overall, for a time frame) ──────
+
+export interface AttendanceBucket {
+  students: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  records: number;
+  rate: number;
+}
+
+export interface ClassroomAttendanceRow {
+  sectionId: string;
+  gradeName: string;
+  gradeCode: string;
+  gradeLevel: number;
+  sectionName: string;
+  label: string;
+  overall: AttendanceBucket;
+  male: AttendanceBucket;
+  female: AttendanceBucket;
+}
+
+export interface ClassroomAttendanceReport {
+  period: { label: string; startDate: string; endDate: string };
+  classrooms: ClassroomAttendanceRow[];
+  totals: {
+    overall: AttendanceBucket;
+    male: AttendanceBucket;
+    female: AttendanceBucket;
+  };
+}
+
+export type AttendanceReportPeriod =
+  | 'today'
+  | 'week'
+  | 'month'
+  | 'quarter'
+  | 'year'
+  | 'custom';
+
+export async function getClassroomAttendanceReport(params: {
+  period: AttendanceReportPeriod;
+  startDate?: string;
+  endDate?: string;
+  gradeId?: string;
+}): Promise<ClassroomAttendanceReport> {
+  const response = await api.get<ClassroomAttendanceReport>(
+    '/attendance/analytics/classroom-report',
+    {
+      period: params.period,
+      startDate: params.startDate,
+      endDate: params.endDate,
+      gradeId: params.gradeId,
+    },
+    { skipClientCache: true },
+  );
+  return response.data;
+}

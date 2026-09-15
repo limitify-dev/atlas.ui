@@ -12,13 +12,54 @@ export interface Subject {
   gradeId: string;
 }
 
-// Promotions (Academic Years)
+// Promotions (Cohorts / "academic year" containers)
 export interface Promotion {
   id: string;
   name: string;
   entryYear: number;
-  archived: boolean;
+  description?: string | null;
+  isActive: boolean;
+  /** @deprecated legacy field still referenced by academics/classrooms pages */
+  archived?: boolean;
   createdAt: string;
+  _count?: { students?: number; sections?: number };
+}
+
+export interface CreatePromotionInput {
+  name: string;
+  entryYear: number;
+  description?: string;
+}
+
+export async function createPromotion(
+  input: CreatePromotionInput,
+): Promise<Promotion> {
+  const res = await api.post<Promotion>("/promotions", input);
+  return res.data;
+}
+
+export async function updatePromotion(
+  id: string,
+  data: Partial<CreatePromotionInput> & { isActive?: boolean },
+): Promise<Promotion> {
+  const res = await api.patch<Promotion>(`/promotions/${id}`, data);
+  return res.data;
+}
+
+export async function deletePromotion(id: string): Promise<void> {
+  await api.delete(`/promotions/${id}`);
+}
+
+/** Assign / unassign a classroom (section) to a cohort. `null` = unassign. */
+export async function setSectionCohort(
+  sectionId: string,
+  promotionId: string | null,
+): Promise<Section> {
+  // The sections controller exposes update as PUT (partial — UpdateSectionDto).
+  const res = await api.put<Section>(`/sections/${sectionId}`, {
+    promotionId,
+  });
+  return res.data;
 }
 
 export interface PromotionsResponse {
@@ -59,6 +100,9 @@ export interface Section {
   studentCount?: number;
   teacherId?: string;
   teacherName?: string;
+  /** Cohort the classroom belongs to. */
+  promotionId?: string | null;
+  promotion?: { id: string; name: string; entryYear?: number } | null;
   tenantId: string;
   createdAt: string;
 }
@@ -114,6 +158,14 @@ export async function getGrade(id: string): Promise<Grade> {
   return response.data;
 }
 
+/**
+ * Delete a grade. The server refuses (409) while it still has any classroom or
+ * student attached — clear those first.
+ */
+export async function deleteGrade(id: string): Promise<void> {
+  await api.delete(`/grades/${id}`);
+}
+
 export async function getSections(gradeId?: string, opts?: ApiFetchOptions): Promise<SectionsResponse> {
   const response = await api.get<SectionApiItem[]>('/sections', { gradeId }, opts);
   const sections = (response.data || []).map((section) => ({
@@ -130,6 +182,14 @@ export async function getSections(gradeId?: string, opts?: ApiFetchOptions): Pro
 export async function getSection(id: string): Promise<Section> {
   const response = await api.get<Section>(`/sections/${id}`);
   return response.data;
+}
+
+/**
+ * Delete a classroom (section). The server refuses (409) while any student is
+ * still assigned — move them out first.
+ */
+export async function deleteSection(id: string): Promise<void> {
+  await api.delete(`/sections/${id}`);
 }
 
 export async function getSubjects(gradeId?: string): Promise<Subject[]> {

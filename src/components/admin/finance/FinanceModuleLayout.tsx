@@ -156,7 +156,7 @@ export default function FinanceModuleLayout({
             {isAdmin && (
               <Link
                 href="/dashboard"
-                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-zinc-300 hover:text-[#1A1020] transition-colors"
+                className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs font-medium text-zinc-500 hover:border-[#427AB5]/40 hover:bg-[#EEF4FB] hover:text-[#1A1020] transition-colors"
               >
                 <ArrowLeft size={12} />
                 Back to Dashboard
@@ -169,7 +169,7 @@ export default function FinanceModuleLayout({
             <Link
               href="/dashboard"
               title="Back to Dashboard"
-              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:text-[#1A1020] transition-colors"
+              className="flex items-center justify-center rounded-lg border border-zinc-200 bg-white p-2.5 text-zinc-500 hover:border-[#427AB5]/40 hover:bg-[#EEF4FB] hover:text-[#1A1020] transition-colors"
             >
               <ArrowLeft size={12} />
             </Link>

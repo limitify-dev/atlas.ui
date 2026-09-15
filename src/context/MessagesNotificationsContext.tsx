@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { io, Socket } from "socket.io-client";
 import { MessageSquareText, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { hasModule } from "@/lib/modules";
 import { getUnreadCount, type ChatMessage } from "@/lib/chat";
 
 /**
@@ -107,7 +108,10 @@ export function MessagesNotificationsProvider({
 
   // Teachers have no inbox entry point in this portal (see TopBar) — don't
   // bother holding a socket open for a role that can never see the result.
-  const chatEnabled = !!user && user.role !== "TEACHER";
+  // Also skip entirely when the tenant doesn't have the Atlas Connect module
+  // (the /chat endpoints 403 for them).
+  const chatEnabled =
+    !!user && user.role !== "TEACHER" && hasModule(user, "connect");
 
   useEffect(() => {
     if (!chatEnabled) return;

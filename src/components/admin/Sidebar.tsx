@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -16,16 +17,18 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  CalendarClock,
-  ClipboardList,
+  ChevronDown,
   ClipboardCheck,
+  CreditCard,
+  Layers,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Logo from "@/assets/common/atlas-icon.png";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import type { Role, UserType } from "@/types/auth";
+import { hasAnyModule, hasModule } from "@/lib/modules";
+import type { GatedModule, Role, UserType } from "@/types/auth";
 
 /* ─── Nav definition ─────────────────────────────────────────── */
 
@@ -38,6 +41,10 @@ type NavItem = {
   roles?: Role[];
   /** UserTypes that can see this item. Empty = everyone. */
   userTypes?: UserType[];
+  /** Platform module this item belongs to — hidden if the tenant lacks it. */
+  moduleKey?: GatedModule;
+  /** Hidden unless the tenant has at least one of these modules. */
+  anyModule?: GatedModule[];
 };
 
 type NavGroup = { label?: string; items: NavItem[] };
@@ -67,6 +74,7 @@ const ALL_NAV_GROUPS: NavGroup[] = [
         href: "/teachers",
         icon: BookOpen,
         roles: ["SUPER_ADMIN", "ADMIN"],
+        anyModule: ["academics", "finance", "attendance"],
       },
       {
         label: "Staff",
@@ -79,6 +87,24 @@ const ALL_NAV_GROUPS: NavGroup[] = [
         href: "/parents",
         icon: UsersRound,
         roles: ["SUPER_ADMIN", "ADMIN", "STAFF"],
+        anyModule: ["academics", "finance"],
+      },
+    ],
+  },
+  {
+    label: "School Setup",
+    items: [
+      {
+        label: "Academic Years",
+        href: "/setup/academic-years",
+        icon: Layers,
+        roles: ["SUPER_ADMIN", "ADMIN"],
+      },
+      {
+        label: "Classrooms",
+        href: "/setup/classrooms",
+        icon: School,
+        roles: ["SUPER_ADMIN", "ADMIN"],
       },
     ],
   },
@@ -90,12 +116,21 @@ const ALL_NAV_GROUPS: NavGroup[] = [
         href: "/academics",
         icon: School,
         roles: ["SUPER_ADMIN", "ADMIN"],
+        moduleKey: "academics",
+      },
+      {
+        label: "Attendance",
+        href: "/attendance",
+        icon: ClipboardCheck,
+        roles: ["SUPER_ADMIN", "ADMIN"],
+        moduleKey: "attendance",
       },
       {
         label: "Finance",
         href: "/finance",
         icon: DollarSign,
         roles: ["SUPER_ADMIN", "ADMIN"],
+        moduleKey: "finance",
       },
       // {
       //   label: "Library",
@@ -114,43 +149,43 @@ const ALL_NAV_GROUPS: NavGroup[] = [
     ],
   },
 
-  // ── Teacher portal nav ─────────────────────────────────────────
+  // ── Tools (gated by the Attendance module) ────────────────────
   {
+    label: "Tools",
     items: [
       {
-        label: "Home",
-        href: "/teacher",
-        icon: LayoutDashboard,
-        roles: ["TEACHER"],
-      },
-      {
-        label: "Timetable",
-        href: "/teacher/timetable",
-        icon: CalendarClock,
-        roles: ["TEACHER"],
-      },
-      {
-        label: "Assessments",
-        href: "/teacher/assessments",
-        icon: ClipboardList,
-        roles: ["TEACHER"],
-      },
-      {
-        label: "Grading",
-        href: "/teacher/grading",
-        icon: ClipboardCheck,
-        roles: ["TEACHER"],
+        label: "Card Management",
+        href: "/tools/cards",
+        icon: CreditCard,
+        roles: ["SUPER_ADMIN", "ADMIN"],
+        moduleKey: "attendance",
       },
     ],
   },
+
+  // Teacher portal has its own minimal shell (no sidebar) — see TeacherShell.
   {
-    items: [{ label: "Atlas Connect", href: "/messages", icon: MessageSquare }],
+    items: [
+      {
+        label: "Atlas Connect",
+        href: "/messages",
+        icon: MessageSquare,
+        moduleKey: "connect",
+      },
+    ],
   },
 ];
 
 /* ─── Role filter ────────────────────────────────────────────── */
 
-function canSee(item: NavItem, role?: Role, userType?: UserType): boolean {
+function canSee(
+  item: NavItem,
+  role?: Role,
+  userType?: UserType,
+  user?: { enabledModules?: GatedModule[] | null } | null,
+): boolean {
+  if (item.moduleKey && !hasModule(user, item.moduleKey)) return false;
+  if (item.anyModule && !hasAnyModule(user, item.anyModule)) return false;
   if (!item.roles && !item.userTypes) return true;
   if (item.roles && role && item.roles.includes(role)) return true;
   if (item.userTypes && userType && item.userTypes.includes(userType))
@@ -162,11 +197,12 @@ function filterGroups(
   groups: NavGroup[],
   role?: Role,
   userType?: UserType,
+  user?: { enabledModules?: GatedModule[] | null } | null,
 ): NavGroup[] {
   return groups
     .map((g) => ({
       ...g,
-      items: g.items.filter((i) => canSee(i, role, userType)),
+      items: g.items.filter((i) => canSee(i, role, userType, user)),
     }))
     .filter((g) => g.items.length > 0);
 }
@@ -249,11 +285,18 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const [collapsedGroups, setCollapsedGroups] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const visibleGroups = filterGroups(
     ALL_NAV_GROUPS,
     user?.role,
     user?.userType,
+    user,
   );
 
   const isActive = (href: string) =>
@@ -324,29 +367,49 @@ export default function AdminSidebar({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-5 px-3 py-1">
-            {visibleGroups.map((group, gi) => (
-              <div key={gi}>
-                {group.label && (
-                  <p className="mb-1.5 px-2.5 body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                    {group.label}
-                  </p>
-                )}
-                <div className="flex flex-col gap-0.5">
-                  {group.items.map(({ label, href, icon, premium }) => (
-                    <NavLink
-                      key={href}
-                      href={href}
-                      icon={icon}
-                      label={label}
-                      premium={premium}
-                      active={isActive(href)}
-                      collapsed={collapsed}
-                    />
-                  ))}
+          <div className="flex flex-col gap-4 px-3 py-1">
+            {visibleGroups.map((group, gi) => {
+              const groupKey = group.label ?? `group-${gi}`;
+              const isGroupCollapsed =
+                !!group.label && collapsedGroups[groupKey];
+              return (
+                <div key={gi}>
+                  {group.label && (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(groupKey)}
+                      className="mb-1.5 flex w-full items-center justify-between rounded-md px-2.5 py-1 text-left hover:bg-zinc-100/70"
+                    >
+                      <span className="body-font text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+                        {group.label}
+                      </span>
+                      <ChevronDown
+                        size={12}
+                        className={cn(
+                          "text-zinc-400 transition-transform",
+                          isGroupCollapsed && "-rotate-90",
+                        )}
+                      />
+                    </button>
+                  )}
+                  {!isGroupCollapsed && (
+                    <div className="flex flex-col gap-0.5">
+                      {group.items.map(({ label, href, icon, premium }) => (
+                        <NavLink
+                          key={href}
+                          href={href}
+                          icon={icon}
+                          label={label}
+                          premium={premium}
+                          active={isActive(href)}
+                          collapsed={collapsed}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </nav>

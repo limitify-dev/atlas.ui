@@ -10,7 +10,7 @@ import Link from "next/link";
 export default function CommunityCardSketch() {
   const actions = [
     { label: "Review payments", href: "/finance/outstanding", Icon: CircleDollarSign },
-    { label: "Mark attendance", href: "/academics/attendance", Icon: CalendarCheck2 },
+    { label: "Campus entry", href: "/attendance/board", Icon: CalendarCheck2 },
     { label: "View discipline", href: "/academics/discipline", Icon: ShieldCheck },
     { label: "Open messages", href: "/messages", Icon: MessageSquareText },
   ];

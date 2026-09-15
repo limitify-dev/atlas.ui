@@ -1,15 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { Plus, Upload, Filter, ChevronRight, UserRound } from "lucide-react";
+import {
+  Plus,
+  Upload,
+  Filter,
+  ChevronRight,
+  Pencil,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
 import { TableSkeleton } from "@/components/ui/Skeletons";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import AcademicsSectionHeader from "../academics/shared/AcademicsSectionHeader";
 import { api } from "@/lib/api";
+import { deleteTeachers } from "@/lib/teachers";
 import { useTeachers, useTeacherStats } from "@/hooks/useTeachers";
 import BulkUploadModal from "@/components/admin/common/BulkUploadModal";
 import RegisterTeacherDrawer from "./RegisterTeacherDrawer";
+import EditTeacherDrawer, { type EditableTeacher } from "./EditTeacherDrawer";
 
 type TeacherRow = {
   id: string; // UUID — used for routing & selection
@@ -22,6 +34,8 @@ type TeacherRow = {
   joiningDate?: string;
   classes?: string;
   status: string;
+  photoUrl?: string | null;
+  raw: EditableTeacher;
 };
 
 const PAGE_SIZE = 10;
@@ -38,20 +52,28 @@ function formatDate(d?: string): string {
   if (!d) return "—";
   const date = new Date(d);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export default function TeachersManagementSketch() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("All Departments");
   const [selectedStatus, setSelectedStatus] = useState("All Status");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkAction, setBulkAction] = useState("Bulk Action");
   const [page, setPage] = useState(1);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showRegisterDrawer, setShowRegisterDrawer] = useState(false);
+  const [showBulkEdit, setShowBulkEdit] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Debounce search so we query the server per pause, not per keystroke.
   useEffect(() => {
@@ -60,10 +82,15 @@ export default function TeachersManagementSketch() {
   }, [query]);
 
   const { stats } = useTeacherStats();
-  const department = selectedDept === "All Departments" ? undefined : selectedDept;
+  const department =
+    selectedDept === "All Departments" ? undefined : selectedDept;
 
   // Server does the filtering + paging — no more fetching the whole roster.
-  const { teachers: apiTeachers, isLoading, refetch } = useTeachers({
+  const {
+    teachers: apiTeachers,
+    isLoading,
+    refetch,
+  } = useTeachers({
     page,
     limit: PAGE_SIZE,
     search: debouncedQuery || undefined,
@@ -125,6 +152,8 @@ export default function TeachersManagementSketch() {
       joiningDate: t.joiningDate || t.joinDate,
       classes: t.subject || "—",
       status: t.status,
+      photoUrl: (t as { photoUrl?: string | null }).photoUrl ?? null,
+      raw: t as unknown as EditableTeacher,
     }));
   }, [apiTeachers]);
 
@@ -132,7 +161,8 @@ export default function TeachersManagementSketch() {
   const totalMale = stats?.male ?? 0;
   const totalFemale = stats?.female ?? 0;
   const genderTotal = totalMale + totalFemale;
-  const malePct = genderTotal > 0 ? Math.round((totalMale / genderTotal) * 100) : 0;
+  const malePct =
+    genderTotal > 0 ? Math.round((totalMale / genderTotal) * 100) : 0;
   const femalePct = 100 - malePct;
 
   const total = apiTeachers?.total ?? 0;
@@ -163,6 +193,25 @@ export default function TeachersManagementSketch() {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    const { deleted, failed } = await deleteTeachers(selectedIds);
+    setDeleting(false);
+    // Teachers feed class assignments, timetables and dashboards — mark every
+    // cached query stale so the whole app reflects the removal.
+    void queryClient.invalidateQueries();
+    if (failed.length > 0) {
+      setDeleteError(
+        `Deleted ${deleted}. ${failed.length} could not be removed — they may have linked records.`,
+      );
+      setSelectedIds(failed.map((f) => f.id));
+      return;
+    }
+    setShowDeleteConfirm(false);
+    setSelectedIds([]);
   };
 
   return (
@@ -222,7 +271,7 @@ export default function TeachersManagementSketch() {
           </button>
           <button
             onClick={() => setShowRegisterDrawer(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#427AB5] px-3 py-2 body-font text-xs font-semibold text-white hover:opacity-80 transition-opacity"
           >
             <Plus size={13} /> Register Teacher
           </button>
@@ -278,22 +327,26 @@ export default function TeachersManagementSketch() {
               {selectedIds.length} selected
             </p>
             <div className="flex items-center gap-2">
-              <select
-                value={bulkAction}
-                onChange={(e) => setBulkAction(e.target.value)}
-                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-zinc-600"
-              >
-                <option>Bulk Action</option>
-                <option>Edit Selected</option>
-                <option>Assign Classes</option>
-                <option>Send Notice</option>
-                <option>Mark On Leave</option>
-              </select>
               <button
-                disabled={bulkAction === "Bulk Action"}
-                className="rounded-lg bg-[#1A1020] px-3 py-1.5 body-font text-xs font-semibold text-white disabled:opacity-40"
+                onClick={() => setSelectedIds([])}
+                className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 body-font text-xs font-semibold text-zinc-500 hover:bg-zinc-50"
               >
-                Apply
+                Clear
+              </button>
+              <button
+                onClick={() => setShowBulkEdit(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1020] px-3 py-1.5 body-font text-xs font-semibold text-white"
+              >
+                <Pencil size={12} /> Edit Selected
+              </button>
+              <button
+                onClick={() => {
+                  setDeleteError(null);
+                  setShowDeleteConfirm(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 body-font text-xs font-semibold text-red-600 hover:bg-red-50"
+              >
+                <Trash2 size={12} /> Delete
               </button>
             </div>
           </div>
@@ -351,16 +404,29 @@ export default function TeachersManagementSketch() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#406AAF] text-white">
-                              <UserRound size={14} strokeWidth={2.2} />
-                            </div>
+                            {t.photoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={t.photoUrl}
+                                alt={t.name}
+                                className="h-8 w-8 shrink-0 rounded-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#406AAF] text-white">
+                                <UserRound size={14} strokeWidth={2.2} />
+                              </div>
+                            )}
                             <span className="atlas-font font-black text-[#1A1020]">
                               {t.name}
                             </span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-zinc-500 font-mono text-xs">{t.teacherId}</td>
-                        <td className="px-4 py-3 text-zinc-500">{formatGender(t.gender)}</td>
+                        <td className="px-4 py-3 text-zinc-500 font-mono text-xs">
+                          {t.teacherId}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-500">
+                          {formatGender(t.gender)}
+                        </td>
                         <td className="px-4 py-3 text-zinc-500">
                           {t.department}
                         </td>
@@ -383,13 +449,15 @@ export default function TeachersManagementSketch() {
                         </td>
 
                         <td className="px-4 py-3">
-                          <button
-                            onClick={() => router.push(`/teachers/${t.id}`)}
-                            className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]"
-                          >
-                            View
-                            <ChevronRight size={13} />
-                          </button>
+                          <div className="flex items-center justify-end gap-3">
+                            <button
+                              onClick={() => router.push(`/teachers/${t.id}`)}
+                              className="inline-flex items-center gap-1 body-font text-xs font-semibold text-[#406AAF] hover:text-[#1A1020]"
+                            >
+                              View
+                              <ChevronRight size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -454,6 +522,40 @@ export default function TeachersManagementSketch() {
           }}
         />
       )}
+
+      {showBulkEdit && (
+        <EditTeacherDrawer
+          ids={selectedIds}
+          departments={stats?.departments ?? []}
+          onClose={() => setShowBulkEdit(false)}
+          onSuccess={() => {
+            setShowBulkEdit(false);
+            setSelectedIds([]);
+            refetch?.();
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title={`Delete ${selectedIds.length} ${
+          selectedIds.length === 1 ? "teacher" : "teachers"
+        }?`}
+        body={
+          <>
+            This permanently removes the selected{" "}
+            {selectedIds.length === 1 ? "teacher profile" : "teacher profiles"}{" "}
+            and cannot be undone. Class and timetable assignments tied to{" "}
+            {selectedIds.length === 1 ? "this teacher" : "these teachers"} are
+            cleared.
+          </>
+        }
+        confirmLabel="Delete"
+        busy={deleting}
+        error={deleteError}
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

@@ -30,7 +30,15 @@ export interface AuthUser {
   schoolLogo?: string | null;
   brandColor?: string | null;
   timezone?: string | null;
+  /**
+   * Gate-able platform modules this tenant may use. Absent/undefined means the
+   * API didn't report it — treat as "all enabled" (fail-open).
+   */
+  enabledModules?: GatedModule[] | null;
 }
+
+/** Platform modules that Atlas Studio can enable / disable per tenant. */
+export type GatedModule = 'academics' | 'finance' | 'attendance' | 'connect';
 
 /* ─── Login request / response ──────────────────────────────── */
 

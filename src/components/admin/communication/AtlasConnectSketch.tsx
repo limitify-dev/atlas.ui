@@ -20,10 +20,8 @@ import {
   MessageCircle,
   Check,
   Trash2,
-  GraduationCap,
   Pencil,
   PenLine,
-  Upload,
   ImagePlus,
   ChevronDown,
 } from "lucide-react";
@@ -53,6 +51,16 @@ import {
 } from "@/lib/polls";
 import { useAuth } from "@/context/AuthContext";
 import InboxPanel from "./InboxPanel";
+import MomentStudio from "./MomentStudio";
+import {
+  ConnectCard,
+  MetaRow,
+  Pill,
+  EmptyState,
+  Field,
+  fieldInput,
+  fieldTextarea,
+} from "./connect-ui";
 import RichTextEditor from "@/components/admin/common/RichTextEditor";
 import {
   isRichTextEmpty,
@@ -520,7 +528,17 @@ export default function AtlasConnectSketch() {
       <div className="flex-1 flex overflow-hidden">
         {/* COMPOSE — each post type gets its own dedicated composer (header,
             copy and form all tailored to that type), not a shared picker. */}
+        {nav === "compose" && composeType === "moment" && (
+          <MomentStudio
+            onCancel={() => setNav(composeReturnTo)}
+            onSuccess={() => {
+              loadFeed();
+              setNav("moments");
+            }}
+          />
+        )}
         {nav === "compose" &&
+          composeType !== "moment" &&
           (() => {
             const cfg = TYPE_CONFIG[composeType];
             const Icon = cfg.Icon;
@@ -584,14 +602,6 @@ export default function AtlasConnectSketch() {
                       }}
                     />
                   )}
-                  {composeType === "moment" && (
-                    <MomentForm
-                      onSuccess={() => {
-                        loadFeed();
-                        setNav("moments");
-                      }}
-                    />
-                  )}
                 </div>
               </div>
             );
@@ -628,122 +638,121 @@ export default function AtlasConnectSketch() {
                       Loading…
                     </div>
                   ) : announcements.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-zinc-400 body-font text-sm gap-2">
-                      <Megaphone size={24} className="text-zinc-300" />
-                      No announcements yet. Create one to broadcast to your
-                      school.
-                    </div>
+                    <EmptyState
+                      icon={Megaphone}
+                      title="No announcements yet"
+                      hint="Create one to broadcast a message to parents and staff."
+                    />
                   ) : (
                     <div className="space-y-3">
                       {announcements.map((ann) => (
                         <div key={ann.id}>
-                          <div
-                            className={cn(
-                              CARD_SHELL_INTERACTIVE,
-                              "p-4 flex gap-3",
-                            )}
-                          >
-                            <div
-                              className={cn(
-                                "w-9 h-9 rounded-xl flex items-center justify-center shrink-0",
-                                TYPE_CONFIG.announcement.bg,
-                              )}
-                            >
-                              <Megaphone
-                                size={16}
-                                className={TYPE_CONFIG.announcement.color}
-                              />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-start justify-between gap-3 mb-1.5">
-                                <p className="atlas-font font-black text-[#1A1020] text-sm leading-snug">
-                                  {ann.title}
-                                </p>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    onClick={() =>
-                                      setEditingAnnId(
-                                        editingAnnId === ann.id
-                                          ? null
-                                          : ann.id,
-                                      )
-                                    }
-                                    className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition-colors"
-                                    title="Edit announcement"
-                                  >
-                                    <Pencil size={12} />
-                                  </button>
-                                  <button
-                                    onClick={async () => {
-                                      if (
-                                        !confirm(
-                                          "Delete this announcement? This cannot be undone.",
+                          <ConnectCard>
+                            <div className="flex gap-3.5">
+                              <div
+                                className={cn(
+                                  "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
+                                  TYPE_CONFIG.announcement.bg,
+                                )}
+                              >
+                                <Megaphone
+                                  size={17}
+                                  className={TYPE_CONFIG.announcement.color}
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-start justify-between gap-3">
+                                  <p className="atlas-font font-black text-[#1A1020] text-[15px] leading-snug">
+                                    {ann.title}
+                                  </p>
+                                  <div className="flex items-center gap-1 shrink-0 -mt-0.5">
+                                    <button
+                                      onClick={() =>
+                                        setEditingAnnId(
+                                          editingAnnId === ann.id
+                                            ? null
+                                            : ann.id,
                                         )
-                                      )
-                                        return;
-                                      try {
-                                        await api.delete(
-                                          `/announcements/${ann.id}`,
-                                        );
-                                        setAnnouncements((prev) =>
-                                          prev.filter((a) => a.id !== ann.id),
-                                        );
-                                        if (editingAnnId === ann.id) {
-                                          setEditingAnnId(null);
-                                        }
-                                      } catch (e) {
-                                        console.error(
-                                          "Failed to delete announcement:",
-                                          e,
-                                        );
                                       }
-                                    }}
-                                    className="p-1 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 transition-colors"
-                                    title="Delete announcement"
+                                      className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition-colors"
+                                      title="Edit announcement"
+                                    >
+                                      <Pencil size={13} />
+                                    </button>
+                                    <button
+                                      onClick={async () => {
+                                        if (
+                                          !confirm(
+                                            "Delete this announcement? This cannot be undone.",
+                                          )
+                                        )
+                                          return;
+                                        try {
+                                          await api.delete(
+                                            `/announcements/${ann.id}`,
+                                          );
+                                          setAnnouncements((prev) =>
+                                            prev.filter((a) => a.id !== ann.id),
+                                          );
+                                          if (editingAnnId === ann.id) {
+                                            setEditingAnnId(null);
+                                          }
+                                        } catch (e) {
+                                          console.error(
+                                            "Failed to delete announcement:",
+                                            e,
+                                          );
+                                        }
+                                      }}
+                                      className="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 transition-colors"
+                                      title="Delete announcement"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 mt-1.5 mb-2">
+                                  <Pill
+                                    tone={
+                                      ann.status === "ACTIVE"
+                                        ? "accent"
+                                        : "neutral"
+                                    }
                                   >
-                                    <Trash2 size={12} />
-                                  </button>
+                                    {ann.status === "ACTIVE"
+                                      ? ann.audience
+                                      : "Draft"}
+                                  </Pill>
+                                  {ann.expiresAt && (
+                                    <Pill tone="warning" icon={Clock}>
+                                      Expires{" "}
+                                      {new Date(ann.expiresAt).toLocaleDateString(
+                                        undefined,
+                                        { month: "short", day: "numeric" },
+                                      )}
+                                    </Pill>
+                                  )}
+                                </div>
+
+                                <div
+                                  className="body-font text-[13px] text-zinc-500 leading-relaxed line-clamp-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:m-0 [&_a]:text-[#406AAF] [&_a]:underline"
+                                  dangerouslySetInnerHTML={{
+                                    __html: sanitizeAnnouncementHtml(ann.body),
+                                  }}
+                                />
+
+                                <div className="mt-3 pt-3 border-t border-zinc-100">
+                                  <MetaRow
+                                    items={[
+                                      { icon: Clock, text: fmtDate(ann.publishedAt) },
+                                      { icon: Eye, text: `${ann.stats.seen} seen` },
+                                    ]}
+                                  />
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2 mb-2">
-                                <span
-                                  className={`body-font text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide border ${ann.status === "ACTIVE" ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-zinc-100 text-zinc-500 border-zinc-200"}`}
-                                >
-                                  {ann.status === "ACTIVE"
-                                    ? ann.audience
-                                    : "Draft"}
-                                </span>
-                                <span className="body-font text-[10px] text-zinc-400">
-                                  {fmtDate(ann.publishedAt)}
-                                </span>
-                              </div>
-                              <div
-                                className="body-font text-xs text-zinc-500 leading-snug line-clamp-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:m-0 [&_a]:text-[#406AAF] [&_a]:underline"
-                                dangerouslySetInnerHTML={{
-                                  __html: sanitizeAnnouncementHtml(ann.body),
-                                }}
-                              />
-                              {ann.expiresAt && (
-                                <p className="body-font text-[10px] text-amber-600 mt-1.5 flex items-center gap-1">
-                                  <Clock size={10} /> Expires{" "}
-                                  {new Date(ann.expiresAt).toLocaleString(
-                                    undefined,
-                                    {
-                                      month: "short",
-                                      day: "numeric",
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                    },
-                                  )}
-                                </p>
-                              )}
-                              <div className="mt-2.5 pt-2.5 border-t border-zinc-100 flex items-center gap-3 body-font text-[11px] text-zinc-400">
-                                <span className="flex items-center gap-1">
-                                  <Eye size={11} /> {ann.stats.seen} seen
-                                </span>
-                              </div>
                             </div>
-                          </div>
+                          </ConnectCard>
                           {editingAnnId === ann.id && (
                             <AnnouncementEditPanel
                               ann={ann}
@@ -1063,10 +1072,11 @@ export default function AtlasConnectSketch() {
                       Loading…
                     </div>
                   ) : pollPosts.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-zinc-400 body-font text-sm gap-2">
-                      <BarChart2 size={24} className="text-zinc-300" />
-                      No polls yet. Create one to gather feedback.
-                    </div>
+                    <EmptyState
+                      icon={BarChart2}
+                      title="No polls yet"
+                      hint="Create one to gather quick feedback from your community."
+                    />
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       {pollPosts.map((p: PollPost) => (
@@ -1279,12 +1289,15 @@ export default function AtlasConnectSketch() {
                       Loading…
                     </div>
                   ) : filteredEvents.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-zinc-400 body-font text-sm gap-2">
-                      <CalendarDays size={24} className="text-zinc-300" />
-                      {eventCat === "All"
-                        ? "No events scheduled yet."
-                        : `No ${eventCat} events found.`}
-                    </div>
+                    <EmptyState
+                      icon={CalendarDays}
+                      title={
+                        eventCat === "All"
+                          ? "No events scheduled"
+                          : `No ${eventCat} events`
+                      }
+                      hint="Add a date to the school calendar for parents and staff."
+                    />
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       {filteredEvents.map((event) => {
@@ -1292,86 +1305,78 @@ export default function AtlasConnectSketch() {
                         // the raw UTC instant — otherwise getDate()/toLocaleString
                         // roll back a day for any viewer west of UTC.
                         const d = new Date(`${event.eventDate.slice(0, 10)}T00:00:00`);
+                        const audienceLabel =
+                          event.audience === "ALL"
+                            ? "Everyone"
+                            : event.audience === "PARENTS"
+                              ? "All Parents"
+                              : event.audience;
                         return (
-                          <button
+                          <ConnectCard
                             key={event.id}
                             onClick={() => setSelectedEventId(event.id)}
-                            className={cn(
-                              CARD_SHELL_INTERACTIVE,
-                              "overflow-hidden text-left group",
-                            )}
-                          >
-                            {/* Cover — real thumbnail when uploaded, gradient fallback otherwise */}
-                            <div className="h-36 relative overflow-hidden">
-                              {event.thumbnailUrl ? (
-                                <img
-                                  src={event.thumbnailUrl}
-                                  alt={event.title}
-                                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                              ) : (
-                                <div
-                                  className={`absolute inset-0 bg-linear-to-br ${TYPE_CONFIG.event.gradient} flex items-center justify-center`}
-                                >
-                                  <CalendarDays
-                                    size={30}
-                                    className="text-white/25"
+                            className="group"
+                            media={
+                              <div className="h-40 relative overflow-hidden">
+                                {event.thumbnailUrl ? (
+                                  <img
+                                    src={event.thumbnailUrl}
+                                    alt={event.title}
+                                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                   />
-                                </div>
-                              )}
-                              <div className="absolute inset-0 bg-linear-to-t from-black/75 via-black/5 to-transparent" />
-
-                              {/* Date badge */}
-                              <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-sm rounded-xl px-2.5 py-1.5 text-center min-w-11 shadow-sm">
-                                <p className="atlas-font text-base font-black text-[#1A1020] leading-none">
-                                  {d.getDate()}
-                                </p>
-                                <p className="body-font text-[9px] font-bold text-zinc-500 uppercase">
-                                  {d.toLocaleString("en-US", {
-                                    month: "short",
-                                  })}
-                                </p>
-                              </div>
-
-                              {event.category && (
-                                <span className="absolute top-2.5 right-2.5 body-font text-[9px] font-bold bg-white/90 text-emerald-700 px-2 py-1 rounded-full uppercase tracking-wide">
-                                  {event.category}
-                                </span>
-                              )}
-
-                              <div className="absolute bottom-0 left-0 right-0 px-3.5 py-3">
-                                <p className="atlas-font text-sm font-black text-white leading-tight line-clamp-2">
-                                  {event.title}
-                                </p>
-                                {event.time && (
-                                  <p className="body-font text-[10px] text-white/80 mt-0.5 flex items-center gap-1">
-                                    <Clock size={9} /> {event.time}
-                                  </p>
+                                ) : (
+                                  <div
+                                    className={`absolute inset-0 bg-linear-to-br ${TYPE_CONFIG.event.gradient} flex items-center justify-center`}
+                                  >
+                                    <CalendarDays
+                                      size={32}
+                                      className="text-white/25"
+                                    />
+                                  </div>
                                 )}
+                                <div className="absolute inset-0 bg-linear-to-t from-black/75 via-black/10 to-transparent" />
+                                <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-sm rounded-xl px-3 py-2 text-center min-w-12 shadow-sm">
+                                  <p className="atlas-font text-lg font-black text-[#1A1020] leading-none">
+                                    {d.getDate()}
+                                  </p>
+                                  <p className="body-font text-[10px] font-bold text-zinc-500 uppercase mt-0.5">
+                                    {d.toLocaleString("en-US", { month: "short" })}
+                                  </p>
+                                </div>
+                                {event.category && (
+                                  <span className="absolute top-3 right-3 body-font text-[10px] font-bold bg-white/95 text-emerald-700 px-2.5 py-1 rounded-full uppercase tracking-wide">
+                                    {event.category}
+                                  </span>
+                                )}
+                                <div className="absolute bottom-0 inset-x-0 px-4 py-3.5">
+                                  <p className="atlas-font text-base font-black text-white leading-tight line-clamp-2">
+                                    {event.title}
+                                  </p>
+                                  {event.time && (
+                                    <p className="body-font text-[11px] text-white/85 mt-1 flex items-center gap-1">
+                                      <Clock size={11} /> {event.time}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                            <div className="p-3.5 space-y-1.5">
-                              {event.location && (
-                                <p className="body-font text-[11px] text-zinc-500 flex items-center gap-1">
-                                  <MapPin size={10} className="shrink-0" />{" "}
-                                  {event.location}
-                                </p>
-                              )}
+                            }
+                          >
+                            <div className="space-y-2 text-left">
                               {event.description && (
-                                <p className="body-font text-[11px] text-zinc-400 line-clamp-2 leading-relaxed">
+                                <p className="body-font text-[13px] text-zinc-500 line-clamp-2 leading-relaxed">
                                   {event.description}
                                 </p>
                               )}
-                              <div className="flex items-center gap-1 pt-1 body-font text-[10px] text-zinc-400">
-                                <Users size={10} />
-                                {event.audience === "ALL"
-                                  ? "Everyone"
-                                  : event.audience === "PARENTS"
-                                    ? "All Parents"
-                                    : event.audience}
-                              </div>
+                              <MetaRow
+                                items={[
+                                  ...(event.location
+                                    ? [{ icon: MapPin, text: event.location }]
+                                    : []),
+                                  { icon: Users, text: audienceLabel },
+                                ]}
+                              />
                             </div>
-                          </button>
+                          </ConnectCard>
                         );
                       })}
                     </div>
@@ -1551,97 +1556,96 @@ function PollCard({
   const leadingVotes = Math.max(0, ...post.options.map((o) => o.votes));
 
   return (
-    <div className={cn(CARD_SHELL_INTERACTIVE, "relative overflow-hidden")}>
-      {onDelete && (
-        <button
-          onClick={() => onDelete(post.id)}
-          title="Delete poll"
-          className="absolute top-3.5 right-3.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/90 border border-zinc-200 text-zinc-400 hover:text-rose-600 hover:border-rose-300 transition-colors"
+    <ConnectCard>
+      <div className="flex items-start gap-3.5">
+        <div
+          className={cn(
+            "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
+            cfg.bg,
+          )}
         >
-          <Trash2 size={12} />
-        </button>
-      )}
-      <div className={cn("h-1 bg-linear-to-r", cfg.gradient)} />
-      <div className="p-4">
-        {/* Type badge + meta */}
-        <div className="flex items-center justify-between mb-2.5">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 body-font text-[10px] font-bold px-2 py-0.5 rounded-full border",
-              cfg.color,
-              cfg.bg,
-              cfg.border,
+          <Icon size={17} className={cfg.color} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <p className="atlas-font font-black text-[#1A1020] text-[15px] leading-snug">
+              {post.title}
+            </p>
+            {onDelete && (
+              <button
+                onClick={() => onDelete(post.id)}
+                title="Delete poll"
+                className="p-1.5 -mt-0.5 rounded-lg text-zinc-400 hover:bg-rose-50 hover:text-rose-600 transition-colors shrink-0"
+              >
+                <Trash2 size={13} />
+              </button>
             )}
-          >
-            <Icon size={9} /> {cfg.label.toUpperCase()}
-          </span>
-          <div className="flex items-center gap-2 body-font text-[11px] text-zinc-400">
-            <span className="flex items-center gap-1">
-              <Users size={10} /> {post.audience}
-            </span>
-            <span>{post.publishedAt}</span>
+          </div>
+          <div className="mt-1.5">
+            <MetaRow
+              items={[
+                { icon: Users, text: post.audience },
+                { text: post.publishedAt },
+              ]}
+            />
           </div>
         </div>
-
-        {/* Title */}
-        <p className="atlas-font font-black text-[#1A1020] text-base leading-snug">
-          {post.title}
-        </p>
-
-        {/* Poll options */}
-        <div className="mt-3 space-y-2">
-          {post.options.map((opt) => {
-            const pct = total ? Math.round((opt.votes / total) * 100) : 0;
-            const leading = total > 0 && opt.votes === leadingVotes;
-            return (
-              <div key={opt.label}>
-                <div className="flex justify-between body-font text-[11px] mb-1">
-                  <span
-                    className={cn(
-                      "text-zinc-600",
-                      leading && "font-semibold text-zinc-800",
-                    )}
-                  >
-                    {opt.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-bold",
-                      leading ? "text-violet-700" : "text-zinc-400",
-                    )}
-                  >
-                    {pct}%
-                  </span>
-                </div>
-                <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
-                  <div
-                    className={cn(
-                      "h-1.5 rounded-full transition-all",
-                      leading ? "bg-violet-500" : "bg-violet-300",
-                    )}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-          <p className="body-font text-[10px] text-zinc-400 mt-1">
-            Closes {post.deadline}
-          </p>
-        </div>
-
-        {/* Stats row */}
-        <div className="mt-3 pt-3 border-t border-zinc-100 flex items-center gap-4 body-font text-[11px] text-zinc-400">
-          <span className="flex items-center gap-1">
-            <BarChart2 size={11} /> {post.stats.responses} responded
-          </span>
-        </div>
       </div>
-    </div>
+
+      <div className="mt-3.5 space-y-2.5">
+        {post.options.map((opt) => {
+          const pct = total ? Math.round((opt.votes / total) * 100) : 0;
+          const leading = total > 0 && opt.votes === leadingVotes;
+          return (
+            <div key={opt.label}>
+              <div className="flex justify-between body-font text-[13px] mb-1">
+                <span
+                  className={cn(
+                    "text-zinc-600",
+                    leading && "font-semibold text-zinc-900",
+                  )}
+                >
+                  {opt.label}
+                </span>
+                <span
+                  className={cn(
+                    "font-bold tabular-nums",
+                    leading ? "text-violet-700" : "text-zinc-400",
+                  )}
+                >
+                  {pct}%
+                </span>
+              </div>
+              <div className="h-2 bg-zinc-100 rounded-full overflow-hidden">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all",
+                    leading ? "bg-violet-500" : "bg-violet-300",
+                  )}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3.5 pt-3 border-t border-zinc-100">
+        <MetaRow
+          items={[
+            { icon: BarChart2, text: `${post.stats.responses} responded` },
+            { text: `Closes ${post.deadline}` },
+          ]}
+        />
+      </div>
+    </ConnectCard>
   );
 }
 
 // ─── Compose Forms ────────────────────────────────────────────────────────────
+// Field chrome comes from the shared Connect primitives so every composer
+// matches the feed cards: bold uppercase labels, a 15px field, an accent
+// focus ring.
 
 function FormField({
   label,
@@ -1650,19 +1654,11 @@ function FormField({
   label: string;
   children: React.ReactNode;
 }) {
-  return (
-    <div>
-      <label className="body-font text-xs font-semibold text-zinc-500 mb-1.5 block">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
+  return <Field label={label}>{children}</Field>;
 }
 
-const inputCls =
-  "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 body-font text-sm outline-none text-zinc-700 placeholder-zinc-300 focus:border-zinc-400";
-const textareaCls = `${inputCls} resize-none`;
+const inputCls = fieldInput;
+const textareaCls = fieldTextarea;
 
 // ─── Event cover photo picker ── shared by EventForm & EventEditPanel ──────
 function EventThumbnailField({
@@ -1853,7 +1849,7 @@ function AnnouncementEditPanel({
         <button
           disabled={saving}
           onClick={handleSave}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#427AB5] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-[#396a9e] transition-colors disabled:opacity-45 disabled:pointer-events-none shadow-sm shadow-sky-900/10"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>
@@ -2011,7 +2007,7 @@ function EventEditPanel({
         <button
           disabled={saving}
           onClick={handleSave}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#427AB5] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-[#396a9e] transition-colors disabled:opacity-45 disabled:pointer-events-none shadow-sm shadow-sky-900/10"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>
@@ -2106,7 +2102,7 @@ function AnnouncementForm({ onSuccess }: { onSuccess?: () => void }) {
         <button
           disabled={saving}
           onClick={() => handlePublish("ACTIVE")}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#427AB5] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-[#396a9e] transition-colors disabled:opacity-45 disabled:pointer-events-none shadow-sm shadow-sky-900/10"
         >
           <Send size={13} /> {saving ? "Publishing…" : "Publish"}
         </button>
@@ -2250,7 +2246,7 @@ function PollForm({
         <button
           disabled={saving}
           onClick={() => publish("ACTIVE")}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#427AB5] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-[#396a9e] transition-colors disabled:opacity-45 disabled:pointer-events-none shadow-sm shadow-sky-900/10"
         >
           <Send size={13} /> {saving ? "Publishing…" : "Publish Poll"}
         </button>
@@ -2539,390 +2535,9 @@ function EventForm({ onSuccess }: { onSuccess?: () => void }) {
         <button
           disabled={saving}
           onClick={handlePublish}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#427AB5] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-[#396a9e] transition-colors disabled:opacity-45 disabled:pointer-events-none shadow-sm shadow-sky-900/10"
         >
           <Send size={13} /> {saving ? "Publishing…" : "Publish Event"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function MomentForm({ onSuccess }: { onSuccess?: () => void }) {
-  const [caption, setCaption] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  // classroom search
-  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
-  const [classQuery, setClassQuery] = useState("");
-  const [showClassDrop, setShowClassDrop] = useState(false);
-  const [selectedClass, setSelectedClass] = useState<Classroom | null>(null);
-
-  useEffect(() => {
-    getClassrooms()
-      .then((r) => setClassrooms(r.items))
-      .catch(() => {});
-  }, []);
-
-  const filteredClassrooms = classrooms.filter((c) =>
-    `${c.name} ${c.gradeName}`.toLowerCase().includes(classQuery.toLowerCase()),
-  );
-
-  function addFiles(incoming: FileList | null) {
-    if (!incoming) return;
-    const valid = Array.from(incoming).filter((f) =>
-      f.type.startsWith("image/"),
-    );
-    if (!valid.length) return;
-    setFiles((prev) => {
-      const merged = [...prev, ...valid].slice(0, 20);
-      setPreviews(merged.map((f) => URL.createObjectURL(f)));
-      return merged;
-    });
-  }
-
-  function removeFile(idx: number) {
-    setFiles((prev) => {
-      URL.revokeObjectURL(previews[idx]);
-      const next = prev.filter((_, i) => i !== idx);
-      setPreviews(next.map((f) => URL.createObjectURL(f)));
-      return next;
-    });
-  }
-
-  function onDragOver(e: React.DragEvent) {
-    e.preventDefault();
-    setIsDragging(true);
-  }
-
-  function onDragLeave() {
-    setIsDragging(false);
-  }
-
-  function onDrop(e: React.DragEvent) {
-    e.preventDefault();
-    setIsDragging(false);
-    addFiles(e.dataTransfer.files);
-  }
-
-  const handleShare = async () => {
-    if (!caption.trim()) {
-      setError("Caption is required.");
-      return;
-    }
-    setError("");
-
-    let photoUrls: string[] = [];
-
-    if (files.length > 0) {
-      setUploading(true);
-      setUploadProgress(0);
-      try {
-        // Simulate chunked progress feel (real upload is single request)
-        const tick = setInterval(
-          () => setUploadProgress((p) => Math.min(p + 8, 85)),
-          120,
-        );
-        photoUrls = await uploadMomentImages(files);
-        clearInterval(tick);
-        setUploadProgress(100);
-      } catch (e: any) {
-        setUploading(false);
-        setError(e?.message ?? "Photo upload failed.");
-        return;
-      }
-      setUploading(false);
-    }
-
-    setSaving(true);
-    try {
-      await api.post("/moments", {
-        title: selectedClass
-          ? `${selectedClass.name} — Moment`
-          : caption.slice(0, 48) || "School Moment",
-        caption,
-        classLabel: selectedClass?.name ?? undefined,
-        sectionId: selectedClass?.sectionId ?? undefined,
-        photoUrls,
-      });
-      onSuccess?.();
-    } catch (e: any) {
-      setError(e?.message ?? "Failed to share moment.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const busy = uploading || saving;
-
-  return (
-    <div className="space-y-4">
-      {error && (
-        <p className="body-font text-xs text-rose-500 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
-          {error}
-        </p>
-      )}
-
-      {/* ── Photo picker ── */}
-      <div>
-        <label className="body-font text-xs font-semibold text-zinc-500 mb-1.5 block">
-          Photos <span className="text-zinc-300 font-normal">(up to 20)</span>
-        </label>
-
-        {/* Drop zone — only shown when no photos yet */}
-        {files.length === 0 && (
-          <label
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
-            className={cn(
-              "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed cursor-pointer transition-colors py-10",
-              isDragging
-                ? "border-[#1A1020] bg-zinc-50"
-                : "border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-50",
-            )}
-          >
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              className="sr-only"
-              onChange={(e) => addFiles(e.target.files)}
-            />
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white border border-zinc-200 shadow-sm">
-              <ImagePlus size={22} className="text-zinc-400" />
-            </div>
-            <div className="text-center">
-              <p className="body-font text-sm font-semibold text-zinc-600">
-                Drop photos here or click to browse
-              </p>
-              <p className="body-font text-xs text-zinc-400 mt-0.5">
-                JPEG · PNG · WebP · up to 10 MB each
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 body-font text-xs font-semibold text-zinc-600 shadow-sm">
-              <Upload size={11} /> Select photos
-            </span>
-          </label>
-        )}
-
-        {/* Thumbnail grid — shown once photos are selected */}
-        {files.length > 0 && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-4 gap-2">
-              {previews.map((src, i) => (
-                <div
-                  key={i}
-                  className="relative group aspect-square rounded-xl overflow-hidden bg-zinc-100"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={src}
-                    alt=""
-                    className="w-full h-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeFile(i)}
-                    className="absolute top-1 right-1 h-5 w-5 flex items-center justify-center rounded-full bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <X size={10} />
-                  </button>
-                  {i === 0 && (
-                    <span className="absolute bottom-1 left-1 body-font text-[9px] font-bold bg-black/50 text-white px-1.5 py-0.5 rounded-full">
-                      Cover
-                    </span>
-                  )}
-                </div>
-              ))}
-
-              {/* Add more button */}
-              {files.length < 20 && (
-                <label className="aspect-square rounded-xl border-2 border-dashed border-zinc-200 flex flex-col items-center justify-center cursor-pointer hover:border-zinc-300 hover:bg-zinc-50 transition-colors gap-1">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => addFiles(e.target.files)}
-                  />
-                  <Plus size={16} className="text-zinc-400" />
-                  <span className="body-font text-[10px] text-zinc-400">
-                    Add more
-                  </span>
-                </label>
-              )}
-            </div>
-
-            <p className="body-font text-[11px] text-zinc-400">
-              {files.length} photo{files.length !== 1 ? "s" : ""} selected
-              {files.length > 1 ? " · first is the cover" : ""}
-            </p>
-
-            {uploading && (
-              <div className="space-y-1">
-                <div className="flex justify-between body-font text-[11px] text-zinc-500">
-                  <span>Uploading…</span>
-                  <span>{uploadProgress}%</span>
-                </div>
-                <div className="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#1A1020] rounded-full transition-all duration-200"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* ── Caption ── */}
-      <FormField label="Caption">
-        <textarea
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          rows={3}
-          placeholder="Share what happened in this moment…"
-          className={textareaCls}
-        />
-      </FormField>
-
-      {/* ── Class / Group searchable picker ── */}
-      <div className="relative">
-        <label className="body-font text-xs font-semibold text-zinc-500 mb-1.5 block">
-          Class{" "}
-          <span className="text-zinc-300 font-normal">
-            (optional — leave blank for general)
-          </span>
-        </label>
-        <div className="relative">
-          <Search
-            size={13}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-          />
-          <input
-            value={selectedClass ? selectedClass.name : classQuery}
-            onChange={(e) => {
-              setSelectedClass(null);
-              setClassQuery(e.target.value);
-              setShowClassDrop(true);
-            }}
-            onFocus={() => setShowClassDrop(true)}
-            placeholder="Search class… (e.g. P5, S3 MCB)"
-            className={`${inputCls} pl-8 pr-8`}
-          />
-          {selectedClass ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedClass(null);
-                setClassQuery("");
-              }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-            >
-              <X size={12} />
-            </button>
-          ) : (
-            <ChevronDown
-              size={12}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-            />
-          )}
-        </div>
-
-        {showClassDrop && !selectedClass && (
-          <div className="absolute z-20 mt-1 w-full bg-white rounded-xl border border-zinc-200 shadow-lg overflow-hidden">
-            <div className="max-h-48 overflow-y-auto">
-              {/* General option */}
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setSelectedClass(null);
-                  setClassQuery("");
-                  setShowClassDrop(false);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 body-font text-sm text-left hover:bg-zinc-50"
-              >
-                <span className="h-6 w-6 flex items-center justify-center rounded-lg bg-zinc-100">
-                  <Users size={12} className="text-zinc-500" />
-                </span>
-                <div>
-                  <p className="font-semibold text-zinc-700">General</p>
-                  <p className="text-[11px] text-zinc-400">
-                    Visible to whole school
-                  </p>
-                </div>
-              </button>
-
-              {filteredClassrooms.length === 0 && classQuery && (
-                <p className="px-3 py-2 body-font text-xs text-zinc-400">
-                  No classes match "{classQuery}"
-                </p>
-              )}
-
-              {filteredClassrooms.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    setSelectedClass(c);
-                    setClassQuery("");
-                    setShowClassDrop(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 body-font text-sm text-left hover:bg-zinc-50"
-                >
-                  <span className="h-6 w-6 flex items-center justify-center rounded-lg bg-[#E8F0FE]">
-                    <GraduationCap size={12} className="text-[#2F5FA1]" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-zinc-700 truncate">
-                      {c.name}
-                    </p>
-                    <p className="text-[11px] text-zinc-400">
-                      {c.gradeName}
-                      {c.teacherName ? ` · ${c.teacherName}` : ""}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div
-        className="fixed inset-0 z-10"
-        style={{ display: showClassDrop && !selectedClass ? "block" : "none" }}
-        onClick={() => setShowClassDrop(false)}
-      />
-
-      {/* ── Submit ── */}
-      <div className="flex items-center justify-between pt-2">
-        {selectedClass ? (
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#E8F0FE] px-2.5 py-1 body-font text-xs font-semibold text-[#2F5FA1]">
-            <GraduationCap size={11} /> {selectedClass.name}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 px-2.5 py-1 body-font text-xs font-semibold text-zinc-500">
-            <Users size={11} /> General
-          </span>
-        )}
-        <button
-          disabled={busy}
-          onClick={handleShare}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1A1020] text-white px-5 py-2.5 body-font text-sm font-semibold hover:bg-zinc-800 transition-colors disabled:opacity-50"
-        >
-          <Send size={13} />{" "}
-          {uploading ? "Uploading…" : saving ? "Sharing…" : "Share Moment"}
         </button>
       </div>
     </div>

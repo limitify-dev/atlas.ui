@@ -1,8 +1,20 @@
-import { ArrowUpRight, BookOpen, CircleDollarSign, UsersRound } from "lucide-react";
+"use client";
+
+import {
+  ArrowUpRight,
+  BookOpen,
+  CalendarCheck,
+  CircleDollarSign,
+  UsersRound,
+} from "lucide-react";
 import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
+import { hasModule } from "@/lib/modules";
+import type { GatedModule } from "@/types/auth";
 import type { DashboardStatsProps } from "./DashboardSketch";
 
 export default function ModuleStatusWidget({ stats, isLoading }: DashboardStatsProps) {
+  const { user } = useAuth();
   const pending = stats?.pendingPermissions ?? 0;
   const incidents = stats?.activeIncidents ?? 0;
   const openInvoices = stats?.openInvoices ?? 0;
@@ -18,20 +30,43 @@ export default function ModuleStatusWidget({ stats, isLoading }: DashboardStatsP
     : academicsStatus === "In progress"   ? "text-sky-700 bg-sky-100"
     : "text-emerald-700 bg-emerald-100";
 
-  const modules = [
+  const modules: Array<{
+    label: string;
+    href: string;
+    Icon: typeof BookOpen;
+    status: string;
+    tone: string;
+    kpiA: string;
+    kpiB: string;
+    moduleKey?: GatedModule;
+  }> = [
     {
       label: "Academics",
       href: "/academics",
       Icon: BookOpen,
+      moduleKey: "academics",
       status: isLoading ? "Loading…" : academicsStatus,
       tone: isLoading ? "text-zinc-500 bg-zinc-100" : academicsTone,
       kpiA: isLoading ? "—" : `${pending} pending permission${pending !== 1 ? "s" : ""}`,
       kpiB: isLoading ? "—" : `${incidents} active conduct incident${incidents !== 1 ? "s" : ""}`,
     },
     {
+      label: "Attendance",
+      href: "/attendance",
+      Icon: CalendarCheck,
+      moduleKey: "attendance",
+      status: isLoading ? "Loading…" : "Live",
+      tone: isLoading ? "text-zinc-500 bg-zinc-100" : "text-emerald-700 bg-emerald-100",
+      kpiA: isLoading
+        ? "—"
+        : `${stats?.todayPresent ?? 0} / ${stats?.todayTotal ?? 0} on campus today`,
+      kpiB: isLoading ? "—" : `${stats?.attendanceRate ?? "0%"} attendance rate`,
+    },
+    {
       label: "Finance",
       href: "/finance/outstanding",
       Icon: CircleDollarSign,
+      moduleKey: "finance",
       status:
         isLoading
           ? "Loading…"
@@ -73,8 +108,10 @@ export default function ModuleStatusWidget({ stats, isLoading }: DashboardStatsP
         A live pulse across the areas that keep the school moving.
       </p>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
-        {modules.map((item) => (
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {modules
+          .filter((item) => !item.moduleKey || hasModule(user, item.moduleKey))
+          .map((item) => (
           <article key={item.label} className="rounded-xl border border-zinc-100 bg-[#F9FAFC] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#406AAF] shadow-sm">

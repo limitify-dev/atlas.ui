@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { CheckCircle2, Send, X } from 'lucide-react';
+import { CheckCircle2, Send, Trash2, UserRound, X } from 'lucide-react';
 
 interface RegisterForm {
   firstName: string;
@@ -41,8 +41,20 @@ export default function RegisterTeacherDrawer({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
   function set(field: keyof RegisterForm, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function onPickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    e.target.value = '';
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -59,18 +71,22 @@ export default function RegisterTeacherDrawer({
     setSaving(true);
     setError(null);
     try {
-      await api.post('/teachers', {
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim() || undefined,
-        gender: form.gender || undefined,
-        department: form.department.trim() || undefined,
-        joiningDate: form.joiningDate || undefined,
-        qualification: form.qualification.trim() || undefined,
-        specialization: form.specialization.trim() || undefined,
-        dateOfBirth: form.dateOfBirth || undefined,
-      });
+      const fd = new FormData();
+      fd.append('firstName', form.firstName.trim());
+      fd.append('lastName', form.lastName.trim());
+      fd.append('email', form.email.trim());
+      if (form.phone.trim()) fd.append('phone', form.phone.trim());
+      if (form.gender) fd.append('gender', form.gender);
+      if (form.department.trim()) fd.append('department', form.department.trim());
+      if (form.joiningDate) fd.append('joiningDate', form.joiningDate);
+      if (form.qualification.trim())
+        fd.append('qualification', form.qualification.trim());
+      if (form.specialization.trim())
+        fd.append('specialization', form.specialization.trim());
+      if (form.dateOfBirth) fd.append('dateOfBirth', form.dateOfBirth);
+      if (photoFile) fd.append('photo', photoFile);
+
+      await api.post('/teachers', fd);
       setDone(true);
       setTimeout(() => {
         onSuccess();
@@ -113,12 +129,54 @@ export default function RegisterTeacherDrawer({
               Teacher registered!
             </p>
             <p className="body-font text-sm text-zinc-400">
-              {form.firstName} {form.lastName} has been added to the system.
+              {form.email
+                ? `An invite to set up their account has been sent to ${form.email}.`
+                : `${form.firstName} ${form.lastName} has been added to the system.`}
             </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-y-auto">
             <div className="flex-1 px-5 py-5 space-y-4">
+              {/* Photo */}
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-zinc-200 bg-zinc-100 flex items-center justify-center">
+                  {photoPreview ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={photoPreview} alt="Teacher" className="h-full w-full object-cover" />
+                  ) : (
+                    <UserRound size={24} className="text-zinc-400" />
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    className="rounded-lg border border-zinc-200 px-3 py-1.5 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+                  >
+                    {photoPreview ? 'Change photo' : 'Add photo'}
+                  </button>
+                  {photoPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoFile(null);
+                        setPhotoPreview(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 body-font text-xs font-semibold text-zinc-500 hover:border-rose-200 hover:text-rose-600"
+                    >
+                      <Trash2 size={12} /> Remove
+                    </button>
+                  )}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={onPickPhoto}
+                  />
+                </div>
+              </div>
+
               {/* Name row */}
               <div className="grid grid-cols-2 gap-3">
                 <div>

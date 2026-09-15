@@ -1,5 +1,6 @@
-import CalendarSettingsSketch from "@/components/admin/academics/calendar-settings/CalendarSettingsSketch";
+import { redirect } from "next/navigation";
 
-export default function AcademicsTimelinePage() {
-  return <CalendarSettingsSketch />;
+// Academic-year management lives in the shared School Setup area now.
+export default function AcademicsTimelineRedirect() {
+  redirect("/setup/academic-years");
 }

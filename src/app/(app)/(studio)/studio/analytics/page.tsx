@@ -146,7 +146,7 @@ export default function StudioAnalyticsPage() {
       <div className="max-w-6xl mx-auto space-y-5">
         <div className="flex items-center gap-3 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3">
           <AlertTriangle size={14} className="text-rose-600 shrink-0" />
-          <p className="body-font text-xs text-rose-700 font-medium">Couldn't load analytics. Try refreshing.</p>
+          <p className="body-font text-xs text-rose-700 font-medium">Couldn&apos;t load analytics. Try refreshing.</p>
         </div>
       </div>
     );
@@ -298,49 +298,6 @@ export default function StudioAnalyticsPage() {
         )}
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        {/* Tenant activity */}
-        <Card title="Most Active Tenants (7d)">
-          {activity.length === 0 ? (
-            <p className="body-font text-sm text-zinc-400">No activity data.</p>
-          ) : (
-            <ul className="divide-y divide-zinc-50">
-              {activity.map((a) => (
-                <li key={a.tenantId} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="body-font text-xs font-semibold text-[#1A1020] truncate">{a.tenantName}</p>
-                    <p className="body-font text-[10px] text-zinc-400 mt-0.5">
-                      {a.subscriptionPlan} · {a.userCount} users · {a.studentCount} students
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 body-font text-[11px] font-semibold text-[#1A1020] shrink-0">
-                    <Activity size={10} className="text-zinc-300" /> {a.recentActivity}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        {/* Recent activity */}
-        <Card title="Recent Activity">
-          {logs.length === 0 ? (
-            <p className="body-font text-sm text-zinc-400">No recent activity.</p>
-          ) : (
-            <ul className="divide-y divide-zinc-50">
-              {logs.map((l) => (
-                <li key={l.id} className="py-2.5">
-                  <p className="body-font text-xs text-[#1A1020] truncate">{l.message}</p>
-                  <p className="body-font text-[10px] text-zinc-400 mt-0.5">
-                    {l.endpoint ? `${l.endpoint} · ` : ""}
-                    {new Date(l.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
     </div>
   );
 }

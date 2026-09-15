@@ -1,5 +1,7 @@
-import ClassroomBuilderManagementSketch from "@/components/admin/academics/classrooms/ClassroomBuilderManagementSketch";
+import { redirect } from "next/navigation";
 
-export default function AcademicsClassroomsPage() {
-  return <ClassroomBuilderManagementSketch />;
+// Classroom management moved to the shared School Setup area so it's available
+// regardless of the Academics module. This forwards old links/bookmarks.
+export default function ClassroomsRedirect() {
+  redirect("/setup/classrooms");
 }

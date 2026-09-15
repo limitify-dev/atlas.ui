@@ -6,11 +6,13 @@ import { api } from "@/lib/api";
 import { getGrades, type Grade } from "@/lib/classrooms";
 import {
   BookOpen,
+  CheckCircle2,
   Pencil,
   Plus,
   Save,
   Search,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import SketchCard from "@/components/admin/common/SketchCard";
@@ -37,6 +39,54 @@ type SubjectDraft = {
 
 const EMPTY_DRAFT: SubjectDraft = { name: "", code: "", gradeId: "", description: "" };
 
+// ─── Bulk paste parsing ──────────────────────────────────────────────────────
+
+type BulkRow = { name: string; code: string; gradeId: string; description?: string };
+
+function autoCode(name: string): string {
+  const cleaned = name.replace(/[^a-z0-9]/gi, "").toUpperCase();
+  return cleaned.slice(0, 6) || "SUBJ";
+}
+
+/**
+ * One subject per line: `Name`, `Name, CODE`, or `Name, CODE, Description`
+ * (comma or tab separated). Blank lines and lines starting with `#` are ignored,
+ * as is a leading `name,code` header row. Codes default to the first letters of
+ * the name; duplicates within the paste are dropped.
+ */
+function parseBulkSubjects(text: string, gradeId: string): {
+  rows: BulkRow[];
+  issues: string[];
+} {
+  const rows: BulkRow[] = [];
+  const issues: string[] = [];
+  const seen = new Set<string>();
+
+  text.split(/\r?\n/).forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return;
+    const parts = trimmed.split(/\t|,/).map((p) => p.trim());
+    const name = parts[0];
+    if (!name) return;
+    if (idx === 0 && /^name$/i.test(name) && /^code$/i.test(parts[1] ?? "")) return;
+
+    const code = (parts[1] || autoCode(name)).toUpperCase().replace(/\s+/g, "");
+    if (seen.has(code)) {
+      issues.push(`"${name}" skipped — code ${code} repeats in your list.`);
+      return;
+    }
+    seen.add(code);
+    rows.push({
+      name,
+      code,
+      gradeId,
+      description: parts.slice(2).join(", ").trim() || undefined,
+    });
+  });
+
+  return { rows, issues };
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function SubjectsCoursesSketch() {
@@ -55,6 +105,17 @@ export default function SubjectsCoursesSketch() {
   const [draft, setDraft] = useState<SubjectDraft>(EMPTY_DRAFT);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Bulk add
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkGradeId, setBulkGradeId] = useState("");
+  const [bulkText, setBulkText] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkResult, setBulkResult] = useState<{
+    createdCount: number;
+    issues: string[];
+  } | null>(null);
 
   // ── Data loading ────────────────────────────────────────────────────────────
   const loadSubjects = () => {
@@ -174,6 +235,75 @@ export default function SubjectsCoursesSketch() {
     }
   }
 
+  // ── Bulk add ────────────────────────────────────────────────────────────────
+  function openBulk() {
+    setShowForm(false);
+    setBulkGradeId(gradeFilter || grades[0]?.id || "");
+    setBulkText("");
+    setBulkError(null);
+    setBulkResult(null);
+    setShowBulk(true);
+  }
+
+  async function handleBulkFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setBulkText(await file.text());
+      setBulkResult(null);
+      setBulkError(null);
+    } catch {
+      setBulkError("Could not read that file.");
+    }
+  }
+
+  const bulkPreview = useMemo(
+    () => parseBulkSubjects(bulkText, bulkGradeId || "grade"),
+    [bulkText, bulkGradeId],
+  );
+
+  async function submitBulk() {
+    setBulkError(null);
+    setBulkResult(null);
+    if (!bulkGradeId) {
+      setBulkError("Choose the grade these subjects belong to.");
+      return;
+    }
+    const { rows, issues } = parseBulkSubjects(bulkText, bulkGradeId);
+    if (rows.length === 0) {
+      setBulkError("Nothing to add — paste one subject per line first.");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      type BulkResp = {
+        createdCount: number;
+        errorCount: number;
+        errors: { row: number; name: string; code: string; message: string }[];
+      };
+      const res = await api.post<BulkResp>("/subjects/bulk", { subjects: rows });
+      const data = (res as unknown as { data: BulkResp }).data;
+      setBulkResult({
+        createdCount: data?.createdCount ?? 0,
+        issues: [
+          ...issues,
+          ...(data?.errors ?? []).map(
+            (er) => `${er.name || `Row ${er.row}`} (${er.code}) — ${er.message}`,
+          ),
+        ],
+      });
+      if ((data?.createdCount ?? 0) > 0) {
+        setBulkText("");
+        loadSubjects();
+      }
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Bulk upload failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   // ─────────────────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-5">
@@ -182,12 +312,20 @@ export default function SubjectsCoursesSketch() {
         subtitle="Create and manage subjects per grade. Subjects can be assigned to teachers and used across assessments and report cards."
         breadcrumbs={["Academics", "Subjects"]}
         actions={
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:bg-zinc-800"
-          >
-            <Plus size={13} /> New Subject
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={openBulk}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+            >
+              <Upload size={13} /> Bulk add
+            </button>
+            <button
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white hover:bg-zinc-800"
+            >
+              <Plus size={13} /> New Subject
+            </button>
+          </div>
         }
       />
 
@@ -300,6 +438,133 @@ export default function SubjectsCoursesSketch() {
               {submitting ? "Saving…" : editingId ? "Save Changes" : "Create Subject"}
             </button>
           </div>
+        </SketchCard>
+      )}
+
+      {/* Bulk add */}
+      {showBulk && (
+        <SketchCard className="rounded-xl border border-zinc-200/70 bg-white p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="atlas-font text-sm font-black text-[#1A1020]">
+                Bulk add subjects
+              </p>
+              <p className="body-font text-[11px] text-zinc-400">
+                A faster alternative to adding them one by one.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowBulk(false)}
+              className="text-zinc-400 hover:text-zinc-600"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="body-font text-[11px] text-zinc-500">Grade *</span>
+                <select
+                  value={bulkGradeId}
+                  onChange={(e) => setBulkGradeId(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs outline-none focus:border-[#427AB5]"
+                >
+                  <option value="">Select grade</option>
+                  {grades.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 px-3 py-2 body-font text-xs font-semibold text-zinc-500 hover:border-[#427AB5] hover:text-[#427AB5]">
+                <Upload size={13} /> Import a .csv
+                <input
+                  type="file"
+                  accept=".csv,text/csv,text/plain"
+                  onChange={handleBulkFile}
+                  className="hidden"
+                />
+              </label>
+
+              <p className="body-font text-[10px] leading-relaxed text-zinc-400">
+                One subject per line:
+                <br />
+                <code className="text-zinc-500">Mathematics, MATH</code>
+                <br />
+                <code className="text-zinc-500">English</code> (code auto-filled)
+                <br />
+                <code className="text-zinc-500">Biology, BIO, Optional note</code>
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <textarea
+                value={bulkText}
+                onChange={(e) => {
+                  setBulkText(e.target.value);
+                  setBulkResult(null);
+                }}
+                rows={9}
+                placeholder={"Mathematics, MATH\nEnglish Language, ENG\nPhysics, PHY\nChemistry\nBiology"}
+                className="w-full rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs leading-relaxed outline-none focus:border-[#427AB5]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="body-font text-[11px] text-zinc-400">
+                  {bulkPreview.rows.length} subject
+                  {bulkPreview.rows.length === 1 ? "" : "s"} ready
+                  {bulkPreview.issues.length > 0
+                    ? ` · ${bulkPreview.issues.length} to review`
+                    : ""}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowBulk(false)}
+                    className="rounded-lg border border-zinc-200 px-3 py-2 body-font text-xs font-semibold text-zinc-500 hover:bg-zinc-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={submitBulk}
+                    disabled={bulkBusy || bulkPreview.rows.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1020] px-3 py-2 body-font text-xs font-semibold text-white disabled:opacity-60"
+                  >
+                    <Upload size={12} />
+                    {bulkBusy
+                      ? "Adding…"
+                      : `Add ${bulkPreview.rows.length || ""} subject${
+                          bulkPreview.rows.length === 1 ? "" : "s"
+                        }`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {bulkError && (
+            <p className="mt-3 body-font text-xs font-semibold text-rose-600">
+              {bulkError}
+            </p>
+          )}
+
+          {bulkResult && (
+            <div className="mt-3 space-y-2 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3">
+              <p className="inline-flex items-center gap-1.5 body-font text-xs font-semibold text-emerald-700">
+                <CheckCircle2 size={13} />
+                {bulkResult.createdCount} subject
+                {bulkResult.createdCount === 1 ? "" : "s"} added
+              </p>
+              {bulkResult.issues.length > 0 && (
+                <ul className="space-y-1 body-font text-[11px] text-zinc-500">
+                  {bulkResult.issues.map((msg, i) => (
+                    <li key={i}>• {msg}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </SketchCard>
       )}
 

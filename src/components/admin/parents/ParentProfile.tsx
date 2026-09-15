@@ -296,7 +296,7 @@ export default function ParentProfile({ parentId }: { parentId: string }) {
             {parent.children.map((child) => (
               <Link
                 key={child.id}
-                href={`/academics/students/${child.id}`}
+                href={`/students/${child.id}`}
                 className="group flex flex-wrap items-center gap-4 px-5 py-4 hover:bg-[#F9FAFC] sm:px-6"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">

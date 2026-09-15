@@ -6,10 +6,18 @@ import {
   ArrowLeft, Building2, Users, CreditCard,
   CheckCircle2, XCircle, Package, Mail, Phone,
   AlertTriangle, Pencil, X, Save, Upload, Plus, Send, Ban, RotateCcw, Trash2,
-  CalendarDays, Clock3, Globe2,
+  CalendarDays, Clock3, Globe2, Check, Loader2,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import TenantBillingPanel from "@/components/studio/TenantBillingPanel";
+
+/** Platform modules Atlas Studio can enable / disable per tenant. */
+const GATED_MODULES: { key: string; name: string; description: string }[] = [
+  { key: "academics", name: "Academics", description: "Classes, subjects, timetable, gradebook, report cards." },
+  { key: "attendance", name: "Attendance", description: "Campus check-in / check-out and in-class attendance." },
+  { key: "finance", name: "Finance", description: "Fee structures, invoicing, payments and reporting." },
+  { key: "connect", name: "Atlas Connect", description: "Messaging, announcements, events, moments and polls." },
+];
 
 interface Tenant {
   id: string;
@@ -116,7 +124,10 @@ export default function TenantDetailPage() {
   const [inviteSaving, setInviteSaving] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteActionId, setInviteActionId] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [moduleState, setModuleState] = useState<Record<string, boolean>>({});
+  const [moduleSaving, setModuleSaving] = useState<string | null>(null);
 
   const load = async () => {
     try {
@@ -126,9 +137,33 @@ export default function TenantDetailPage() {
       ]);
       setTenant(tenantRes.data);
       setUsers(Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data?.items ?? []));
+      // Fail-open: a gated module with no explicit row counts as enabled.
+      const rows = tenantRes.data?.tenantModules ?? [];
+      const byKey = new Map(rows.map((r) => [r.module.key, r.enabled]));
+      setModuleState(
+        Object.fromEntries(
+          GATED_MODULES.map((m) => [m.key, byKey.get(m.key) ?? true]),
+        ),
+      );
     } catch { /* empty */ }
     finally { setIsLoading(false); }
   };
+
+  async function toggleModule(key: string) {
+    if (!tenant) return;
+    const next = { ...moduleState, [key]: !moduleState[key] };
+    setModuleState(next);
+    setModuleSaving(key);
+    try {
+      await api.patch(`/studio/tenants/${tenant.id}/modules`, {
+        enabledModules: GATED_MODULES.map((m) => m.key).filter((k) => next[k]),
+      });
+    } catch {
+      setModuleState(moduleState); // revert
+    } finally {
+      setModuleSaving(null);
+    }
+  }
 
   useEffect(() => { load(); }, [tenantId]);
 
@@ -211,12 +246,24 @@ export default function TenantDetailPage() {
     if (!inviteForm.email.trim()) { setInviteError("Email is required."); return; }
     setInviteSaving(true);
     setInviteError(null);
+    setInviteNotice(null);
     try {
-      await api.post(`/studio/tenants/${tenant.id}/invites`, {
+      const res = await api.post<any>(`/studio/tenants/${tenant.id}/invites`, {
         email: inviteForm.email.trim(),
         name: inviteForm.name.trim() || undefined,
         role: inviteForm.role,
       });
+      const inv = res.data ?? res;
+      if (inv?.emailSent === false) {
+        const link = inv?.token
+          ? `${window.location.origin}/admin-setup?token=${inv.token}`
+          : null;
+        setInviteNotice(
+          `Invite created, but the email could not be sent (check SMTP config).${
+            link ? ` Share this link manually: ${link}` : ""
+          }`,
+        );
+      }
       setInviteForm(null);
       await load();
     } catch (e: any) {
@@ -258,10 +305,25 @@ export default function TenantDetailPage() {
 
   async function handleResendInvite(inviteId: string) {
     setInviteActionId(inviteId);
+    setInviteNotice(null);
     try {
-      await api.patch(`/studio/invites/${inviteId}/resend`);
-    } catch { /* silent */ }
-    finally { setInviteActionId(null); }
+      const res = await api.patch<any>(`/studio/invites/${inviteId}/resend`);
+      const out = res.data ?? res;
+      if (out?.emailSent === false) {
+        setInviteNotice(
+          out?.message ??
+            "The invite email could not be sent — check SMTP configuration.",
+        );
+      }
+      await load();
+    } catch (e: any) {
+      setInviteNotice(
+        e?.message ??
+          "Resend failed — the API rejected the request (check the server logs / SMTP config).",
+      );
+    } finally {
+      setInviteActionId(null);
+    }
   }
 
   if (isLoading) {
@@ -293,7 +355,6 @@ export default function TenantDetailPage() {
   const subSt = SUB_STATUS[effectiveSubStatus ?? ""] ?? SUB_STATUS.TRIAL;
   const tenantSt = TENANT_STATUS[tenant.status] ?? TENANT_STATUS.TRIAL;
   const remaining = daysLeft(subEndDate ?? undefined);
-  const modules = tenant.tenantModules ?? [];
   const invites = tenant.adminInvites ?? [];
   const admins = users.filter((u) => u.role === "ADMIN");
   const attendanceSchedule = tenant.settings?.attendance;
@@ -522,6 +583,21 @@ export default function TenantDetailPage() {
             )}
           </div>
 
+          {inviteNotice && (
+            <div className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-600" />
+              <p className="body-font text-[11px] leading-relaxed text-amber-800 break-all">
+                {inviteNotice}
+              </p>
+              <button
+                onClick={() => setInviteNotice(null)}
+                className="ml-auto shrink-0 text-amber-500 hover:text-amber-700"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
           {/* Inline create form */}
           {inviteForm && (
             <div className="px-5 py-4 border-b border-zinc-100 space-y-3">
@@ -681,31 +757,52 @@ export default function TenantDetailPage() {
         {/* Billing & Subscription (manual payments + enforcement) */}
         <TenantBillingPanel tenantId={tenant.id} />
 
-        {/* Modules */}
-        {modules.length > 0 && (
-          <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
-            <div className="flex items-center gap-2 px-5 py-3.5 border-b border-zinc-100">
+        {/* Modules — per-tenant access to Academics / Attendance / Finance */}
+        <div className="bg-white border border-zinc-100 rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100">
+            <div className="flex items-center gap-2">
               <Package size={13} className="text-zinc-300" />
               <span className="body-font text-xs font-semibold text-zinc-600 uppercase tracking-wider">Modules</span>
             </div>
-            <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {modules.map(({ enabled, module: mod }) => (
-                <div key={mod.key} className={`flex items-center gap-2 rounded-lg px-3 py-2 ${enabled ? "bg-zinc-50" : "bg-zinc-50/40"}`}>
-                  {enabled
-                    ? <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    : <XCircle size={12} className="text-zinc-300 shrink-0" />
-                  }
-                  <span className={`body-font text-xs ${enabled ? "text-zinc-700 font-medium" : "text-zinc-400"}`}>
-                    {mod.name}
-                  </span>
-                  {mod.isCore && (
-                    <span className="ml-auto body-font text-[9px] text-zinc-400 font-medium">core</span>
-                  )}
-                </div>
-              ))}
-            </div>
+            <span className="body-font text-[10px] text-zinc-400">
+              {GATED_MODULES.filter((m) => moduleState[m.key] ?? true).length}/{GATED_MODULES.length} enabled
+            </span>
           </div>
-        )}
+          <div className="px-5 py-4 flex flex-wrap gap-2">
+            {GATED_MODULES.map((mod) => {
+              const enabled = moduleState[mod.key] ?? true;
+              const busy = moduleSaving === mod.key;
+              return (
+                <button
+                  key={mod.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  title={mod.description}
+                  disabled={busy}
+                  onClick={() => toggleModule(mod.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 body-font text-xs font-medium transition-colors disabled:opacity-50 ${
+                    enabled
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-300"
+                  }`}
+                >
+                  {busy ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : enabled ? (
+                    <Check size={12} />
+                  ) : (
+                    <X size={12} />
+                  )}
+                  {mod.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="body-font px-5 pb-3 text-[10px] text-zinc-400">
+            Disabling a module hides it from the school&rsquo;s admin portal and returns 403 from its API.
+          </p>
+        </div>
 
       </div>
 

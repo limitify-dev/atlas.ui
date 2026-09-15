@@ -17,6 +17,12 @@ export interface DashboardStats {
   attendanceChange: string;
   todayPresent: number;
   todayTotal: number;
+  /** Students checked in today and not yet checked out. */
+  onCampusNow: number;
+  /** Students under 80% present-or-late over the last 30 school days. */
+  chronicAbsentees: number;
+  /** School days with data in that 30-day window (0 = metric suppressed). */
+  chronicWindowDays: number;
 
   // Permissions
   pendingPermissions: number;
