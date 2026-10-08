@@ -2,7 +2,7 @@
  * Classrooms, Grades, Sections, and Promotions API client
  */
 
-import { api, type ApiFetchOptions } from './api';
+import { api, studioScopedPath, type ApiFetchOptions } from './api';
 
 // Subject
 export interface Subject {
@@ -132,8 +132,8 @@ type SectionApiItem = Section & {
 };
 
 // API Functions
-export async function getPromotions(): Promise<PromotionsResponse> {
-  const response = await api.get<Promotion[]>('/promotions');
+export async function getPromotions(studioTenantId?: string): Promise<PromotionsResponse> {
+  const response = await api.get<Promotion[]>(studioScopedPath('/promotions', studioTenantId));
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -145,8 +145,16 @@ export async function getPromotion(id: string): Promise<Promotion> {
   return response.data;
 }
 
-export async function getGrades(promotionId?: string, opts?: ApiFetchOptions): Promise<GradesResponse> {
-  const response = await api.get<Grade[]>('/grades', { promotionId }, opts);
+export async function getGrades(
+  promotionId?: string,
+  opts?: ApiFetchOptions,
+  studioTenantId?: string,
+): Promise<GradesResponse> {
+  const response = await api.get<Grade[]>(
+    studioScopedPath('/grades', studioTenantId),
+    { promotionId },
+    opts,
+  );
   return {
     items: response.data || [],
     total: response.total || 0,
@@ -166,8 +174,16 @@ export async function deleteGrade(id: string): Promise<void> {
   await api.delete(`/grades/${id}`);
 }
 
-export async function getSections(gradeId?: string, opts?: ApiFetchOptions): Promise<SectionsResponse> {
-  const response = await api.get<SectionApiItem[]>('/sections', { gradeId }, opts);
+export async function getSections(
+  gradeId?: string,
+  opts?: ApiFetchOptions,
+  studioTenantId?: string,
+): Promise<SectionsResponse> {
+  const response = await api.get<SectionApiItem[]>(
+    studioScopedPath('/sections', studioTenantId),
+    { gradeId },
+    opts,
+  );
   const sections = (response.data || []).map((section) => ({
     ...section,
     gradeName: section.gradeName ?? section.grade?.name,

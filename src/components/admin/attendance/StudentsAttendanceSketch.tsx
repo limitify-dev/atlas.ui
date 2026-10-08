@@ -13,6 +13,10 @@ import AcademicsSectionHeader from "@/components/admin/academics/shared/Academic
 import GradeLevelPills from "@/components/admin/academics/shared/GradeLevelPills";
 import { TableSkeleton } from "@/components/ui/Skeletons";
 import {
+  listTerms,
+  type AcademicTimeline,
+} from "@/lib/academic-timelines";
+import {
   getGrades,
   getSections,
   type Grade,
@@ -45,6 +49,8 @@ export default function StudentsAttendanceSketch() {
   const [gradeId, setGradeId] = useState<string | null>(null);
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [program, setProgram] = useState<"" | "BOARDING" | "DAY">("");
+  const [termId, setTermId] = useState("");
+  const [terms, setTerms] = useState<AcademicTimeline[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [cohort, setCohort] = useState<Cohort | null>(null);
@@ -60,11 +66,19 @@ export default function StudentsAttendanceSketch() {
     Promise.all([
       getGrades().catch(() => ({ items: [] as Grade[] })),
       getSections().catch(() => ({ items: [] as Section[] })),
+      listTerms().catch(() => [] as AcademicTimeline[]),
     ])
-      .then(([g, s]) => {
+      .then(([g, s, academicTerms]) => {
         if (!live) return;
         setGrades(g.items ?? []);
         setSections(s.items ?? []);
+        setTerms(
+          academicTerms.filter(
+            (term) =>
+              term.status !== "CANCELLED" &&
+              term.startDate.slice(0, 10) <= isoDaysAgo(0),
+          ),
+        );
       })
       .catch(() => undefined);
     return () => {
@@ -106,6 +120,30 @@ export default function StudentsAttendanceSketch() {
     return q ? rows.filter((s) => s.name.toLowerCase().includes(q)) : rows;
   }, [cohort, q]);
 
+  function selectTerm(id: string) {
+    setTermId(id);
+    if (!id) return;
+
+    const term = terms.find((item) => item.id === id);
+    if (!term) return;
+
+    const today = isoDaysAgo(0);
+    const termFrom = term.startDate.slice(0, 10);
+    const termTo = term.endDate.slice(0, 10);
+    setFrom(termFrom);
+    setTo(termTo > today ? today : termTo);
+  }
+
+  function selectCustomFrom(value: string) {
+    setTermId("");
+    setFrom(value);
+  }
+
+  function selectCustomTo(value: string) {
+    setTermId("");
+    setTo(value);
+  }
+
   // ── Inline student detail — replaces the roster in place ──────────────────
   if (openStudent) {
     return (
@@ -142,11 +180,24 @@ export default function StudentsAttendanceSketch() {
         breadcrumbs={["Attendance", "Students"]}
         actions={
           <div className="flex items-center gap-2">
+            <select
+              value={termId}
+              onChange={(e) => selectTerm(e.target.value)}
+              aria-label="Academic term"
+              className="max-w-56 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-[#1A1020]"
+            >
+              <option value="">Custom date range</option>
+              {terms.map((term) => (
+                <option key={term.id} value={term.id}>
+                  {term.name} · {term.academicYear}
+                </option>
+              ))}
+            </select>
             <input
               type="date"
               value={from}
               max={to}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => selectCustomFrom(e.target.value)}
               className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-[#1A1020]"
             />
             <span className="body-font text-xs text-zinc-400">to</span>
@@ -155,7 +206,7 @@ export default function StudentsAttendanceSketch() {
               value={to}
               min={from}
               max={isoDaysAgo(0)}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => selectCustomTo(e.target.value)}
               className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 body-font text-xs text-[#1A1020]"
             />
           </div>

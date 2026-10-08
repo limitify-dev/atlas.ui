@@ -18,13 +18,18 @@ export default function ThemeToggle({ className }: { className?: string }) {
   const [isDark, setIsDark] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
+    // This one-time post-hydration read is required because the server cannot
+    // access the preference stored in the browser.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsDark(document.documentElement.classList.contains("dark"));
   }, []);
 
   function toggle() {
     const root = document.documentElement;
     const next = !root.classList.contains("dark");
+    root.classList.toggle("light", !next);
     root.classList.toggle("dark", next);
+    root.style.colorScheme = next ? "dark" : "light";
     try {
       localStorage.setItem("theme", next ? "dark" : "light");
     } catch {

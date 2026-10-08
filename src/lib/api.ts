@@ -378,3 +378,14 @@ export const api = {
     return response;
   },
 };
+
+/**
+ * Rewrites a tenant-relative path (e.g. `/cards`) to its Studio-scoped
+ * equivalent (`/studio/tenants/{id}/cards`) when a Studio super-admin is
+ * operating on a specific tenant's data. Pass `undefined` to keep the path
+ * as-is — used by every lib client that's shared between a tenant's own
+ * read-only view and Studio's full-access view of the same resource.
+ */
+export function studioScopedPath(path: string, studioTenantId?: string): string {
+  return studioTenantId ? `/studio/tenants/${studioTenantId}${path}` : path;
+}

@@ -7,7 +7,7 @@
  * provisioning devices and watching their network availability.
  */
 
-import { api } from "./api";
+import { api, studioScopedPath } from "./api";
 
 export type DeviceType =
   | "EDGE_DEVICE"
@@ -100,36 +100,48 @@ export interface DeviceHealth {
   devices: DeviceHealthRow[];
 }
 
-export async function getDevices(): Promise<Device[]> {
-  const res = await api.get<Device[]>("/devices", undefined, {
-    skipClientCache: true,
-  });
+export async function getDevices(studioTenantId?: string): Promise<Device[]> {
+  const res = await api.get<Device[]>(
+    studioScopedPath("/devices", studioTenantId),
+    undefined,
+    { skipClientCache: true },
+  );
   return Array.isArray(res.data) ? res.data : [];
 }
 
-export async function getDeviceHealth(): Promise<DeviceHealth | null> {
-  const res = await api.get<DeviceHealth>("/devices/health", undefined, {
-    skipClientCache: true,
-  });
+export async function getDeviceHealth(studioTenantId?: string): Promise<DeviceHealth | null> {
+  const res = await api.get<DeviceHealth>(
+    studioScopedPath("/devices/health", studioTenantId),
+    undefined,
+    { skipClientCache: true },
+  );
   return res.data ?? null;
 }
 
-export async function getDevice(id: string): Promise<DeviceWithLogs> {
-  const res = await api.get<DeviceWithLogs>(`/devices/${id}`, undefined, {
-    skipClientCache: true,
-  });
+export async function getDevice(id: string, studioTenantId?: string): Promise<DeviceWithLogs> {
+  const res = await api.get<DeviceWithLogs>(
+    studioScopedPath(`/devices/${id}`, studioTenantId),
+    undefined,
+    { skipClientCache: true },
+  );
   return res.data;
 }
 
-export async function registerDevice(body: {
-  name: string;
-  deviceType: DeviceType;
-  location?: string;
-  description?: string;
-  direction?: DeviceDirection;
-  heartbeatIntervalSec?: number;
-}): Promise<RegisteredDevice> {
-  const res = await api.post<RegisteredDevice>("/devices/register", body);
+export async function registerDevice(
+  body: {
+    name: string;
+    deviceType: DeviceType;
+    location?: string;
+    description?: string;
+    direction?: DeviceDirection;
+    heartbeatIntervalSec?: number;
+  },
+  studioTenantId?: string,
+): Promise<RegisteredDevice> {
+  const res = await api.post<RegisteredDevice>(
+    studioScopedPath("/devices/register", studioTenantId),
+    body,
+  );
   return res.data;
 }
 
@@ -145,22 +157,27 @@ export async function updateDevice(
     expectedOnline?: boolean;
     networkName?: string;
   },
+  studioTenantId?: string,
 ): Promise<Device> {
-  const res = await api.put<Device>(`/devices/${id}`, body);
+  const res = await api.put<Device>(
+    studioScopedPath(`/devices/${id}`, studioTenantId),
+    body,
+  );
   return res.data;
 }
 
 export async function regenerateDeviceKey(
   id: string,
+  studioTenantId?: string,
 ): Promise<RegisteredDevice> {
   const res = await api.post<RegisteredDevice>(
-    `/devices/${id}/regenerate-key`,
+    studioScopedPath(`/devices/${id}/regenerate-key`, studioTenantId),
   );
   return res.data;
 }
 
-export async function deleteDevice(id: string): Promise<void> {
-  await api.delete(`/devices/${id}`);
+export async function deleteDevice(id: string, studioTenantId?: string): Promise<void> {
+  await api.delete(studioScopedPath(`/devices/${id}`, studioTenantId));
 }
 
 /* ─── display helpers ─────────────────────────────────────────────────────── */

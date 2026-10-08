@@ -15,10 +15,15 @@ import Providers from "./providers";
 // the wrong mode. Defaults to light when nothing is stored.
 const themeInitScript = `
 (function () {
+  var root = document.documentElement;
+  var theme = "light";
   try {
     var t = localStorage.getItem("theme");
-    if (t === "dark") document.documentElement.classList.add("dark");
+    if (t === "dark") theme = "dark";
   } catch (e) {}
+  root.classList.toggle("light", theme === "light");
+  root.classList.toggle("dark", theme === "dark");
+  root.style.colorScheme = theme;
 })();
 `;
 
@@ -46,7 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} light h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

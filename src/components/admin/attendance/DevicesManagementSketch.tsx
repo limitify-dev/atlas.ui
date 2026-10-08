@@ -48,7 +48,9 @@ const DEVICE_TYPES: DeviceType[] = [
 ];
 const DIRECTIONS: DeviceDirection[] = ["IN", "OUT", "BIDIRECTIONAL"];
 
-export default function DevicesManagementSketch() {
+export default function DevicesManagementSketch({
+  tenantId,
+}: { tenantId?: string } = {}) {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
@@ -70,34 +72,34 @@ export default function DevicesManagementSketch() {
 
   const loadDevices = useCallback(async () => {
     const [list, h] = await Promise.all([
-      getDevices().catch(() => []),
-      getDeviceHealth().catch(() => null),
+      getDevices(tenantId).catch(() => []),
+      getDeviceHealth(tenantId).catch(() => null),
     ]);
     setDevices(list);
     setHealth(h);
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => {
     Promise.all([
-      getDevices().catch(() => []),
-      getDeviceHealth().catch(() => null),
+      getDevices(tenantId).catch(() => []),
+      getDeviceHealth(tenantId).catch(() => null),
     ])
       .then(([list, h]) => {
         setDevices(list);
         setHealth(h);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [tenantId]);
 
   // Live-ish network status.
   useEffect(() => {
     const t = setInterval(() => {
-      getDeviceHealth()
+      getDeviceHealth(tenantId)
         .then((h) => h && setHealth(h))
         .catch(() => undefined);
     }, HEALTH_POLL_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [tenantId]);
 
   const healthById = useMemo(() => {
     const m = new Map<string, DeviceHealthRow>();
@@ -255,6 +257,7 @@ export default function DevicesManagementSketch() {
             setFreshKey({ name, key });
             void loadDevices();
           }}
+          tenantId={tenantId}
         />
       )}
 
@@ -272,6 +275,7 @@ export default function DevicesManagementSketch() {
           onClose={() => setOpenId(null)}
           onChanged={() => void loadDevices()}
           onNewKey={(name, key) => setFreshKey({ name, key })}
+          tenantId={tenantId}
         />
       )}
     </div>
@@ -283,9 +287,11 @@ export default function DevicesManagementSketch() {
 function RegisterModal({
   onClose,
   onDone,
+  tenantId,
 }: {
   onClose: () => void;
   onDone: (name: string, apiKey: string) => void;
+  tenantId?: string;
 }) {
   const [name, setName] = useState("");
   const [deviceType, setDeviceType] = useState<DeviceType>("EDGE_DEVICE");
@@ -303,13 +309,16 @@ function RegisterModal({
     setSaving(true);
     setError(null);
     try {
-      const created = await registerDevice({
-        name: name.trim(),
-        deviceType,
-        location: location.trim() || undefined,
-        direction,
-        heartbeatIntervalSec: heartbeat,
-      });
+      const created = await registerDevice(
+        {
+          name: name.trim(),
+          deviceType,
+          location: location.trim() || undefined,
+          direction,
+          heartbeatIntervalSec: heartbeat,
+        },
+        tenantId,
+      );
       onDone(created.name, created.apiKeyPlain);
     } catch (e) {
       setError(
@@ -466,20 +475,22 @@ function DeviceDrawer({
   onClose,
   onChanged,
   onNewKey,
+  tenantId,
 }: {
   deviceId: string;
   onClose: () => void;
   onChanged: () => void;
   onNewKey: (name: string, key: string) => void;
+  tenantId?: string;
 }) {
   const [device, setDevice] = useState<DeviceWithLogs | null>(null);
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(() => {
-    getDevice(deviceId)
+    getDevice(deviceId, tenantId)
       .then(setDevice)
       .catch(() => setDevice(null));
-  }, [deviceId]);
+  }, [deviceId, tenantId]);
 
   useEffect(() => {
     reload();
@@ -553,7 +564,7 @@ function DeviceDrawer({
                 disabled={busy}
                 onClick={() =>
                   act(async () => {
-                    const r = await regenerateDeviceKey(device.id);
+                    const r = await regenerateDeviceKey(device.id, tenantId);
                     onNewKey(r.name, r.apiKeyPlain);
                   })
                 }
@@ -565,7 +576,9 @@ function DeviceDrawer({
                 <button
                   disabled={busy}
                   onClick={() =>
-                    act(() => updateDevice(device.id, { status: "INACTIVE" }))
+                    act(() =>
+                      updateDevice(device.id, { status: "INACTIVE" }, tenantId),
+                    )
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3 py-1.5 body-font text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                 >
@@ -575,7 +588,9 @@ function DeviceDrawer({
                 <button
                   disabled={busy}
                   onClick={() =>
-                    act(() => updateDevice(device.id, { status: "SUSPENDED" }))
+                    act(() =>
+                      updateDevice(device.id, { status: "SUSPENDED" }, tenantId),
+                    )
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3 py-1.5 body-font text-xs font-semibold text-amber-700 hover:bg-amber-50"
                 >
@@ -586,9 +601,11 @@ function DeviceDrawer({
                 disabled={busy}
                 onClick={() =>
                   act(() =>
-                    updateDevice(device.id, {
-                      expectedOnline: !device.expectedOnline,
-                    }),
+                    updateDevice(
+                      device.id,
+                      { expectedOnline: !device.expectedOnline },
+                      tenantId,
+                    ),
                   )
                 }
                 className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3 py-1.5 body-font text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
@@ -604,7 +621,7 @@ function DeviceDrawer({
                     )
                   ) {
                     void act(async () => {
-                      await deleteDevice(device.id);
+                      await deleteDevice(device.id, tenantId);
                       onClose();
                     });
                   }

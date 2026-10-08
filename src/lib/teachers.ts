@@ -2,7 +2,7 @@
  * Teachers API client
  */
 
-import { api, type ApiFetchOptions } from './api';
+import { api, studioScopedPath, type ApiFetchOptions } from './api';
 
 export interface Teacher {
   id: string;
@@ -54,10 +54,11 @@ export interface TeachersQuery {
 export async function getTeachers(
   query: TeachersQuery = {},
   opts?: ApiFetchOptions,
+  studioTenantId?: string,
 ): Promise<TeachersResponse> {
   const { page = 1, limit = 50, status, search, department } = query;
   const response = await api.get<any>(
-    '/teachers',
+    studioScopedPath('/teachers', studioTenantId),
     { page, limit, status, search, department },
     opts,
   );

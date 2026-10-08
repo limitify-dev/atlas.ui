@@ -61,6 +61,11 @@ type RosterStudent = {
   admissionDate?: string;
 };
 
+type RosterStudentsResponse = {
+  students: RosterStudent[];
+  total: number;
+};
+
 type RosterClassroom = {
   section: { id: string; name: string; grade?: { id: string; name: string; code?: string; level: number } };
   studentCount: number;
@@ -85,8 +90,11 @@ function SectionRosterAccordion({
   async function load(p: number) {
     setIsLoading(true);
     try {
-      const res = await api.get(`/promotions/${promotionId}/roster/${classroom.section.id}`, { page: p, limit });
-      const data = (res).data ?? {};
+      const res = await api.get<RosterStudentsResponse>(
+        `/promotions/${promotionId}/roster/${classroom.section.id}`,
+        { page: p, limit },
+      );
+      const data = res.data;
       setStudents((prev) => p === 1 ? data.students ?? [] : [...prev, ...(data.students ?? [])]);
       setTotal(data.total ?? classroom.studentCount);
       setPage(p);

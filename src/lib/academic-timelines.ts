@@ -36,6 +36,8 @@ export interface CreateTermInput {
   description?: string;
 }
 
+export type UpdateTermInput = Partial<CreateTermInput>;
+
 /**
  * The academic-year string an AcademicTimeline uses for a given cohort.
  * Mirrors `PromotionsService.academicYearString` on the backend: prefer the
@@ -52,10 +54,9 @@ export function academicYearString(promotion: {
 }
 
 export async function listTerms(
-  academicYear: string,
+  academicYear?: string,
 ): Promise<AcademicTimeline[]> {
-  const res = await api.get<AcademicTimeline[]>('/academics/timelines', {
-    type: 'TERM',
+  const res = await api.get<AcademicTimeline[]>('/academics/timelines/terms', {
     academicYear,
   });
   return Array.isArray(res.data) ? res.data : [];
@@ -64,27 +65,50 @@ export async function listTerms(
 export async function createTerm(
   input: CreateTermInput,
 ): Promise<AcademicTimeline> {
-  const res = await api.post<AcademicTimeline>('/academics/timelines', {
+  const res = await api.post<AcademicTimeline>('/academics/timelines/terms', {
     ...input,
     type: 'TERM',
   });
   return res.data;
 }
 
+export async function getTerm(id: string): Promise<AcademicTimeline> {
+  const res = await api.get<AcademicTimeline>(`/academics/timelines/terms/${id}`);
+  return res.data;
+}
+
+export async function updateTerm(
+  id: string,
+  input: UpdateTermInput,
+): Promise<AcademicTimeline> {
+  const res = await api.patch<AcademicTimeline>(
+    `/academics/timelines/terms/${id}`,
+    input,
+  );
+  return res.data;
+}
+
 export async function activateTerm(id: string): Promise<AcademicTimeline> {
   const res = await api.patch<AcademicTimeline>(
-    `/academics/timelines/${id}/activate`,
+    `/academics/timelines/terms/${id}/activate`,
   );
   return res.data;
 }
 
 export async function closeTerm(id: string): Promise<AcademicTimeline> {
   const res = await api.patch<AcademicTimeline>(
-    `/academics/timelines/${id}/close`,
+    `/academics/timelines/terms/${id}/close`,
+  );
+  return res.data;
+}
+
+export async function cancelTerm(id: string): Promise<AcademicTimeline> {
+  const res = await api.patch<AcademicTimeline>(
+    `/academics/timelines/terms/${id}/cancel`,
   );
   return res.data;
 }
 
 export async function deleteTerm(id: string): Promise<void> {
-  await api.delete(`/academics/timelines/${id}`);
+  await api.delete(`/academics/timelines/terms/${id}`);
 }

@@ -2,7 +2,7 @@
  * Students API client
  */
 
-import { api, type ApiFetchOptions } from './api';
+import { api, studioScopedPath, type ApiFetchOptions } from './api';
 
 export interface Student {
   id: string;
@@ -20,6 +20,8 @@ export interface Student {
   country?: string;
   gradeId?: string;
   gradeName?: string;
+  /** Short grade code (e.g. "S1") — combine with sectionName for a class code like "S1A". */
+  gradeCode?: string;
   sectionId?: string;
   sectionName?: string;
   /** Subject combination (advanced level), resolved from the student's section. */
@@ -29,6 +31,8 @@ export interface Student {
   admissionDate?: string;
   status: 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'TRANSFERRED';
   avatar?: string;
+  photoUrl?: string | null;
+  card?: { id: string; cardNumber: string; status: string } | null;
   tenantId: string;
   createdAt: string;
   updatedAt: string;
@@ -64,6 +68,10 @@ export interface StudentsQuery {
   gender?: string;
   /** Combination code (e.g. "MCB") or its UUID. */
   combination?: string;
+  /** Filter by whether the student has a profile photo (e-Registration triage). */
+  hasPhoto?: boolean;
+  /** Filter by whether the student already has an RFID card linked. */
+  hasCard?: boolean;
 }
 
 function normalizeStudent(s: any): Student {
@@ -73,6 +81,7 @@ function normalizeStudent(s: any): Student {
   return {
     ...s,
     gradeName: s.gradeName ?? s.grade?.name,
+    gradeCode: s.gradeCode ?? s.grade?.code,
     sectionName: s.sectionName ?? s.section?.name,
     gradeId: s.gradeId ?? s.grade?.id,
     sectionId: s.sectionId ?? s.section?.id,
@@ -85,6 +94,7 @@ function normalizeStudent(s: any): Student {
 export async function getStudents(
   query: StudentsQuery = {},
   opts?: ApiFetchOptions,
+  studioTenantId?: string,
 ): Promise<StudentsResponse> {
   const {
     page = 1,
@@ -95,10 +105,23 @@ export async function getStudents(
     sectionId,
     gender,
     combination,
+    hasPhoto,
+    hasCard,
   } = query;
   const response = await api.get<any>(
-    '/students',
-    { page, limit, status, search, gradeId, sectionId, gender, combination },
+    studioScopedPath('/students', studioTenantId),
+    {
+      page,
+      limit,
+      status,
+      search,
+      gradeId,
+      sectionId,
+      gender,
+      combination,
+      hasPhoto,
+      hasCard,
+    },
     opts,
   );
   const raw: any[] = response.data || [];
@@ -130,6 +153,24 @@ export async function updateStudent(
   data: Record<string, unknown> | FormData,
 ): Promise<any> {
   const response = await api.put<any>(`/students/${id}`, data);
+  return response.data;
+}
+
+/**
+ * e-Registration: update only a student's photo. Lighter-weight than
+ * updateStudent()'s full PUT — usable by STAFF, not just ADMIN.
+ */
+export async function updateStudentPhoto(
+  id: string,
+  photo: File,
+  studioTenantId?: string,
+): Promise<Student> {
+  const fd = new FormData();
+  fd.append('photo', photo);
+  const response = await api.patch<Student>(
+    studioScopedPath(`/students/${id}/photo`, studioTenantId),
+    fd,
+  );
   return response.data;
 }
 

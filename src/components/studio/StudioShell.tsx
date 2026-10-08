@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Building2,
   CreditCard,
+  IdCard,
   UserCheck,
   MessageSquare,
   BarChart3,
@@ -25,6 +26,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { label: "Overview", href: "/studio", icon: LayoutDashboard, exact: true },
   { label: "Tenants", href: "/studio/tenants", icon: Building2 },
+  { label: "Card Templates", href: "/studio/card-templates", icon: IdCard },
   { label: "Analytics", href: "/studio/analytics", icon: BarChart3 },
   { label: "Billing", href: "/studio/billing", icon: CreditCard },
   { label: "Onboarding", href: "/studio/onboarding-requests", icon: Inbox },

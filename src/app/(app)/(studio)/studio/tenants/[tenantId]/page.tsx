@@ -6,7 +6,7 @@ import {
   ArrowLeft, Building2, Users, CreditCard,
   CheckCircle2, XCircle, Package, Mail, Phone,
   AlertTriangle, Pencil, X, Save, Upload, Plus, Send, Ban, RotateCcw, Trash2,
-  CalendarDays, Clock3, Globe2, Check, Loader2,
+  CalendarDays, Clock3, Globe2, Check, Loader2, IdCard, Cpu, ChevronRight,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import TenantBillingPanel from "@/components/studio/TenantBillingPanel";
@@ -92,6 +92,7 @@ function daysLeft(d?: string) {
 interface EditState {
   // tenant
   name: string;
+  slug: string;
   email: string;
   phone: string;
   timezone: string;
@@ -172,6 +173,7 @@ export default function TenantDetailPage() {
     const sub = tenant.studioSubscription;
     setEditState({
       name: tenant.name,
+      slug: tenant.slug ?? "",
       email: tenant.email ?? "",
       phone: tenant.phone ?? "",
       timezone: tenant.timezone ?? "",
@@ -208,6 +210,7 @@ export default function TenantDetailPage() {
     try {
       const fd = new FormData();
       if (editState.name) fd.append("name", editState.name);
+      if (editState.slug) fd.append("slug", editState.slug);
       if (editState.email) fd.append("email", editState.email);
       if (editState.phone) fd.append("phone", editState.phone);
       if (editState.timezone) fd.append("timezone", editState.timezone);
@@ -511,6 +514,40 @@ export default function TenantDetailPage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Card Management & Devices — super-admin-only operations, moved fully into Studio */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <a
+            href={`/studio/tenants/${tenant.id}/cards`}
+            className="flex items-center gap-3 rounded-xl border border-zinc-100 bg-white p-4 transition-colors hover:border-zinc-200 hover:bg-zinc-50/60"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FB] text-[#406AAF]">
+              <IdCard size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="body-font text-sm font-semibold text-[#1A1020]">Card Management</p>
+              <p className="body-font text-[11px] text-zinc-400">
+                Register, assign and track scan cards for this school.
+              </p>
+            </div>
+            <ChevronRight size={14} className="shrink-0 text-zinc-300" />
+          </a>
+          <a
+            href={`/studio/tenants/${tenant.id}/devices`}
+            className="flex items-center gap-3 rounded-xl border border-zinc-100 bg-white p-4 transition-colors hover:border-zinc-200 hover:bg-zinc-50/60"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FB] text-[#406AAF]">
+              <Cpu size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="body-font text-sm font-semibold text-[#1A1020]">Devices</p>
+              <p className="body-font text-[11px] text-zinc-400">
+                Register and monitor campus check-in scanners.
+              </p>
+            </div>
+            <ChevronRight size={14} className="shrink-0 text-zinc-300" />
+          </a>
         </div>
 
         {/* Admin Access: accounts + invites */}
@@ -884,6 +921,13 @@ export default function TenantDetailPage() {
                       className={inputCls}
                       value={editState.name}
                       onChange={e => setEditState(s => s && ({ ...s, name: e.target.value }))}
+                    />
+                  </Field>
+                  <Field label="Slug">
+                    <input
+                      className={`${inputCls} font-mono`}
+                      value={editState.slug}
+                      onChange={e => setEditState(s => s && ({ ...s, slug: e.target.value }))}
                     />
                   </Field>
                   <Field label="Email">

@@ -62,6 +62,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #171717;
   --atlas-brand-font: "Cabinet Grotesk", system-ui, sans-serif;

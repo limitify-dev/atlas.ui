@@ -1,10 +1,10 @@
-import CardManagementSketch from "@/components/admin/tools/CardManagementSketch";
+import CardsReadOnlyView from "@/components/admin/tools/CardsReadOnlyView";
 import ModuleGate from "@/components/admin/common/ModuleGate";
 
 export default function ToolsCardsPage() {
   return (
     <ModuleGate module="attendance">
-      <CardManagementSketch />
+      <CardsReadOnlyView />
     </ModuleGate>
   );
 }

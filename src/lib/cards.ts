@@ -1,14 +1,14 @@
 /**
  * Card management client — physical student / teacher scan cards used by the
- * campus check-in gates. Lives under the admin "Tools" section and is only
- * available when the tenant has the Attendance module enabled.
+ * campus check-in gates. Full CUD is Studio-only (super-admin, operated
+ * per-tenant); tenant admins/staff keep read-only access (list/statistics/
+ * template) for their own status view.
  *
- * Backend: `/cards` (NestJS CardsController). Assignment is a PATCH that sets
- * `studentId` or `teacherId` (mutually exclusive; server enforces card-type ↔
- * owner-type match and one-card-per-owner).
+ * Backend: `/cards` for tenant-relative reads, `/studio/tenants/:id/cards`
+ * for Studio's full access — pass `studioTenantId` to target the latter.
  */
 
-import { api } from "./api";
+import { api, studioScopedPath } from "./api";
 
 export type CardType = "STUDENT" | "TEACHER" | "STAFF" | "VISITOR";
 export type CardStatus =
@@ -46,12 +46,12 @@ export interface CardStatistics {
   newCardsThisWeek: number;
 }
 
-export async function getCards(params?: {
-  search?: string;
-  unassigned?: boolean;
-}): Promise<Card[]> {
+export async function getCards(
+  params?: { search?: string; unassigned?: boolean },
+  studioTenantId?: string,
+): Promise<Card[]> {
   const res = await api.get<Card[]>(
-    "/cards",
+    studioScopedPath("/cards", studioTenantId),
     {
       search: params?.search || undefined,
       unassigned: params?.unassigned ? "true" : undefined,
@@ -61,19 +61,20 @@ export async function getCards(params?: {
   return Array.isArray(res.data) ? res.data : [];
 }
 
-export async function getCardStatistics(): Promise<CardStatistics> {
-  const res = await api.get<CardStatistics>("/cards/statistics", undefined, {
-    skipClientCache: true,
-  });
+export async function getCardStatistics(studioTenantId?: string): Promise<CardStatistics> {
+  const res = await api.get<CardStatistics>(
+    studioScopedPath("/cards/statistics", studioTenantId),
+    undefined,
+    { skipClientCache: true },
+  );
   return res.data;
 }
 
-export async function createCard(body: {
-  cardNumber: string;
-  cardType: CardType;
-  notes?: string;
-}): Promise<Card> {
-  const res = await api.post<Card>("/cards", body);
+export async function createCard(
+  body: { cardNumber: string; cardType: CardType; notes?: string },
+  studioTenantId?: string,
+): Promise<Card> {
+  const res = await api.post<Card>(studioScopedPath("/cards", studioTenantId), body);
   return res.data;
 }
 
@@ -85,18 +86,51 @@ export async function updateCard(
     teacherId?: string | null;
     notes?: string;
   },
+  studioTenantId?: string,
 ): Promise<Card> {
-  const res = await api.patch<Card>(`/cards/${id}`, body);
+  const res = await api.patch<Card>(studioScopedPath(`/cards/${id}`, studioTenantId), body);
   return res.data;
 }
 
-export async function deleteCard(id: string): Promise<void> {
-  await api.delete(`/cards/${id}`);
+export async function deleteCard(id: string, studioTenantId?: string): Promise<void> {
+  await api.delete(studioScopedPath(`/cards/${id}`, studioTenantId));
 }
 
-export async function bulkActivateCards(cardIds: string[]): Promise<unknown> {
-  const res = await api.post("/cards/bulk-activate", { cardIds });
+export async function bulkActivateCards(
+  cardIds: string[],
+  studioTenantId?: string,
+): Promise<unknown> {
+  const res = await api.post(studioScopedPath("/cards/bulk-activate", studioTenantId), {
+    cardIds,
+  });
   return res.data;
+}
+
+/** A Studio-designed card template, as needed to render a read-only preview. */
+export interface CardTemplateDesign {
+  id: string;
+  name: string;
+  cardType: CardType;
+  widthMm: number;
+  heightMm: number;
+  design: { front?: unknown; back?: unknown } | null;
+}
+
+/**
+ * The tenant's active card design for e-Registration's live preview — the
+ * tenant's own default template for this cardType, or the platform default
+ * if the tenant hasn't set one. Returns null if neither exists yet.
+ */
+export async function getActiveCardTemplate(
+  cardType: CardType = "STUDENT",
+  studioTenantId?: string,
+): Promise<CardTemplateDesign | null> {
+  const res = await api.get<CardTemplateDesign | null>(
+    studioScopedPath("/cards/template", studioTenantId),
+    { cardType },
+    { skipClientCache: true },
+  );
+  return res.data ?? null;
 }
 
 /* ─── display helpers ─────────────────────────────────────────────────────── */

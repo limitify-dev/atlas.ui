@@ -1,7 +1,7 @@
-import DevicesManagementSketch from "@/components/admin/attendance/DevicesManagementSketch";
+import DevicesReadOnlyView from "@/components/admin/attendance/DevicesReadOnlyView";
 
-// Smart-attendance device registry + network monitoring, inside the
-// standalone Attendance module.
+// Smart-attendance device status + network monitoring, inside the
+// standalone Attendance module. Registration/pairing is Studio-only now.
 export default function AttendanceDevicesPage() {
-  return <DevicesManagementSketch />;
+  return <DevicesReadOnlyView />;
 }
